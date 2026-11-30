@@ -613,17 +613,31 @@ pg_cron → net.http_post → Edge Function verificar-workflows → Supabase (se
 | `verificarExperiencia()` | Cria `prorrogacao_experiencia` (≤ 12 dias para 45 dias) e `avaliacao_final_experiencia` (≤ 12 dias para 90 dias) |
 | `limparExperienciaVencida()` | Atualiza `em_experiencia = false` em colaboradores com período já encerrado |
 
-### `verificarBonusIndicacao()` — regra de negócio
+### `verificarBonusIndicacao()` — regra de negócio completa
 
 - **Quem recebe o processo:** o **indicador** (quem fez a indicação), não o indicado
-- Condição de entrada: `indicado_por_id IS NOT NULL AND indicacao_bonus_gerado = false AND ativo = true`
-- Gatilho: `hoje >= data_admissao + 75 dias`
-- Janela de segurança: também processa até 30 dias após os 90 dias
-- Verifica que o indicador ainda está `ativo = true` antes de criar
-- Verifica duplicata por `colaborador_id + dados_extras.indicado_id`
-- Valor: buscado em `param_bonus_indicacao` pela data de admissão do indicado
-- Após criar: marca `indicacao_bonus_gerado = true` no indicado
-- `criado_por`: `'Sistema (automático)'`
+- **Gatilho de entrada:** `indicado_por_id IS NOT NULL AND indicacao_bonus_gerado = false AND data_demissao IS NULL`
+  - `data_demissao IS NULL` é o filtro correto — `ativo=eq.true` retorna 400 (coluna computada, não filtrável via PostgREST)
+  - Se o **indicado** foi demitido antes do fim do período de 90 dias, ele é excluído por este filtro → correto, bônus não gerado
+- **Gatilho temporal:** `hoje >= data_admissao + 75 dias`
+- **Elegibilidade do indicador:** deve ter estado ativo na data em que o indicado completou os 90 dias (`fim90 = data_admissao + 90d`)
+  - Filtro: `or=(data_demissao.is.null,data_demissao.gte.{fim90Str})`
+  - Se o indicador foi demitido antes do fim90 → não recebe bônus
+- **Valor:** buscado em `param_bonus_indicacao` pela data de admissão do indicado (`vigencia_inicio ≤ dataAdm ≤ vigencia_fim`)
+  - R$300 (2024-01-01 a 2026-06-30); R$500 (2026-07-01 em diante)
+- **Deduplicação:** dupla proteção — flag `indicacao_bonus_gerado=true` no indicado + query por `tipo=eq.bonus_indicacao&colaborador_id=eq.{indicador.id}&dados_extras->>indicado_id=eq.{c.id}`
+- **Atomicidade:** flag `indicacao_bonus_gerado=true` só é marcada APÓS processo + checklist criados com sucesso
+- `mes_folha`: mês em que o `fim90` ocorre (exibido por extenso: "novembro de 2026")
+- `criado_por`: `perfil.nome || 'Sistema'`
+
+#### Casos de não-geração corretos (confirmados em produção, nov/2026)
+
+| Indicado | Motivo da exclusão | Regra aplicada |
+|---|---|---|
+| Beatriz Sobral Moreira | Demitida com 13 dias de casa (data_demissao não nula) | `data_demissao IS NULL` no filtro de indicados |
+| Junior Borges da Rocha | Demitido em 14/11/2026, 1 dia antes do fim90 (15/11/2026) | `data_demissao IS NULL` no filtro de indicados |
+| Pedro Henrique (indicado por Mateus) | Mateus demitido em 06/10/2026, antes do fim90 de Pedro (01/12/2026) | `or=(data_demissao.is.null,data_demissao.gte.fim90)` para o indicador |
+| Fábio Matheus (indicado por Rebeca) | Rebeca demitida em 10/11/2026, antes do fim90 de Fábio (01/12/2026) | `or=(data_demissao.is.null,data_demissao.gte.fim90)` para o indicador |
 
 ### Histórico de correção (set/2026)
 
@@ -637,20 +651,28 @@ SELECT jobname, schedule, active FROM cron.job WHERE jobname = 'verificar-workfl
 ```
 Se não existir ou `active = false`, recriar com `cron.unschedule` + `cron.schedule` com a chave atual (Settings → API → service_role).
 
-### Rotina duplicada no Cadastro — removida (29/09/2026)
+### Rotina duplicada no Cadastro — histórico de mudanças
 
-`modulos/cadastro/index.html` tinha `verificarBonusIndicacao()` local (commit d409129). Essa versão criava o processo para o **indicado** em vez do indicador (incorreto) e não verificava duplicata. **Removida após validação do cron** — o cron `verificar-workflows-diario` está ativo e confirmado em execução diária (runid 34, 29/09/2026 10h UTC).
+| Data | Mudança | Commit |
+|---|---|---|
+| 29/09/2026 | Versão local incorreta removida do Cadastro (criava processo para o indicado em vez do indicador, sem deduplicação) | d409129 |
+| 30/11/2026 | `verificarBonusIndicacao()` reintroduzida no Cadastro via arquivo compartilhado `shared/bonus-indicacao.js` (versão correta) — dupla entrada junto com cron | d69827d |
+
+**Situação atual (nov/2026):** a rotina roda de duas formas:
+1. **Cron diário** (`verificar-workflows-diario`, 07h Brasília) — automação principal, usa `service_role_key`
+2. **Carregamento do Cadastro** — entrada secundária, dispara `verificarBonusIndicacao()` do arquivo compartilhado — garante geração imediata sem depender do cron quando a usuária abre o módulo
+
+Ambas usam a mesma implementação em `shared/bonus-indicacao.js` — sem duplicação de lógica.
 
 ---
 
 ## Workflows automáticos disparados pelo módulo Cadastro
 
-O módulo Cadastro (`modulos/cadastro/index.html`) dispara localmente via `carregarDoSupabase()` apenas:
+O módulo Cadastro (`modulos/cadastro/index.html`) dispara localmente via `carregarDoSupabase()`:
 
 ```js
 verificarExperienciaWorkflows();
-// verificarBonusIndicacao() foi removida em 29/09/2026 (commit d409129)
-// — automação de bônus centralizada no cron verificar-workflows-diario
+verificarBonusIndicacao(); // shared/bonus-indicacao.js — workflow independente, não aguarda
 ```
 
 ### `verificarExperienciaWorkflows()`
