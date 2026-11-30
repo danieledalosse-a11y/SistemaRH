@@ -75,25 +75,27 @@ async function criarProcesso(payload: object, checklist: { item: string; prazo_d
 async function verificarBonusIndicacao() {
   const log: string[] = []
 
-  const { data: candidatos } = await sb
+  const { data: candidatos, error: errCand } = await sb
     .from('colaboradores')
     .select('id, nome, data_admissao, indicado_por_id')
-    .is('data_demissao', null)
-    .eq('ativo', true)
+    .is('data_demissao', null)           // ativo = data_demissao IS NULL (coluna computada não filtrável)
     .not('indicado_por_id', 'is', null)
     .eq('indicacao_bonus_gerado', false)
 
+  if (errCand) { log.push(`ERRO busca candidatos: ${errCand.message}`); return log }
+
   for (const c of candidatos ?? []) {
     const fim90 = addDias(c.data_admissao, 90)
+    const fim90Str = fmtDate(fim90)
     const restantes = diasRestantes(fim90)
     if (restantes > 12 || restantes < -30) continue // janela: até 30 dias após vencer
 
-    // Busca indicador
+    // Indicador deve ter estado ativo na data em que o indicado completou os 90 dias
     const { data: indRows } = await sb
       .from('colaboradores')
       .select('id, nome')
       .eq('id', c.indicado_por_id)
-      .eq('ativo', true)
+      .or(`data_demissao.is.null,data_demissao.gte.${fim90Str}`)
     const indicador = indRows?.[0]
     if (!indicador) continue
 
