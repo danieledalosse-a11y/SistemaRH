@@ -221,15 +221,13 @@ function renderResumo() {
     if (saldo > 0 && pa.status !== 'cancelado') saldoPendente += saldo;
   });
 
-  // última avaliação
+  // última avaliação (usa dp_ciclo_participantes → dp_avaliacoes → dp_resultados)
   let mediaUlt = null, nomeUltCiclo = '';
-  if (_avaliacoes.length && _ciclos.length) {
-    const ult = _avaliacoes[0];
-    const ciclo = _ciclos.find(c => c.id === ult.ciclo_id);
-    nomeUltCiclo = ciclo ? ciclo.nome : '';
-    const notas = Object.values(ult.notas_gestor||{}).concat(Object.values(ult.notas_auto||{}));
-    const vals  = notas.map(Number).filter(n=>n>0);
-    if (vals.length) mediaUlt = (vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(1);
+  const partComAval = (_dpParticipacoes || []).find(p => p.dp_avaliacoes?.length > 0);
+  if (partComAval) {
+    nomeUltCiclo = partComAval.dp_ciclos?.nome || '';
+    const res = partComAval.dp_avaliacoes[0]?.dp_resultados?.[0];
+    if (res?.nota_final != null) mediaUlt = Number(res.nota_final).toFixed(1);
   }
 
   document.getElementById('resumoCards').innerHTML = `
@@ -250,8 +248,8 @@ function renderResumo() {
     </div>
     <div class="rcard c-green">
       <div class="rcard-label">Ciclos avaliados</div>
-      <div class="rcard-val green">${_avaliacoes.length}</div>
-      <div class="rcard-sub">${_avaliacoes.length===1?'ciclo':'ciclos'}</div>
+      <div class="rcard-val green">${(_dpParticipacoes||[]).length}</div>
+      <div class="rcard-sub">${(_dpParticipacoes||[]).length===1?'ciclo':'ciclos'}</div>
     </div>`;
 
   document.getElementById('resumoInfo').innerHTML = `
@@ -550,50 +548,87 @@ function renderFerias() {
 /* ── Desenvolvimento ── */
 function renderDesenvolvimento() {
   const el = document.getElementById('devContent');
-  if (!_avaliacoes.length && !_pdi.length) {
+
+  // Filtra somente participações com avaliação existente (pode ser ainda em andamento ou concluída)
+  const participacoes = (_dpParticipacoes || []).filter(p => p.dp_avaliacoes && p.dp_avaliacoes.length > 0);
+
+  const temPdi = _pdi.length > 0 && _pdi[0]?.acoes?.length > 0;
+
+  if (!participacoes.length && !temPdi) {
     el.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><p>Nenhuma avaliação ou PDI registrado.</p></div>`;
     return;
   }
-  const LABELS = ['','Insatisfatório','Em desenvolvimento','Dentro do esperado','Acima do esperado','Referência'];
-  const N_CLS  = ['','n1','n2','n3','n4','n5'];
+
+  const STATUS_LABEL = { aberto: 'Em andamento', encerrado: 'Encerrado', rascunho: 'Rascunho' };
+  const fmtBrl = v => v != null ? 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : null;
 
   let html = '';
 
-  // avaliacoes por ciclo
-  _avaliacoes.forEach(av => {
-    const ciclo = _ciclos.find(c => c.id === av.ciclo_id);
-    const nomeCiclo = ciclo ? ciclo.nome : `Ciclo ${av.ciclo_id}`;
-    const notas = { ...av.notas_gestor, ...av.notas_auto };
-    const vals  = Object.values(notas).map(Number).filter(n=>n>0);
-    const media = vals.length ? (vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(1) : null;
-    const mediaCls = media ? (parseFloat(media)>=4.5?'n5':parseFloat(media)>=3.5?'n4':parseFloat(media)>=2.5?'n3':parseFloat(media)>=1.5?'n2':'n1') : '';
+  participacoes.forEach(part => {
+    const ciclo = part.dp_ciclos || {};
+    const aval  = part.dp_avaliacoes[0] || {};
+    const res   = aval.dp_resultados?.[0] || {};
+    const bonus = res.dp_resultados_bonus || null;
 
-    const notasChips = Object.entries(notas).map(([id,n]) => {
-      const ni = parseInt(n);
-      if (!ni) return '';
-      return `<span class="nota-chip ${N_CLS[ni]}">${LABELS[ni]} (${ni})</span>`;
-    }).filter(Boolean).join('');
+    const nomeCiclo    = ciclo.nome || 'Ciclo';
+    const statusCiclo  = STATUS_LABEL[ciclo.status] || ciclo.status || '';
+    const isConcluida  = aval.status === 'concluida' || aval.status === 'publicada';
+    const valorBonus   = bonus ? fmtBrl(bonus.valor_bonus) : null;
+    const notaFinal    = res.nota_final != null ? Number(res.nota_final).toFixed(1) : null;
+    const conceito     = res.conceito || null;
+
+    // Resultado: mostra bônus monetário quando disponível, nota/conceito caso contrário
+    let resultadoHtml = '';
+    if (isConcluida) {
+      if (valorBonus) {
+        resultadoHtml = `<span class="av-resultado-badge bonus">${valorBonus}</span>`;
+      } else if (conceito) {
+        resultadoHtml = `<span class="av-resultado-badge">${conceito}</span>`;
+      } else if (notaFinal) {
+        resultadoHtml = `<span class="av-resultado-badge">${notaFinal}</span>`;
+      }
+    } else {
+      resultadoHtml = `<span class="av-resultado-badge em-andamento">${aval.status === 'em_andamento' ? 'Em avaliação' : 'Aguardando'}</span>`;
+    }
+
+    // Critérios do snapshot: exibe apenas quando a avaliação está concluída e há snapshot
+    let criteriosHtml = '';
+    if (isConcluida && bonus?.snapshot_criterios?.length) {
+      const crits = bonus.snapshot_criterios;
+      criteriosHtml = `<div class="av-criterios-lista">
+        ${crits.map(c => {
+          const sim = c.resposta === true || c.resposta === 'sim';
+          const obs = c.observacao || c.obs || '';
+          return `<div class="av-crit-item ${sim ? 'sim' : 'nao'}">
+            <span class="av-crit-resp">${sim ? '✓ Sim' : '✗ Não'}</span>
+            <span class="av-crit-nome">${c.nome || ''}</span>
+            ${obs ? `<span class="av-crit-obs">${obs}</span>` : ''}
+          </div>`;
+        }).join('')}
+      </div>`;
+    }
 
     html += `<div class="av-ciclo-bloco">
       <div class="av-ciclo-header">
-        <div class="av-ciclo-nome">${nomeCiclo}</div>
-        ${media ? `<span class="media-grande ${mediaCls}" style="font-size:24px">${media}</span>` : ''}
+        <div>
+          <div class="av-ciclo-nome">${nomeCiclo}</div>
+          ${statusCiclo ? `<div style="font-size:11px;color:var(--text-ter);margin-top:2px">${statusCiclo}${aval.concluida_em ? ' · ' + fd(aval.concluida_em.slice(0,10)) : ''}</div>` : ''}
+        </div>
+        ${resultadoHtml}
       </div>
-      ${notasChips ? `<div class="av-notas-grid">${notasChips}</div>` : '<p style="font-size:12px;color:var(--text-ter)">Avaliação sem notas preenchidas.</p>'}
-      ${av.obs_auto ? `<p style="font-size:12px;color:var(--text-sec);margin-top:8px;padding-top:8px;border-top:1px solid var(--border-light)">"${av.obs_auto}"</p>` : ''}
+      ${criteriosHtml}
     </div>`;
   });
 
-  // PDI
+  // PDI (mantém estrutura existente — tabela dev_pdi)
   const pdiRec = _pdi[0];
   if (pdiRec && pdiRec.acoes && pdiRec.acoes.length) {
     const acoes = pdiRec.acoes;
-    const total = acoes.length;
     const feitas = acoes.filter(a=>a.done).length;
     html += `<div class="av-ciclo-bloco">
       <div class="av-ciclo-header">
         <div class="av-ciclo-nome">PDI — Plano de Desenvolvimento</div>
-        <span style="font-size:12px;color:var(--text-sec)">${feitas}/${total} concluídas</span>
+        <span style="font-size:12px;color:var(--text-sec)">${feitas}/${acoes.length} concluídas</span>
       </div>
       <div class="pdi-resumo">
         ${acoes.map(a=>`<div class="pdi-resumo-item ${a.done?'done':''}">
@@ -691,19 +726,6 @@ function renderHistorico() {
           descricao: `${fd(l.inicio)} → ${fd(l.fim)} · ${l.dias||'?'} dias`,
         });
       }
-    });
-  });
-
-  // adicionar avaliações
-  _avaliacoes.forEach(av => {
-    const ciclo = _ciclos.find(c=>c.id===av.ciclo_id);
-    const notas = Object.values({...av.notas_gestor,...av.notas_auto}).map(Number).filter(n=>n>0);
-    const media = notas.length ? (notas.reduce((a,b)=>a+b,0)/notas.length).toFixed(1) : null;
-    eventos.push({
-      data: av.updated_at ? av.updated_at.slice(0,10) : av.created_at?.slice(0,10),
-      tipo: 'avaliacao',
-      titulo: ciclo ? ciclo.nome : 'Avaliação de desempenho',
-      descricao: media ? `Média: ${media}` : 'Avaliação sem notas',
     });
   });
 

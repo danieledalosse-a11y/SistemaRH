@@ -50,7 +50,7 @@ function logout() {
 function getParam(k) { return new URLSearchParams(window.location.search).get(k); }
 
 /* ── Dados ── */
-let _colab = null, _ferias = [], _avaliacoes = [], _ciclos = [], _pdi = [], _historico = [], _processosAbertos = [], _processosConcluidos = [], _historicoRemuneracao = [], _historicoEventos = [], _tiposEvento = {};
+let _colab = null, _ferias = [], _dpParticipacoes = [], _pdi = [], _historico = [], _processosAbertos = [], _processosConcluidos = [], _historicoRemuneracao = [], _historicoEventos = [], _tiposEvento = {};
 let _heRegistros = null; // null = não carregado ainda
 
 /* ── Helpers ferias ── */
@@ -123,10 +123,15 @@ async function init() {
   const colabId  = _colab.id;
   const matricula = _colab.matricula;
 
-  const [ferias, avaliacoes, ciclos, pdi, hist, processos, processosConcluidos, histRemuneracao, histEventos, tiposEvento] = await Promise.all([
+  const dpSelect = [
+    'id,snapshot,adicionado_em',
+    'dp_ciclos(id,nome,status,data_inicio,data_fim)',
+    'dp_avaliacoes(id,status,concluida_em,dp_resultados(nota_final,conceito,dp_resultados_bonus(valor_bonus,snapshot_criterios)))',
+  ].join(',');
+
+  const [ferias, dpParticipacoes, pdi, hist, processos, processosConcluidos, histRemuneracao, histEventos, tiposEvento] = await Promise.all([
     sbGet(`/rest/v1/ferias?colaborador_id=eq.${colabId}&order=ano.desc`),
-    matricula ? sbGet(`/rest/v1/dev_avaliacoes?matricula_colaborador=eq.${encodeURIComponent(matricula)}&select=*`) : Promise.resolve([]),
-    sbGet('/rest/v1/dev_ciclos?order=created_at.desc'),
+    sbGet(`/rest/v1/dp_ciclo_participantes?colaborador_id=eq.${colabId}&select=${encodeURIComponent(dpSelect)}&order=adicionado_em.desc`).catch(() => []),
     matricula ? sbGet(`/rest/v1/dev_pdi?matricula_colaborador=eq.${encodeURIComponent(matricula)}&select=*`) : Promise.resolve([]),
     matricula ? sbGet(`/rest/v1/dev_historico?matricula_colaborador=eq.${encodeURIComponent(matricula)}&order=data.desc&limit=100`) : Promise.resolve([]),
     sbGet(`/rest/v1/processos_rh?colaborador_id=eq.${colabId}&status=eq.aberto&select=id,tipo,criado_em&limit=10`),
@@ -137,8 +142,7 @@ async function init() {
   ]);
 
   _ferias                = ferias || [];
-  _avaliacoes            = avaliacoes || [];
-  _ciclos                = ciclos || [];
+  _dpParticipacoes       = dpParticipacoes || [];
   _pdi                   = pdi || [];
   _historico             = hist || [];
   _processosAbertos      = processos || [];

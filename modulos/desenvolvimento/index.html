@@ -2123,6 +2123,7 @@ let _dpVersaoCritsParaForm = [];
 let _dpFormNavList         = [];
 let _dpFormNavIdx          = -1;
 let _dpModoAjuste          = false; // true quando a avaliação foi reaberta via "Ajustar"
+let _dpTrajetoriaPendente  = null;  // {avalId,snap,cicloId,colaboradorId} — gravado em fecharFormAval após cálculo
 let _dpAvalFiltroNome      = '';        // filtro de busca por nome na aba Avaliações (RH)
 let _dpAvalFiltroCargos    = new Set(); // cargos selecionados (multi-select) — RH
 let _dpAvalFiltroStatus    = '';        // chip de status ativo: ''|'nao_iniciada'|'em_andamento'|'concluida'
@@ -7605,7 +7606,8 @@ async function salvarAvaliacao(status) {
       const partSnap = (_dpParticipantes.find(p => p.id === _dpAvaliacaoAtual.participante_id) || {}).snapshot || {};
       const partColabId = (_dpParticipantes.find(p => p.id === _dpAvaliacaoAtual.participante_id) || {}).colaborador_id || null;
       dpRegistrarEvento('avaliacao_concluida', 'dp_avaliacoes', avalId, { colaborador: partSnap.nome });
-      dpGravarTrajetoriaDP(avalId, partSnap, _dpCicloAtual?.id, partColabId);
+      // trajetória gravada em fecharFormAval para garantir que o cálculo já ocorreu
+      _dpTrajetoriaPendente = { avalId, snap: partSnap, cicloId: _dpCicloAtual?.id, colaboradorId: partColabId };
     }
   }
 
@@ -7644,12 +7646,24 @@ async function fecharFormAval(foiSalvo = false) {
       const a = _dpAvaliacoes.find(x => x.id === avalId);
       if (a) { a.concluida_em = agora; }
       await dpRegistrarEvento('avaliacao_ajuste_concluido', 'dp_avaliacoes', avalId, { colaborador: (_dpAvaliacaoAtual.snapshot_nome || '') });
+      // atualiza trajetória após recálculo (cobre ajustes que alteram o valor do bônus)
+      if (_dpTrajetoriaPendente?.avalId === avalId) {
+        await dpGravarTrajetoriaDP(_dpTrajetoriaPendente.avalId, _dpTrajetoriaPendente.snap, _dpTrajetoriaPendente.cicloId, _dpTrajetoriaPendente.colaboradorId);
+      } else {
+        const part = _dpParticipantes.find(p => p.id === _dpAvaliacaoAtual.participante_id);
+        if (part) await dpGravarTrajetoriaDP(avalId, part.snapshot || {}, _dpCicloAtual?.id, part.colaborador_id || null);
+      }
       await dpLoadResultados(_dpCicloAtual.id);
       toast('Ajuste salvo e resultado recalculado.');
     } else {
       toast('Avaliação ajustada, mas erro ao concluir: ' + sbErrMsg(), true);
     }
   }
+  // fluxo normal de conclusão: grava trajetória após o bloco de ajuste
+  if (!_dpModoAjuste && _dpTrajetoriaPendente) {
+    await dpGravarTrajetoriaDP(_dpTrajetoriaPendente.avalId, _dpTrajetoriaPendente.snap, _dpTrajetoriaPendente.cicloId, _dpTrajetoriaPendente.colaboradorId);
+  }
+  _dpTrajetoriaPendente = null;
   _dpModoAjuste = false;
   document.getElementById('formAvalOverlay').classList.remove('open');
   document.body.style.overflow = '';
@@ -7936,16 +7950,14 @@ async function dpRegistrarEvento(tipo, entidade, entidadeId, detalhe = {}) {
   } catch(e) { /* silencioso — log não deve travar o fluxo */ }
 }
 
-// Grava um registro em dev_historico ao concluir avaliação.
-// Idempotente: verifica se já existe registro com o mesmo avaliacao_id antes de inserir.
+// Grava ou atualiza um registro em dev_historico ao concluir avaliação.
+// Se já existe registro com o mesmo avaliacao_id:
+//   - e resultado_valor está preenchido: não faz nada (idempotência)
+//   - e resultado_valor é null: atualiza descricao e resultado_valor com o valor calculado
 async function dpGravarTrajetoriaDP(avalId, snap, cicloId, colaboradorId = null) {
   try {
     const matricula = snap?.matricula;
     if (!matricula || !avalId) return;
-
-    // Idempotência: não duplicar se já existe registro para esta avaliação
-    const existente = await sbGet(`/rest/v1/dev_historico?avaliacao_id=eq.${avalId}&tipo=eq.avaliacao_concluida&select=id&limit=1`);
-    if (existente && existente.length > 0) return;
 
     const cicloNome = _dpCiclos?.find(c => c.id === cicloId)?.nome || '';
 
@@ -7971,6 +7983,17 @@ async function dpGravarTrajetoriaDP(avalId, snap, cicloId, colaboradorId = null)
       ? ' · R$ ' + Number(resultadoValor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       : '';
     const descricao = [snap.cargo, cicloNome].filter(Boolean).join(' · ') + valorLabel;
+
+    // Verifica se já existe registro para esta avaliação
+    const existente = await sbGet(`/rest/v1/dev_historico?avaliacao_id=eq.${avalId}&tipo=eq.avaliacao_concluida&select=id,resultado_valor&limit=1`);
+    if (existente && existente.length > 0) {
+      // Atualiza somente se o valor ainda não estava preenchido (corrige registros incompletos)
+      if (existente[0].resultado_valor == null && resultadoValor != null) {
+        await _dpPatchMinimal(`/rest/v1/dev_historico?id=eq.${existente[0].id}`, { descricao, resultado_valor: resultadoValor });
+        _trInicializado = false;
+      }
+      return;
+    }
 
     const _dpColIdExiste = colaboradorId != null ? await _trDetectColaboradorIdExists() : false;
     await sbPost(`/rest/v1/dev_historico`, {
