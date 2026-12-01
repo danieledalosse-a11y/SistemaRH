@@ -153,36 +153,15 @@ async function init() {
   _historicoEventos      = histEventos || [];
   _tiposEvento           = Object.fromEntries((tiposEvento || []).map(t => [t.codigo, t]));
 
-  // Carrega observações de dp_respostas separadamente para distinguir erro de servidor de ausência legítima.
-  // Nota: RLS block retorna HTTP 200 com [] — indistinguível de "sem observações" no frontend.
-  // Apenas erros HTTP (4xx/5xx) e falhas de rede são capturados como _dpRespostasAcesso = false.
-  const _avalIds = (_dpParticipacoes || []).flatMap(p => (p.dp_avaliacoes || []).map(a => a.id)).filter(Boolean);
-  if (_avalIds.length) {
-    try {
-      const r = await fetch(
-        `${SB_URL}/rest/v1/dp_respostas?avaliacao_id=in.(${_avalIds.join(',')})&observacao=not.is.null&select=avaliacao_id,versao_criterio_id,observacao`,
-        { headers: SB_HEADERS }
-      );
-      if (r.ok) {
-        const rows = await r.json() || [];
-        _dpRespostasObs = {};
-        rows.forEach(row => {
-          if (!_dpRespostasObs[row.avaliacao_id]) _dpRespostasObs[row.avaliacao_id] = {};
-          _dpRespostasObs[row.avaliacao_id][row.versao_criterio_id] = row.observacao;
-        });
-      } else {
-        _dpRespostasAcesso = false;
-      }
-    } catch (_) {
-      _dpRespostasAcesso = false;
-    }
-  }
-
   // Aplica reajustes com vigência vencida que o cron ainda não processou
   await _verificarReajustesPendentes(colabId);
 
   // Carrega HE em background (não bloqueia a renderização)
   loadHE(colabId);
+
+  // Carrega observações de dp_respostas em background (não bloqueia a renderização).
+  // Quando concluído, re-renderiza a aba Desenvolvimento se já estiver ativa.
+  loadDpRespostas();
 
   renderHero();
   renderResumo();
@@ -243,6 +222,33 @@ async function loadHE(colabId) {
     _heRegistros = registros.map(r => ({ ...r, _imp: impMap[r.importacao_id] || {} }));
   } catch(_) { _heRegistros = []; }
   renderHE();
+}
+
+async function loadDpRespostas() {
+  const avalIds = (_dpParticipacoes || []).flatMap(p => (p.dp_avaliacoes || []).map(a => a.id)).filter(Boolean);
+  if (!avalIds.length) { _dpRespostasObs = {}; return; }
+  try {
+    const r = await fetch(
+      `${SB_URL}/rest/v1/dp_respostas?avaliacao_id=in.(${avalIds.join(',')})&observacao=not.is.null&select=avaliacao_id,versao_criterio_id,observacao`,
+      { headers: SB_HEADERS }
+    );
+    if (r.ok) {
+      const rows = await r.json() || [];
+      _dpRespostasObs = {};
+      rows.forEach(row => {
+        if (!_dpRespostasObs[row.avaliacao_id]) _dpRespostasObs[row.avaliacao_id] = {};
+        _dpRespostasObs[row.avaliacao_id][row.versao_criterio_id] = row.observacao;
+      });
+    } else {
+      _dpRespostasAcesso = false;
+    }
+  } catch (_) {
+    _dpRespostasAcesso = false;
+  }
+  // Re-renderiza aba Desenvolvimento somente se já estiver ativa
+  if (document.getElementById('sec-desenvolvimento')?.classList.contains('active')) {
+    renderDesenvolvimento();
+  }
 }
 
 function mostrarErro(msg) {
