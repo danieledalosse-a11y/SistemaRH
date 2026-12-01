@@ -7543,10 +7543,11 @@ async function salvarAvaliacao(status) {
 
   // ── 3. Upsert em lote (1 requisição no lugar de N) ───────────────
   // Em modo ajuste: o trigger dp_fn_bloquear_resp_aval_concluida bloqueia dp_respostas
-  // enquanto status='concluida'. Altera temporariamente para 'em_andamento' antes do upsert;
+  // enquanto status='concluida'. Altera temporariamente para 'respondida' antes do upsert
+  // (único status permitido por trg_bloquear_reverter_conclusao para RH/admin).
   // fecharFormAval(true) restaura 'concluida' após recálculo. Se o upsert falhar, reverte.
   if (_dpModoAjuste && payloads.length) {
-    const patchOk = await _dpPatchMinimal(`/rest/v1/dp_avaliacoes?id=eq.${avalId}`, { status: 'em_andamento' });
+    const patchOk = await _dpPatchMinimal(`/rest/v1/dp_avaliacoes?id=eq.${avalId}`, { status: 'respondida' });
     if (!patchOk) {
       toast('Erro ao preparar ajuste: ' + sbErrMsg(), true);
       return;
@@ -7557,7 +7558,7 @@ async function salvarAvaliacao(status) {
     if (!savedResps) {
       // Reverte o status para 'concluida' se o upsert falhou em modo ajuste
       if (_dpModoAjuste) {
-        await _dpPatchMinimal(`/rest/v1/dp_avaliacoes?id=eq.${avalId}`, { status: 'concluida' });
+        await _dpPatchMinimal(`/rest/v1/dp_avaliacoes?id=eq.${avalId}`, { status: 'respondida' });
       }
       toast('Erro ao salvar respostas: ' + sbErrMsg(), true);
       return; // formulário permanece aberto com dados intactos
