@@ -7542,9 +7542,23 @@ async function salvarAvaliacao(status) {
   }
 
   // ── 3. Upsert em lote (1 requisição no lugar de N) ───────────────
+  // Em modo ajuste: o trigger dp_fn_bloquear_resp_aval_concluida bloqueia dp_respostas
+  // enquanto status='concluida'. Altera temporariamente para 'em_andamento' antes do upsert;
+  // fecharFormAval(true) restaura 'concluida' após recálculo. Se o upsert falhar, reverte.
+  if (_dpModoAjuste && payloads.length) {
+    const patchOk = await _dpPatchMinimal(`/rest/v1/dp_avaliacoes?id=eq.${avalId}`, { status: 'em_andamento' });
+    if (!patchOk) {
+      toast('Erro ao preparar ajuste: ' + sbErrMsg(), true);
+      return;
+    }
+  }
   if (payloads.length) {
     const savedResps = await _dpUpsertMinimal('/rest/v1/dp_respostas?on_conflict=avaliacao_id,versao_criterio_id', payloads);
     if (!savedResps) {
+      // Reverte o status para 'concluida' se o upsert falhou em modo ajuste
+      if (_dpModoAjuste) {
+        await _dpPatchMinimal(`/rest/v1/dp_avaliacoes?id=eq.${avalId}`, { status: 'concluida' });
+      }
       toast('Erro ao salvar respostas: ' + sbErrMsg(), true);
       return; // formulário permanece aberto com dados intactos
     }
@@ -7623,7 +7637,7 @@ async function fecharFormAval(foiSalvo = false) {
     const avalId = _dpAvaliacaoAtual.id;
     await dpCalcularAvaliacao(avalId, false);
     const agora = new Date().toISOString();
-    const patch = await sbPatch(`/rest/v1/dp_avaliacoes?id=eq.${avalId}`, { concluida_em: agora });
+    const patch = await sbPatch(`/rest/v1/dp_avaliacoes?id=eq.${avalId}`, { status: 'concluida', concluida_em: agora });
     if (patch) {
       const a = _dpAvaliacoes.find(x => x.id === avalId);
       if (a) { a.concluida_em = agora; }
