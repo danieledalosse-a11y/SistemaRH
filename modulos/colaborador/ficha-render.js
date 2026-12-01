@@ -564,6 +564,11 @@ function renderDesenvolvimento() {
 
   let html = '';
 
+  // Aviso de falha de carregamento (erro HTTP/rede — não confundir com ausência legítima de observações)
+  if (!_dpRespostasAcesso) {
+    html += `<div style="margin-bottom:12px;padding:8px 12px;background:var(--warn-bg,#FFFAEB);border:1px solid var(--warn-border,#F9C76A);border-radius:6px;font-size:12px;color:var(--warn-fg,#92400E)">Não foi possível carregar as observações das avaliações. Verifique sua conexão ou tente novamente.</div>`;
+  }
+
   participacoes.forEach(part => {
     const ciclo = part.dp_ciclos || {};
     const aval  = part.dp_avaliacoes[0] || {};
@@ -592,13 +597,15 @@ function renderDesenvolvimento() {
     }
 
     // Critérios do snapshot: exibe apenas quando a avaliação está concluída e há snapshot
+    // Observações: dp_respostas como fonte principal; snapshot como fallback para registros antigos
     let criteriosHtml = '';
     if (isConcluida && bonus?.snapshot_criterios?.length) {
       const crits = bonus.snapshot_criterios;
+      const obsMapAval = (_dpRespostasObs || {})[aval.id] || {};
       criteriosHtml = `<div class="av-criterios-lista">
         ${crits.map(c => {
           const sim = c.resposta === true || c.resposta === 'sim';
-          const obs = c.observacao || c.obs || '';
+          const obs = obsMapAval[c.criterio_id] || c.observacao || c.obs || '';
           return `<div class="av-crit-item ${sim ? 'sim' : 'nao'}">
             <span class="av-crit-resp">${sim ? '✓ Sim' : '✗ Não'}</span>
             <span class="av-crit-nome">${c.nome || ''}</span>

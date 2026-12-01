@@ -51,7 +51,9 @@ function getParam(k) { return new URLSearchParams(window.location.search).get(k)
 
 /* ── Dados ── */
 let _colab = null, _ferias = [], _dpParticipacoes = [], _pdi = [], _historico = [], _processosAbertos = [], _processosConcluidos = [], _historicoRemuneracao = [], _historicoEventos = [], _tiposEvento = {};
-let _heRegistros = null; // null = não carregado ainda
+let _heRegistros = null;        // null = não carregado ainda
+let _dpRespostasObs = null;     // Map: avaliacao_id → {versao_criterio_id → observacao}; null = não carregado ou erro de servidor
+let _dpRespostasAcesso = true;  // false = erro HTTP/rede ao buscar dp_respostas (RLS block retorna 200+[] e não é distinguível)
 
 /* ── Helpers ferias ── */
 function addDays(dateStr, days) {
@@ -150,6 +152,31 @@ async function init() {
   _historicoRemuneracao  = histRemuneracao || [];
   _historicoEventos      = histEventos || [];
   _tiposEvento           = Object.fromEntries((tiposEvento || []).map(t => [t.codigo, t]));
+
+  // Carrega observações de dp_respostas separadamente para distinguir erro de servidor de ausência legítima.
+  // Nota: RLS block retorna HTTP 200 com [] — indistinguível de "sem observações" no frontend.
+  // Apenas erros HTTP (4xx/5xx) e falhas de rede são capturados como _dpRespostasAcesso = false.
+  const _avalIds = (_dpParticipacoes || []).flatMap(p => (p.dp_avaliacoes || []).map(a => a.id)).filter(Boolean);
+  if (_avalIds.length) {
+    try {
+      const r = await fetch(
+        `${SB_URL}/rest/v1/dp_respostas?avaliacao_id=in.(${_avalIds.join(',')})&observacao=not.is.null&select=avaliacao_id,versao_criterio_id,observacao`,
+        { headers: SB_HEADERS }
+      );
+      if (r.ok) {
+        const rows = await r.json() || [];
+        _dpRespostasObs = {};
+        rows.forEach(row => {
+          if (!_dpRespostasObs[row.avaliacao_id]) _dpRespostasObs[row.avaliacao_id] = {};
+          _dpRespostasObs[row.avaliacao_id][row.versao_criterio_id] = row.observacao;
+        });
+      } else {
+        _dpRespostasAcesso = false;
+      }
+    } catch (_) {
+      _dpRespostasAcesso = false;
+    }
+  }
 
   // Aplica reajustes com vigência vencida que o cron ainda não processou
   await _verificarReajustesPendentes(colabId);
