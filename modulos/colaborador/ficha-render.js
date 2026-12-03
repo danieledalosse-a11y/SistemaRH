@@ -549,9 +549,7 @@ function renderFerias() {
 function renderDesenvolvimento() {
   const el = document.getElementById('devContent');
 
-  // Filtra somente participações com avaliação existente (pode ser ainda em andamento ou concluída)
   const participacoes = (_dpParticipacoes || []).filter(p => p.dp_avaliacoes && p.dp_avaliacoes.length > 0);
-
   const temPdi = _pdi.length > 0 && _pdi[0]?.acoes?.length > 0;
 
   if (!participacoes.length && !temPdi) {
@@ -559,95 +557,106 @@ function renderDesenvolvimento() {
     return;
   }
 
-  const STATUS_LABEL = { aberto: 'Em andamento', encerrado: 'Encerrado', rascunho: 'Rascunho' };
-  const fmtBrl = v => v != null ? 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : null;
+  const fmtBrl  = v => v != null ? 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : null;
+  const mesAno  = d => { if (!d) return ''; const [y,m] = d.slice(0,7).split('-'); return ['jan.','fev.','mar.','abr.','mai.','jun.','jul.','ago.','set.','out.','nov.','dez.'][+m-1] + ' de ' + y; };
+
+  // Monta itens ordenados do mais recente para o mais antigo
+  const itens = participacoes.map(part => {
+    const ciclo    = part.dp_ciclos || {};
+    const aval     = part.dp_avaliacoes[0] || {};
+    const res      = aval.dp_resultados || {};
+    const bonus    = res.dp_resultados_bonus || null;
+    const snap     = part.snapshot || {};
+    const concluida = aval.status === 'concluida' || aval.status === 'publicada';
+    const dateRef  = aval.concluida_em ? aval.concluida_em.slice(0,10) : (ciclo.data_fim || ciclo.data_inicio || '');
+    const resultado = concluida ? (fmtBrl(bonus?.valor_bonus) || (res.nota_final != null ? Number(res.nota_final).toFixed(1) : null) || res.conceito || null) : null;
+    return { dateRef, mesAno: mesAno(dateRef), cicloNome: ciclo.nome || 'Ciclo', cargo: snap.cargo || '', concluida, resultado, crits: bonus?.snapshot_criterios || [], avalId: aval.id };
+  }).sort((a, b) => (b.dateRef || '').localeCompare(a.dateRef || ''));
 
   let html = '';
 
-  // Aviso de falha de carregamento (erro HTTP/rede — não confundir com ausência legítima de observações)
   if (!_dpRespostasAcesso) {
-    html += `<div style="margin-bottom:12px;padding:8px 12px;background:var(--warn-bg,#FFFAEB);border:1px solid var(--warn-border,#F9C76A);border-radius:6px;font-size:12px;color:var(--warn-fg,#92400E)">Não foi possível carregar as observações das avaliações. Verifique sua conexão ou tente novamente.</div>`;
+    html += `<div style="margin-bottom:14px;padding:8px 12px;background:var(--warn-bg,#FFFAEB);border:1px solid var(--warn-border,#F9C76A);border-radius:6px;font-size:12px;color:var(--warn-fg,#92400E)">Não foi possível carregar as observações. Verifique sua conexão ou tente novamente.</div>`;
   }
 
-  participacoes.forEach(part => {
-    const ciclo = part.dp_ciclos || {};
-    const aval  = part.dp_avaliacoes[0] || {};
-    const res   = aval.dp_resultados || {};
-    const bonus = res.dp_resultados_bonus || null;
+  html += '<div class="timeline">';
 
-    const nomeCiclo    = ciclo.nome || 'Ciclo';
-    const statusCiclo  = STATUS_LABEL[ciclo.status] || ciclo.status || '';
-    const isConcluida  = aval.status === 'concluida' || aval.status === 'publicada';
-    const valorBonus   = bonus ? fmtBrl(bonus.valor_bonus) : null;
-    const notaFinal    = res.nota_final != null ? Number(res.nota_final).toFixed(1) : null;
-    const conceito     = res.conceito || null;
+  itens.forEach((item, idx) => {
+    const critsId = `dp-crits-${idx}`;
+    const obsMap  = (_dpRespostasObs || {})[item.avalId] || {};
 
-    // Resultado: mostra bônus monetário quando disponível, nota/conceito caso contrário
-    let resultadoHtml = '';
-    if (isConcluida) {
-      if (valorBonus) {
-        resultadoHtml = `<span class="av-resultado-badge bonus">${valorBonus}</span>`;
-      } else if (conceito) {
-        resultadoHtml = `<span class="av-resultado-badge">${conceito}</span>`;
-      } else if (notaFinal) {
-        resultadoHtml = `<span class="av-resultado-badge">${notaFinal}</span>`;
-      }
-    } else {
-      resultadoHtml = `<span class="av-resultado-badge em-andamento">${aval.status === 'em_andamento' ? 'Em avaliação' : 'Aguardando'}</span>`;
-    }
-
-    // Critérios do snapshot: exibe apenas quando a avaliação está concluída e há snapshot
-    // Observações: dp_respostas como fonte principal; snapshot como fallback para registros antigos
-    let criteriosHtml = '';
-    if (isConcluida && bonus?.snapshot_criterios?.length) {
-      const crits = bonus.snapshot_criterios;
-      const obsMapAval = (_dpRespostasObs || {})[aval.id] || {};
-      criteriosHtml = `<div class="av-criterios-lista">
-        ${crits.map(c => {
+    const criteriosHtml = item.crits.length ? `
+      <div id="${critsId}" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
+        ${item.crits.map(c => {
           const sim = c.resposta === true || c.resposta === 'sim';
-          const obs = obsMapAval[c.criterio_id] || c.observacao || c.obs || '';
-          return `<div class="av-crit-item ${sim ? 'sim' : 'nao'}">
-            <span class="av-crit-resp">${sim ? '✓ Sim' : '✗ Não'}</span>
-            <span class="av-crit-nome">${c.nome || ''}</span>
-            ${obs ? `<span class="av-crit-obs">${obs}</span>` : ''}
+          const obs = obsMap[c.criterio_id] || c.observacao || c.obs || '';
+          return `<div style="display:flex;align-items:baseline;gap:8px;padding:5px 0;border-bottom:1px solid var(--border-light,#F2F4F7)">
+            <span style="flex-shrink:0;width:52px;font-size:11px;font-weight:600;color:${sim?'var(--green)':'var(--red)'}">${sim?'✓ Sim':'✗ Não'}</span>
+            <span style="font-size:12px;font-weight:500;flex:1;min-width:0">${c.nome||''}</span>
+            ${obs?`<span style="font-size:11px;color:var(--text-ter);font-style:italic;text-align:right;flex-shrink:0;max-width:200px">${obs}</span>`:''}
           </div>`;
         }).join('')}
-      </div>`;
-    }
-
-    html += `<div class="av-ciclo-bloco">
-      <div class="av-ciclo-header">
-        <div>
-          <div class="av-ciclo-nome">${nomeCiclo}</div>
-          ${statusCiclo ? `<div style="font-size:11px;color:var(--text-ter);margin-top:2px">${statusCiclo}${aval.concluida_em ? ' · ' + fd(aval.concluida_em.slice(0,10)) : ''}</div>` : ''}
-        </div>
-        ${resultadoHtml}
       </div>
-      ${criteriosHtml}
+      <button onclick="const p=document.getElementById('${critsId}');const o=p.style.display==='none';p.style.display=o?'block':'none';this.textContent=o?'Ocultar critérios ▴':'Ver critérios ▾'" style="background:none;border:none;padding:0;margin-top:10px;font-size:11px;color:var(--blue);cursor:pointer;font-family:inherit">Ver critérios ▾</button>` : '';
+
+    html += `<div class="tl-item">
+      <div class="tl-dot ${item.concluida?'avaliacao':'pdi'}">
+        ${item.concluida
+          ? `<svg viewBox="0 0 24 24" fill="none" stroke="var(--purple)" stroke-width="2.5"><polyline points="6,12 10,16 18,8"/></svg>`
+          : `<svg viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2.5"><circle cx="12" cy="12" r="3" fill="var(--blue)"/></svg>`}
+      </div>
+      <div>
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap">
+          ${item.mesAno ? `<span class="tl-date">${item.mesAno}</span>` : ''}
+          <span style="font-size:10px;font-weight:600;padding:1px 7px;border-radius:10px;background:var(--purple-bg);color:var(--purple)">Avaliação</span>
+          ${!item.concluida ? `<span style="font-size:10px;font-weight:600;padding:1px 7px;border-radius:10px;background:#EFF8FF;color:#026AA2">Em andamento</span>` : ''}
+        </div>
+        <div class="tl-content">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+            <div>
+              <div class="tl-titulo">${item.cicloNome}</div>
+              ${item.cargo ? `<div style="font-size:12px;color:var(--text-sec);margin-top:2px">${item.cargo}</div>` : ''}
+            </div>
+            ${item.resultado ? `<span style="font-size:14px;font-weight:700;color:var(--green);white-space:nowrap;flex-shrink:0">${item.resultado}</span>` : ''}
+          </div>
+          ${criteriosHtml}
+        </div>
+      </div>
     </div>`;
   });
 
-  // PDI (mantém estrutura existente — tabela dev_pdi)
+  // PDI
   const pdiRec = _pdi[0];
   if (pdiRec && pdiRec.acoes && pdiRec.acoes.length) {
-    const acoes = pdiRec.acoes;
-    const feitas = acoes.filter(a=>a.done).length;
-    html += `<div class="av-ciclo-bloco">
-      <div class="av-ciclo-header">
-        <div class="av-ciclo-nome">PDI — Plano de Desenvolvimento</div>
-        <span style="font-size:12px;color:var(--text-sec)">${feitas}/${acoes.length} concluídas</span>
+    const acoes  = pdiRec.acoes;
+    const feitas = acoes.filter(a => a.done).length;
+    html += `<div class="tl-item">
+      <div class="tl-dot pdi">
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2.5"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
       </div>
-      <div class="pdi-resumo">
-        ${acoes.map(a=>`<div class="pdi-resumo-item ${a.done?'done':''}">
-          <div class="pdi-check-ico ${a.done?'ok':'pend'}">${a.done?`<svg viewBox="0 0 10 10" fill="none"><polyline points="2,5 4,7.5 8,2.5" stroke="#fff" stroke-width="2"/></svg>`:''}</div>
-          <span>${a.acao}</span>
-          ${a.prazo?`<span style="color:var(--text-ter);font-size:11px;margin-left:auto">até ${fd(a.prazo)}</span>`:''}
-        </div>`).join('')}
+      <div>
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px">
+          <span style="font-size:10px;font-weight:600;padding:1px 7px;border-radius:10px;background:var(--blue-bg);color:var(--blue)">PDI</span>
+        </div>
+        <div class="tl-content">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+            <div class="tl-titulo">Plano de Desenvolvimento</div>
+            <span style="font-size:12px;color:var(--text-sec);flex-shrink:0">${feitas}/${acoes.length} concluídas</span>
+          </div>
+          <div class="pdi-resumo" style="margin-top:10px">
+            ${acoes.map(a => `<div class="pdi-resumo-item ${a.done?'done':''}">
+              <div class="pdi-check-ico ${a.done?'ok':'pend'}">${a.done?`<svg viewBox="0 0 10 10" fill="none"><polyline points="2,5 4,7.5 8,2.5" stroke="#fff" stroke-width="2"/></svg>`:''}</div>
+              <span>${a.acao}</span>
+              ${a.prazo?`<span style="color:var(--text-ter);font-size:11px;margin-left:auto">até ${fd(a.prazo)}</span>`:''}
+            </div>`).join('')}
+          </div>
+        </div>
       </div>
     </div>`;
   }
 
-  el.innerHTML = html || `<div class="empty-state"><p>Sem dados de desenvolvimento.</p></div>`;
+  html += '</div>';
+  el.innerHTML = html;
 }
 
 /* ── Histórico ── */
