@@ -2469,19 +2469,10 @@ async function _executarConclusao(processoId, justificativa) {
         ...(justificativa ? { dados_extras: dadosExtrasAtuais } : {})
       })
     });
-    let r = await _patchConcluir();
-    if (!r.ok) {
-      const txt = await r.text();
-      if ((txt.includes('JWT expired') || txt.includes('PGRST303')) && await _sbRefreshSession()) {
-        r = await _patchConcluir();
-        if (!r.ok) { let d = ''; try { const b = await r.json(); d = b.message || b.hint || JSON.stringify(b); } catch(_) {} throw new Error(d || `HTTP ${r.status}`); }
-      } else {
-        let detail = ''; try { detail = JSON.parse(txt).message || JSON.parse(txt).hint || txt; } catch(_) { detail = txt; }
-        throw new Error(detail || `HTTP ${r.status}`);
-      }
-    }
 
-    // Transferência / Mudança de empresa concluída → atualizar cadastro + historico automático
+    // ── Transferência/Mudança de empresa: validar + atualizar cadastro ANTES de concluir ──
+    // Garante que, se o cadastro falhar, o processo NÃO é marcado como concluído.
+    // Idempotente: a checagem de jaAplicado evita duplicar o historico em retentativas.
     if (_proc && _proc.tipo === 'transferencia_cnpj' && _proc.colaborador_id) {
       const dados     = _proc.dados_extras || {};
       const destino   = dados.empresa_destino;
@@ -2491,7 +2482,19 @@ async function _executarConclusao(processoId, justificativa) {
       const _usuario  = (() => { try { return JSON.parse(localStorage.getItem('sb_perfil') || '{}').nome || 'RH'; } catch(_) { return 'RH'; } })();
 
       if (destino) {
-        // Busca dados atuais do colaborador
+        // Validação de matrícula: evita duplicar matrícula na empresa de destino
+        if ((tipoTrf === 'cnpj' || tipoTrf === 'novo_grupo') && dados.nova_matricula) {
+          const novaMatNum = parseInt(dados.nova_matricula);
+          const checkR = await fetch(
+            `${SB_URL}/rest/v1/colaboradores?matricula=eq.${novaMatNum}&empresa_registro=eq.${encodeURIComponent(destino)}&ativo=eq.true&id=neq.${_proc.colaborador_id}&select=id,nome&limit=1`,
+            { headers: SB_HEADERS }
+          );
+          const conflict = await checkR.json();
+          if (Array.isArray(conflict) && conflict.length > 0) {
+            throw new Error(`Matrícula ${novaMatNum} já pertence a ${conflict[0].nome} em ${destino}. Verifique o número antes de concluir.`);
+          }
+        }
+
         const colabR = await fetch(
           `${SB_URL}/rest/v1/colaboradores?id=eq.${_proc.colaborador_id}&select=historico,empresa_registro,empresa_atuacao,matricula,data_admissao,data_ingresso_grupo`,
           { headers: SB_HEADERS }
@@ -2500,8 +2503,15 @@ async function _executarConclusao(processoId, justificativa) {
         const historico = [...(colab?.historico || [])];
         const patch = { empresa_atuacao: destino, empresa_atuacao_id: destinoId };
 
+        // Idempotência: não duplica o registro de historico se já foi aplicado (retentativa)
+        const jaAplicado = historico[0] &&
+          historico[0].tipo === 'empresa' &&
+          historico[0].para === destino &&
+          historico[0].data === dataRef &&
+          historico[0].usuario === _usuario;
+
         if (tipoTrf === 'unidade') {
-          historico.unshift({
+          if (!jaAplicado) historico.unshift({
             tipo: 'empresa', de: colab?.empresa_atuacao || '', para: destino,
             data: dataRef, usuario: _usuario,
             detalhe: `Mudança de unidade de trabalho: ${colab?.empresa_atuacao || '—'} → ${destino}`
@@ -2510,7 +2520,7 @@ async function _executarConclusao(processoId, justificativa) {
           patch.empresa_registro    = destino;
           patch.empresa_registro_id = destinoId;
           if (dados.nova_matricula) patch.matricula = parseInt(dados.nova_matricula);
-          historico.unshift({
+          if (!jaAplicado) historico.unshift({
             tipo: 'empresa', de: colab?.empresa_registro || '', para: destino,
             data: dataRef, usuario: _usuario,
             detalhe: `Transferência de CNPJ — mesmo grupo: ${colab?.empresa_registro || '—'} → ${destino}${dados.nova_matricula ? ` · Matrícula: ${colab?.matricula || '—'} → ${dados.nova_matricula}` : ''}`
@@ -2523,7 +2533,7 @@ async function _executarConclusao(processoId, justificativa) {
             if (!colab?.data_ingresso_grupo) patch.data_ingresso_grupo = colab?.data_admissao;
             patch.data_admissao = dados.nova_data_admissao;
           }
-          historico.unshift({
+          if (!jaAplicado) historico.unshift({
             tipo: 'empresa', de: colab?.empresa_registro || '', para: destino,
             data: dataRef, usuario: _usuario,
             detalhe: `Novo contrato — grupos diferentes: ${colab?.empresa_registro || '—'} → ${destino}${dados.nova_matricula ? ` · Matrícula: ${colab?.matricula || '—'} → ${dados.nova_matricula}` : ''}${dados.nova_data_admissao ? ` · Nova admissão: ${dados.nova_data_admissao}` : ''}`
@@ -2531,15 +2541,20 @@ async function _executarConclusao(processoId, justificativa) {
         }
 
         patch.historico = historico;
-        await fetch(`${SB_URL}/rest/v1/colaboradores?id=eq.${_proc.colaborador_id}`, {
+        const pColabR = await fetch(`${SB_URL}/rest/v1/colaboradores?id=eq.${_proc.colaborador_id}`, {
           method: 'PATCH', headers: SB_HEADERS, body: JSON.stringify(patch)
         });
+        if (!pColabR.ok) {
+          const errTxt = await pColabR.text();
+          let errMsg = ''; try { errMsg = JSON.parse(errTxt).message || errTxt; } catch(_) { errMsg = errTxt; }
+          throw new Error(`Erro ao atualizar cadastro: ${errMsg}. O processo não foi concluído.`);
+        }
       }
     }
 
-    // Mudança de setor concluída → atualizar setor + historico automático
+    // ── Mudança de setor: atualizar cadastro ANTES de concluir ──
     if (_proc && _proc.tipo === 'mudanca_setor' && _proc.colaborador_id) {
-      const dados    = _proc.dados_extras || {};
+      const dados     = _proc.dados_extras || {};
       const setorNovo = dados.setor_novo;
       const dataRef   = dados.data_mudanca || new Date().toISOString().slice(0,10);
       const _usuario  = (() => { try { return JSON.parse(localStorage.getItem('sb_perfil') || '{}').nome || 'RH'; } catch(_) { return 'RH'; } })();
@@ -2550,14 +2565,40 @@ async function _executarConclusao(processoId, justificativa) {
         );
         const [colab] = await colabR.json();
         const historico = [...(colab?.historico || [])];
-        historico.unshift({
+
+        const jaAplicado = historico[0] &&
+          historico[0].tipo === 'setor' &&
+          historico[0].para === setorNovo &&
+          historico[0].data === dataRef &&
+          historico[0].usuario === _usuario;
+
+        if (!jaAplicado) historico.unshift({
           tipo: 'setor', de: colab?.setor || '', para: setorNovo,
           data: dataRef, usuario: _usuario
         });
-        await fetch(`${SB_URL}/rest/v1/colaboradores?id=eq.${_proc.colaborador_id}`, {
+
+        const pSetorR = await fetch(`${SB_URL}/rest/v1/colaboradores?id=eq.${_proc.colaborador_id}`, {
           method: 'PATCH', headers: SB_HEADERS,
           body: JSON.stringify({ setor: setorNovo, historico })
         });
+        if (!pSetorR.ok) {
+          const errTxt = await pSetorR.text();
+          let errMsg = ''; try { errMsg = JSON.parse(errTxt).message || errTxt; } catch(_) { errMsg = errTxt; }
+          throw new Error(`Erro ao atualizar setor: ${errMsg}. O processo não foi concluído.`);
+        }
+      }
+    }
+
+    // Cadastro validado e atualizado — agora marca o processo como concluído
+    let r = await _patchConcluir();
+    if (!r.ok) {
+      const txt = await r.text();
+      if ((txt.includes('JWT expired') || txt.includes('PGRST303')) && await _sbRefreshSession()) {
+        r = await _patchConcluir();
+        if (!r.ok) { let d = ''; try { const b = await r.json(); d = b.message || b.hint || JSON.stringify(b); } catch(_) {} throw new Error(d || `HTTP ${r.status}`); }
+      } else {
+        let detail = ''; try { detail = JSON.parse(txt).message || JSON.parse(txt).hint || txt; } catch(_) { detail = txt; }
+        throw new Error(detail || `HTTP ${r.status}`);
       }
     }
 
