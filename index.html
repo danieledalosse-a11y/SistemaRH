@@ -173,6 +173,8 @@
   .hd-modal-list { overflow-y: auto; display: flex; flex-direction: column; }
   .hd-modal-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
   .hd-modal-row:last-child { border-bottom: none; }
+  .hd-modal-sep { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--text-sec); padding: 10px 0 4px; margin-top: 4px; border-top: 1px solid var(--border); }
+  .hd-modal-sep:first-child { border-top: none; margin-top: 0; padding-top: 2px; }
   .hd-modal-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
   .hd-modal-nome { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hd-modal-cargo { font-size: 11px; color: var(--text-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1518,6 +1520,7 @@ function _openModal(titulo, subtitulo, rows) {
   overlay.id = 'hd-modal-overlay';
   overlay.className = 'hd-modal-overlay';
   const rowsHtml = rows.map(r => {
+    if (r._separador) return `<div class="hd-modal-sep">${r.label}</div>`;
     const avEl = _avHtml(r.nome, r.foto_url, 'hd-modal-av');
     const cargoSetor = [r.cargo, r.setor].filter(Boolean).join(' · ');
     return `<div class="hd-modal-row">
@@ -1853,11 +1856,20 @@ function _renderMovimentacoes(admissoes, desligamentos) {
       btn.onclick = () => {
         const titulo = dataKey === 'data_admissao' ? 'Novas Contratações' : 'Desligamentos';
         const cor = dataKey === 'data_admissao' ? 'var(--green)' : '#be123c';
-        _openModal(titulo, '', lista.map(c => ({
-          nome: c.nome, foto_url: c.foto_url, cargo: c.cargo,
-          setor: c.empresa_atuacao,
-          detalhe: _fmt(c[dataKey]), corData: cor
-        })));
+        const _meses = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+        const rows = [];
+        let mesAtual = null;
+        lista.forEach(c => {
+          const d = c[dataKey];
+          const mesKey = d ? d.slice(0, 7) : null; // 'YYYY-MM'
+          if (mesKey && mesKey !== mesAtual) {
+            mesAtual = mesKey;
+            const [ano, mes] = mesKey.split('-');
+            rows.push({ _separador: true, label: `${_meses[parseInt(mes, 10) - 1]} · ${ano}` });
+          }
+          rows.push({ nome: c.nome, foto_url: c.foto_url, cargo: c.cargo, setor: c.empresa_atuacao, detalhe: _fmt(d), corData: cor });
+        });
+        _openModal(titulo, '', rows);
       };
     }
   };
