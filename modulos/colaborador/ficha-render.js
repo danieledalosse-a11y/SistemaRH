@@ -790,13 +790,17 @@ function renderHistorico() {
       ? `style="border-color:${e._corHex};background:${e._corHex}18"`
       : '';
     const dotClass = e._corHex ? '' : tipo;
-    const descHtml = e.motivo_descricao
+    let descHtml = e.motivo_descricao
       ? [
           e.cargo_anterior ? `De: ${e.cargo_anterior}` : '',
           _motivoBadge(e.motivo_codigo, e.motivo_descricao),
           e.descricao || '',
         ].filter(Boolean).join(' · ')
       : (e.descricao || '');
+    if (e.resultado_valor != null && !descHtml.includes('R$')) {
+      const fmtV = 'R$ ' + Number(e.resultado_valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      descHtml = descHtml ? descHtml + ' · ' + fmtV : fmtV;
+    }
     return `<div class="tl-item">
       <div class="tl-dot ${dotClass}" ${dotStyle}>${icon}</div>
       <div class="tl-content">
