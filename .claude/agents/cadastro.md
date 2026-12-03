@@ -156,6 +156,72 @@ Usar `tipo: "empresa"` (já mapeado no META como "Empresa alterada"):
 
 Ver skill [[ferias]] seção "PA com ciclo de datas incorreto — causa e correção" para o passo-a-passo completo, incluindo a ordem de migração e como lidar com FK violations iterativas.
 
+## Ficha do Colaborador (`modulos/colaborador/`)
+
+Módulo separado do Cadastro — read-only, para o RH consultar o perfil individual de cada colaborador.
+
+**Arquivos ativos:**
+- `modulos/colaborador/index.html` — estrutura + IIFE que inicializa `SB_HEADERS` e chama `init()`
+- `modulos/colaborador/ficha-data.js` — carregamento de dados (globals, queries Supabase)
+- `modulos/colaborador/ficha-render.js` — renderização de todas as abas
+- `modulos/colaborador/ficha.css` — estilos
+
+> `modulos/colaborador/src/app.js` — **MORTO, não carregado**. Referencia tabelas legadas (`dev_avaliacoes`, `dev_ciclos`). Ignorar.
+
+**Globals em `ficha-data.js`:** `_colab`, `_ferias`, `_dpParticipacoes`, `_pdi`, `_historico`, `_processosAbertos`, `_processosConcluidos`, `_historicoRemuneracao`, `_historicoEventos`, `_tiposEvento`, `_heRegistros`, `_dpRespostasObs`, `_dpRespostasAcesso`.
+
+**Inicialização (`index.html`):** IIFE entre os `<script>` de `ficha-data.js` e `ficha-render.js` inicializa `SB_HEADERS` a partir da sessão salva antes de chamar `init()` — sem race condition.
+
+### Aba Desenvolvimento — arquitetura D&P
+
+A aba lê `dp_ciclo_participantes → dp_avaliacoes → dp_resultados → dp_resultados_bonus` via **duas queries separadas** (embed aninhado via PostgREST falha silenciosamente):
+
+1. `Promise.all`: carrega `dp_ciclo_participantes` com embed só de `dp_ciclos`
+2. Pós-Promise.all: query separada `dp_avaliacoes?participante_id=in.(ids)` com embed completo
+3. Merge manual em `_dpParticipacoes`
+
+**`dp_resultados` retorna objeto único** (FK com UNIQUE) — nunca array. Usar `aval.dp_resultados || {}`, nunca `?.[0]`.
+
+**Data de competência:** usar sempre `ciclo.data_fim` (cai no mês da competência). `concluida_em` cai no mês seguinte (gestora conclui no início do próximo mês). Fallback: `data_fim → data_inicio → concluida_em`.
+
+**Timeline visual:** `renderDesenvolvimento()` usa classes `.timeline`, `.tl-item`, `.tl-dot.avaliacao/.pdi`, `.tl-content` — mesmo sistema da aba Histórico. Critérios recolhidos por padrão; clique no cabeçalho expande. Observações inline: `**Nome** — *comentário*`.
+
+**`loadDpRespostas()`:** carrega observações em background, re-renderiza aba se ativa.
+
+### Aba Histórico — campo `resultado_valor` em `dev_historico`
+
+**Arquitetura de dados (03/12/2026):**
+
+A tabela `dev_historico` tem dois campos para o valor monetário da avaliação:
+- `descricao` (text): texto composto, ex. `"Ajudante de Entrega · Gratificação CD - Setembro/2026 · R$ 400,00"` — registros do backfill de setembro já vieram com R$ concatenado
+- `resultado_valor` (numeric): campo separado — preenchido a partir de outubro/2026 via avaliação D&P
+
+**`renderHistorico()` em `ficha-render.js`:** exibe `resultado_valor` ao final da descrição quando ele existe e R$ ainda não está na `descricao`, evitando duplicidade:
+```js
+let descHtml = e.motivo_descricao ? [...].join(' · ') : (e.descricao || '');
+if (e.resultado_valor != null && !descHtml.includes('R$')) {
+  const fmtV = 'R$ ' + Number(e.resultado_valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  descHtml = descHtml ? descHtml + ' · ' + fmtV : fmtV;
+}
+```
+
+**UPDATE executado em produção (03/12/2026):** 100 registros de outubro e novembro tiveram `resultado_valor` preenchido via:
+```sql
+UPDATE dev_historico dh
+SET resultado_valor = drb.valor_bonus
+FROM dp_avaliacoes da
+JOIN dp_resultados dr ON dr.avaliacao_id = da.id
+JOIN dp_resultados_bonus drb ON drb.resultado_id = dr.id
+WHERE da.id = dh.avaliacao_id
+  AND dh.resultado_valor IS NULL
+  AND dh.descricao NOT LIKE '%R$%'
+  AND da.status IN ('concluida', 'publicada');
+```
+
+**Regra permanente:** ao gerar novos registros em `dev_historico` para avaliações D&P, sempre preencher `resultado_valor` com o `valor_bonus` correspondente — não concatenar R$ na `descricao`. A renderização já trata o append automaticamente.
+
+---
+
 ## Integração com Admissão Online — campos preservados na efetivação
 
 ### CNH Categoria (`cnh_categoria`)
