@@ -585,19 +585,20 @@ function renderDesenvolvimento() {
     const critsId = `dp-crits-${idx}`;
     const obsMap  = (_dpRespostasObs || {})[item.avalId] || {};
 
-    const criteriosHtml = item.crits.length ? `
-      <div id="${critsId}" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
+    const temCrits = item.crits.length > 0;
+    const toggleFn = `const p=document.getElementById('${critsId}');const a=document.getElementById('${critsId}-arr');const o=p.style.display==='none';p.style.display=o?'block':'none';a.style.transform=o?'rotate(180deg)':'rotate(0deg)'`;
+
+    const criteriosHtml = temCrits ? `
+      <div id="${critsId}" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
         ${item.crits.map(c => {
           const sim = c.resposta === true || c.resposta === 'sim';
           const obs = obsMap[c.criterio_id] || c.observacao || c.obs || '';
           return `<div style="display:flex;align-items:baseline;gap:8px;padding:5px 0;border-bottom:1px solid var(--border-light,#F2F4F7)">
-            <span style="flex-shrink:0;width:52px;font-size:11px;font-weight:600;color:${sim?'var(--green)':'var(--red)'}">${sim?'✓ Sim':'✗ Não'}</span>
-            <span style="font-size:12px;font-weight:500;flex:1;min-width:0">${c.nome||''}</span>
-            ${obs?`<span style="font-size:11px;color:var(--text-ter);font-style:italic;text-align:right;flex-shrink:0;max-width:200px">${obs}</span>`:''}
+            <span style="flex-shrink:0;width:52px;font-size:11px;font-weight:700;color:${sim?'var(--green)':'var(--red)'}">${sim?'✓ Sim':'✗ Não'}</span>
+            <span style="font-size:12px;min-width:0"><strong>${c.nome||''}</strong>${obs?` <span style="color:var(--text-sec);font-style:italic;font-weight:400">— ${obs}</span>`:''}</span>
           </div>`;
         }).join('')}
-      </div>
-      <button onclick="const p=document.getElementById('${critsId}');const o=p.style.display==='none';p.style.display=o?'block':'none';this.textContent=o?'Ocultar critérios ▴':'Ver critérios ▾'" style="background:none;border:none;padding:0;margin-top:10px;font-size:11px;color:var(--blue);cursor:pointer;font-family:inherit">Ver critérios ▾</button>` : '';
+      </div>` : '';
 
     html += `<div class="tl-item">
       <div class="tl-dot ${item.concluida?'avaliacao':'pdi'}">
@@ -612,12 +613,15 @@ function renderDesenvolvimento() {
           ${!item.concluida ? `<span style="font-size:10px;font-weight:600;padding:1px 7px;border-radius:10px;background:#EFF8FF;color:#026AA2">Em andamento</span>` : ''}
         </div>
         <div class="tl-content">
-          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+          <div onclick="${temCrits ? toggleFn : ''}" style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px${temCrits?';cursor:pointer':''}">
             <div>
               <div class="tl-titulo">${item.cicloNome}</div>
               ${item.cargo ? `<div style="font-size:12px;color:var(--text-sec);margin-top:2px">${item.cargo}</div>` : ''}
             </div>
-            ${item.resultado ? `<span style="font-size:14px;font-weight:700;color:var(--green);white-space:nowrap;flex-shrink:0">${item.resultado}</span>` : ''}
+            <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
+              ${item.resultado ? `<span style="font-size:14px;font-weight:700;color:var(--green);white-space:nowrap">${item.resultado}</span>` : ''}
+              ${temCrits ? `<span id="${critsId}-arr" style="font-size:13px;color:var(--text-ter);transition:transform .2s;display:inline-block">▾</span>` : ''}
+            </div>
           </div>
           ${criteriosHtml}
         </div>
