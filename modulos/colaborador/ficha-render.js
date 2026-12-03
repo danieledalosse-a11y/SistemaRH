@@ -589,7 +589,7 @@ function renderDesenvolvimento() {
     const toggleFn = `const p=document.getElementById('${critsId}');const a=document.getElementById('${critsId}-arr');const o=p.style.display==='none';p.style.display=o?'block':'none';a.style.transform=o?'rotate(180deg)':'rotate(0deg)'`;
 
     const criteriosHtml = temCrits ? `
-      <div id="${critsId}" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
+      <div id="${critsId}" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
         ${item.crits.map(c => {
           const sim = c.resposta === true || c.resposta === 'sim';
           const obs = obsMap[c.criterio_id] || c.observacao || c.obs || '';
