@@ -568,7 +568,7 @@ function renderDesenvolvimento() {
     const bonus    = res.dp_resultados_bonus || null;
     const snap     = part.snapshot || {};
     const concluida = aval.status === 'concluida' || aval.status === 'publicada';
-    const dateRef  = ciclo.data_inicio || ciclo.data_fim || (aval.concluida_em ? aval.concluida_em.slice(0,10) : '');
+    const dateRef  = ciclo.data_fim || ciclo.data_inicio || (aval.concluida_em ? aval.concluida_em.slice(0,10) : '');
     const resultado = concluida ? (fmtBrl(bonus?.valor_bonus) || (res.nota_final != null ? Number(res.nota_final).toFixed(1) : null) || res.conceito || null) : null;
     return { dateRef, mesAno: mesAno(dateRef), cicloNome: ciclo.nome || 'Ciclo', cargo: snap.cargo || '', concluida, resultado, crits: bonus?.snapshot_criterios || [], avalId: aval.id };
   }).sort((a, b) => (b.dateRef || '').localeCompare(a.dateRef || ''));
