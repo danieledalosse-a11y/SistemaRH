@@ -504,7 +504,8 @@
           <option value="bonus_indicacao">Bônus de Indicação</option>
           <option value="atestado">Atestado &gt; 3 dias</option>
           <option value="demissao">Demissão</option>
-          <option value="transferencia_cnpj">Transferência de CNPJ</option>
+          <option value="transferencia_cnpj">Transferência / Mudança de Empresa</option>
+          <option value="mudanca_setor">Mudança de Setor</option>
         </select>
       </div>
 
@@ -519,6 +520,8 @@
         <input type="hidden" id="fColabSalario">
         <input type="hidden" id="fColabCargo">
         <input type="hidden" id="fColabEmpresa">
+        <input type="hidden" id="fColabSetor">
+        <input type="hidden" id="fColabMatricula">
       </div>
 
       <div id="camposExtras"></div>
@@ -758,7 +761,8 @@ const TIPO_CONFIG = {
   prorrogacao_experiencia:     { label: 'Experiência — 45 dias',  cor: 'amber',  icon: '📝' },
   avaliacao_final_experiencia: { label: 'Experiência — 90 dias',  cor: 'amber',  icon: '📝' },
   devolucao_uniforme:          { label: 'Devolução de Uniforme',         cor: 'blue',   icon: '👕' },
-  transferencia_cnpj:          { label: 'Transferência de CNPJ',         cor: 'blue',   icon: '🔄' },
+  transferencia_cnpj:          { label: 'Transferência / Mudança de Empresa', cor: 'blue',   icon: '🔄' },
+  mudanca_setor:               { label: 'Mudança de Setor',              cor: 'purple', icon: '🏢' },
 };
 
 // Tipos com prazo regulatório real (CLT/trabalhista) — apenas esses geram classificação "Atrasado"
@@ -861,10 +865,13 @@ const CHECKLISTS = {
     { item: 'Verificar elegibilidade INSS (> 15 dias)' },
   ],
   transferencia_cnpj: [
-    { item: 'Registrar empresa de origem e empresa de destino' },
-    { item: 'Atualizar empresa_registro e empresa_atuacao no Cadastro' },
-    { item: 'Confirmar que data_ingresso_grupo está preservada (não sobrescrever)' },
-    { item: 'Verificar histórico do colaborador — evento registrado' },
+    { item: 'Comunicar a movimentação ao escritório contábil' },
+    { item: 'Atualizar folha de pagamento com novo vínculo' },
+    { item: 'Verificar benefícios vinculados (VA, VT, Plano de Saúde)' },
+  ],
+  mudanca_setor: [
+    { item: 'Comunicar mudança de setor ao gestor de destino' },
+    { item: 'Atualizar no Sênior / Fronter se necessário' },
   ],
 };
 
@@ -2474,24 +2481,82 @@ async function _executarConclusao(processoId, justificativa) {
       }
     }
 
-    // Transferência concluída → atualizar empresa no cadastro do colaborador
+    // Transferência / Mudança de empresa concluída → atualizar cadastro + historico automático
     if (_proc && _proc.tipo === 'transferencia_cnpj' && _proc.colaborador_id) {
-      const destino   = _proc.dados_extras?.empresa_destino;
-      const destinoId = _proc.dados_extras?.empresa_destino_id ?? null;
-      // fallback 'unidade' para processos antigos sem tipo_transferencia — preserva empresa_registro
-      const tipoTrf   = _proc.dados_extras?.tipo_transferencia || 'unidade';
+      const dados     = _proc.dados_extras || {};
+      const destino   = dados.empresa_destino;
+      const destinoId = dados.empresa_destino_id ?? null;
+      const tipoTrf   = dados.tipo_transferencia || 'unidade';
+      const dataRef   = dados.data_transferencia || new Date().toISOString().slice(0,10);
+      const _usuario  = (() => { try { return JSON.parse(localStorage.getItem('sb_perfil') || '{}').nome || 'RH'; } catch(_) { return 'RH'; } })();
+
       if (destino) {
-        const patch = {
-          empresa_atuacao:    destino,
-          empresa_atuacao_id: destinoId
-        };
-        if (tipoTrf === 'cnpj') {
+        // Busca dados atuais do colaborador
+        const colabR = await fetch(
+          `${SB_URL}/rest/v1/colaboradores?id=eq.${_proc.colaborador_id}&select=historico,empresa_registro,empresa_atuacao,matricula,data_admissao,data_ingresso_grupo`,
+          { headers: SB_HEADERS }
+        );
+        const [colab] = await colabR.json();
+        const historico = [...(colab?.historico || [])];
+        const patch = { empresa_atuacao: destino, empresa_atuacao_id: destinoId };
+
+        if (tipoTrf === 'unidade') {
+          historico.unshift({
+            tipo: 'empresa', de: colab?.empresa_atuacao || '', para: destino,
+            data: dataRef, usuario: _usuario,
+            detalhe: `Mudança de unidade de trabalho: ${colab?.empresa_atuacao || '—'} → ${destino}`
+          });
+        } else if (tipoTrf === 'cnpj') {
           patch.empresa_registro    = destino;
           patch.empresa_registro_id = destinoId;
+          if (dados.nova_matricula) patch.matricula = parseInt(dados.nova_matricula);
+          historico.unshift({
+            tipo: 'empresa', de: colab?.empresa_registro || '', para: destino,
+            data: dataRef, usuario: _usuario,
+            detalhe: `Transferência de CNPJ — mesmo grupo: ${colab?.empresa_registro || '—'} → ${destino}${dados.nova_matricula ? ` · Matrícula: ${colab?.matricula || '—'} → ${dados.nova_matricula}` : ''}`
+          });
+        } else if (tipoTrf === 'novo_grupo') {
+          patch.empresa_registro    = destino;
+          patch.empresa_registro_id = destinoId;
+          if (dados.nova_matricula) patch.matricula = parseInt(dados.nova_matricula);
+          if (dados.nova_data_admissao) {
+            if (!colab?.data_ingresso_grupo) patch.data_ingresso_grupo = colab?.data_admissao;
+            patch.data_admissao = dados.nova_data_admissao;
+          }
+          historico.unshift({
+            tipo: 'empresa', de: colab?.empresa_registro || '', para: destino,
+            data: dataRef, usuario: _usuario,
+            detalhe: `Novo contrato — grupos diferentes: ${colab?.empresa_registro || '—'} → ${destino}${dados.nova_matricula ? ` · Matrícula: ${colab?.matricula || '—'} → ${dados.nova_matricula}` : ''}${dados.nova_data_admissao ? ` · Nova admissão: ${dados.nova_data_admissao}` : ''}`
+          });
         }
+
+        patch.historico = historico;
+        await fetch(`${SB_URL}/rest/v1/colaboradores?id=eq.${_proc.colaborador_id}`, {
+          method: 'PATCH', headers: SB_HEADERS, body: JSON.stringify(patch)
+        });
+      }
+    }
+
+    // Mudança de setor concluída → atualizar setor + historico automático
+    if (_proc && _proc.tipo === 'mudanca_setor' && _proc.colaborador_id) {
+      const dados    = _proc.dados_extras || {};
+      const setorNovo = dados.setor_novo;
+      const dataRef   = dados.data_mudanca || new Date().toISOString().slice(0,10);
+      const _usuario  = (() => { try { return JSON.parse(localStorage.getItem('sb_perfil') || '{}').nome || 'RH'; } catch(_) { return 'RH'; } })();
+      if (setorNovo) {
+        const colabR = await fetch(
+          `${SB_URL}/rest/v1/colaboradores?id=eq.${_proc.colaborador_id}&select=historico,setor`,
+          { headers: SB_HEADERS }
+        );
+        const [colab] = await colabR.json();
+        const historico = [...(colab?.historico || [])];
+        historico.unshift({
+          tipo: 'setor', de: colab?.setor || '', para: setorNovo,
+          data: dataRef, usuario: _usuario
+        });
         await fetch(`${SB_URL}/rest/v1/colaboradores?id=eq.${_proc.colaborador_id}`, {
           method: 'PATCH', headers: SB_HEADERS,
-          body: JSON.stringify(patch)
+          body: JSON.stringify({ setor: setorNovo, historico })
         });
       }
     }
@@ -3077,11 +3142,13 @@ async function buscarColaborador(q) {
   document.getElementById('fColabSalario').value = '';
   document.getElementById('fColabCargo').value = '';
   document.getElementById('fColabEmpresa').value = '';
+  document.getElementById('fColabSetor').value = '';
+  document.getElementById('fColabMatricula').value = '';
   if (q.length < 2) { document.getElementById('dropdownColab').style.display = 'none'; return; }
   _buscaTimer = setTimeout(async () => {
     try {
       const r = await fetch(
-        `${SB_URL}/rest/v1/colaboradores?nome=ilike.*${encodeURIComponent(q)}*&ativo=eq.true&select=id,nome,cargo,salario,empresa_registro&limit=10`,
+        `${SB_URL}/rest/v1/colaboradores?nome=ilike.*${encodeURIComponent(q)}*&ativo=eq.true&select=id,nome,cargo,salario,empresa_registro,setor,matricula&limit=10`,
         { headers: SB_HEADERS }
       );
       const lista = await r.json();
@@ -3098,7 +3165,7 @@ function mostrarDropdown(lista) {
     return;
   }
   dd.innerHTML = lista.map(c =>
-    `<div class="search-dropdown-item" onclick="selecionarColab(${c.id},'${(c.nome||'').replace(/'/g,"\\'")}',${c.salario||0},'${(c.cargo||'').replace(/'/g,"\\'")}','${(c.empresa_registro||'').replace(/'/g,"\\'")}')">
+    `<div class="search-dropdown-item" onclick="selecionarColab(${c.id},'${(c.nome||'').replace(/'/g,"\\'")}',${c.salario||0},'${(c.cargo||'').replace(/'/g,"\\'")}','${(c.empresa_registro||'').replace(/'/g,"\\'")}','${(c.setor||'').replace(/'/g,"\\'")}',${c.matricula||0})">
       <div class="item-nome">${c.nome}</div>
       <div class="item-cargo">${c.cargo || '—'}</div>
     </div>`
@@ -3106,13 +3173,15 @@ function mostrarDropdown(lista) {
   dd.style.display = 'block';
 }
 
-function selecionarColab(id, nome, salario, cargo, empresa) {
+function selecionarColab(id, nome, salario, cargo, empresa, setor, matricula) {
   document.getElementById('fBuscaColab').value = nome;
   document.getElementById('fColabId').value = id;
   document.getElementById('fColabNome').value = nome;
   document.getElementById('fColabSalario').value = salario;
   document.getElementById('fColabCargo').value = cargo;
   document.getElementById('fColabEmpresa').value = empresa || '';
+  document.getElementById('fColabSetor').value = setor || '';
+  document.getElementById('fColabMatricula').value = matricula || '';
   document.getElementById('dropdownColab').style.display = 'none';
   atualizarCamposExtras();
 }
@@ -3358,25 +3427,31 @@ function atualizarCamposExtras() {
       </div>
       <div class="form-group">
         <label class="form-label">Tipo de movimentação</label>
-        <div id="xTipoTransferenciaGroup" style="display:flex;gap:20px;margin-top:4px;">
+        <div id="xTipoTransferenciaGroup" style="display:flex;flex-direction:column;gap:10px;margin-top:4px;">
           <span style="color:#667085;font-size:13px;">Carregando...</span>
         </div>
-        <div id="xTipoTransferenciaHint" class="form-hint" style="margin-top:4px;"></div>
+        <div id="xTipoTransferenciaHint" class="form-hint" style="margin-top:6px;padding:8px 10px;background:#F0F4FF;border-radius:6px;color:#3B4D99;font-size:12px;display:none;"></div>
       </div>
       <div class="form-group">
         <label class="form-label">Empresa de destino</label>
         <select class="form-control" id="xEmpresaDestino"><option value="">Carregando...</option></select>
       </div>
+      <div class="form-group" id="xNovaMatriculaGrp" style="display:none;">
+        <label class="form-label">Nova matrícula <span style="color:#E53E3E">*</span></label>
+        <input class="form-control" type="number" id="xNovaMatricula" placeholder="Número da nova matrícula" min="1">
+        <div class="form-hint">Obrigatório para transferências de CNPJ e novos contratos.</div>
+      </div>
+      <div class="form-group" id="xNovaDataAdmissaoGrp" style="display:none;">
+        <label class="form-label">Nova data de admissão <span style="color:#E53E3E">*</span></label>
+        <input class="form-control" type="date" id="xNovaDataAdmissao">
+        <div class="form-hint">Data do novo contrato. A data de ingresso no grupo será preservada automaticamente.</div>
+      </div>
       <div class="form-group">
         <label class="form-label">Data da transferência</label>
         <input class="form-control" type="date" id="xDataTransferencia">
-      </div>
-      <div class="form-hint" style="margin-top:4px;font-size:12px;color:#667085">
-        ⚠️ A <strong>data de ingresso no grupo</strong> do colaborador não será alterada. Atualize manualmente no Cadastro caso seja necessário.
       </div>`;
     // carrega param_tipo_transferencia e param_empresa
     setTimeout(async () => {
-      // Tipos de transferência (parametrizados)
       const grp  = document.getElementById('xTipoTransferenciaGroup');
       const hint = document.getElementById('xTipoTransferenciaHint');
       try {
@@ -3384,20 +3459,30 @@ function atualizarCamposExtras() {
         const tipos = await rt.json();
         if (Array.isArray(tipos) && tipos.length > 0) {
           if (grp) grp.innerHTML = tipos.map((t, i) =>
-            `<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:14px;">
+            `<label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:14px;padding:6px 0;">
               <input type="radio" name="xTipoTransferencia" value="${t.codigo}"${i === 0 ? ' checked' : ''}
-                data-descricao="${(t.descricao||'').replace(/"/g,'&quot;')}"> ${t.label}
+                data-descricao="${(t.descricao||'').replace(/"/g,'&quot;')}"
+                data-requer-matricula="${t.codigo === 'cnpj' || t.codigo === 'novo_grupo' ? 'true' : 'false'}"
+                data-requer-admissao="${t.codigo === 'novo_grupo' ? 'true' : 'false'}"
+                style="margin-top:2px;"> <span>${t.label}</span>
             </label>`
           ).join('');
-          // Hint: descrição da opção selecionada
-          const atualizarHint = () => {
+          const atualizarCamposDinamicos = () => {
             const checked = document.querySelector('input[name="xTipoTransferencia"]:checked');
-            if (hint) hint.textContent = checked?.dataset.descricao || '';
+            if (!checked) return;
+            if (hint) {
+              hint.textContent = checked.dataset.descricao || '';
+              hint.style.display = checked.dataset.descricao ? 'block' : 'none';
+            }
+            const matriculaGrp = document.getElementById('xNovaMatriculaGrp');
+            const admissaoGrp  = document.getElementById('xNovaDataAdmissaoGrp');
+            if (matriculaGrp) matriculaGrp.style.display = checked.dataset.requerMatricula === 'true' ? 'block' : 'none';
+            if (admissaoGrp)  admissaoGrp.style.display  = checked.dataset.requerAdmissao  === 'true' ? 'block' : 'none';
           };
           grp?.querySelectorAll('input[name="xTipoTransferencia"]').forEach(el =>
-            el.addEventListener('change', atualizarHint)
+            el.addEventListener('change', atualizarCamposDinamicos)
           );
-          atualizarHint();
+          atualizarCamposDinamicos();
         } else {
           if (grp) grp.innerHTML = '<span style="color:#E53E3E;font-size:13px;">Erro ao carregar tipos</span>';
         }
@@ -3416,6 +3501,21 @@ function atualizarCamposExtras() {
           ).join('');
       } catch(_) { sel.innerHTML = '<option value="">Erro ao carregar</option>'; }
     }, 0);
+  } else if (tipo === 'mudanca_setor') {
+    const setorAtual = document.getElementById('fColabSetor').value || '';
+    html = `
+      <div class="form-group">
+        <label class="form-label">Setor atual</label>
+        <input class="form-control" type="text" id="xSetorAtual" value="${setorAtual.replace(/"/g,'&quot;')}" readonly style="background:#F9FAFB;color:#667085;cursor:not-allowed;">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Novo setor <span style="color:#E53E3E">*</span></label>
+        <input class="form-control" type="text" id="xSetorNovo" placeholder="Nome do novo setor" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Data da mudança</label>
+        <input class="form-control" type="date" id="xDataMudancaSetor">
+      </div>`;
   }
 
   if (html) { el.innerHTML = html; el.style.display = 'block'; }
@@ -3548,7 +3648,25 @@ async function submitNovoProcesso() {
     const destinoId = selOpt ? parseInt(selOpt.dataset.id) || null : null;
     if (!origem || !destino || !dtTrf) { showToast('Preencha empresa de origem, destino e data da transferência', 'error'); return; }
     if (!tipoTrf) { showToast('Selecione o tipo de movimentação', 'error'); return; }
-    dadosExtras = { empresa_origem: origem, empresa_destino: destino, empresa_destino_id: destinoId, data_transferencia: dtTrf, tipo_transferencia: tipoTrf };
+    // Matrícula obrigatória para cnpj e novo_grupo
+    if (tipoTrf === 'cnpj' || tipoTrf === 'novo_grupo') {
+      const novaMatricula = document.getElementById('xNovaMatricula')?.value?.trim();
+      if (!novaMatricula) { showToast('Informe a nova matrícula para este tipo de movimentação', 'error'); return; }
+      dadosExtras.nova_matricula = novaMatricula;
+    }
+    // Data de admissão obrigatória para novo_grupo
+    if (tipoTrf === 'novo_grupo') {
+      const novaAdmissao = document.getElementById('xNovaDataAdmissao')?.value;
+      if (!novaAdmissao) { showToast('Informe a nova data de admissão para Novo Contrato', 'error'); return; }
+      dadosExtras.nova_data_admissao = novaAdmissao;
+    }
+    dadosExtras = { ...dadosExtras, empresa_origem: origem, empresa_destino: destino, empresa_destino_id: destinoId, data_transferencia: dtTrf, tipo_transferencia: tipoTrf };
+  } else if (tipo === 'mudanca_setor') {
+    const setorNovo = document.getElementById('xSetorNovo')?.value?.trim();
+    if (!setorNovo) { showToast('Informe o novo setor', 'error'); return; }
+    const setorAtual = document.getElementById('xSetorAtual')?.value?.trim() || document.getElementById('fColabSetor')?.value || '';
+    const dataMudanca = document.getElementById('xDataMudancaSetor')?.value;
+    dadosExtras = { setor_anterior: setorAtual, setor_novo: setorNovo, data_mudanca: dataMudanca || new Date().toISOString().slice(0,10) };
   }
 
   const btn = document.querySelector('#panel-novo .btn-primary');
@@ -3609,6 +3727,8 @@ function resetForm() {
   document.getElementById('fColabSalario').value = '';
   document.getElementById('fColabCargo').value = '';
   document.getElementById('fColabEmpresa').value = '';
+  document.getElementById('fColabSetor').value = '';
+  document.getElementById('fColabMatricula').value = '';
   document.getElementById('camposExtras').innerHTML = '';
   document.getElementById('camposExtras').style.display = 'none';
 }
