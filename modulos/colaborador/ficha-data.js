@@ -125,15 +125,9 @@ async function init() {
   const colabId  = _colab.id;
   const matricula = _colab.matricula;
 
-  const dpSelect = [
-    'id,snapshot,adicionado_em',
-    'dp_ciclos(id,nome,status,data_inicio,data_fim)',
-    'dp_avaliacoes(id,status,concluida_em,dp_resultados(nota_final,conceito,dp_resultados_bonus(valor_bonus,snapshot_criterios)))',
-  ].join(',');
-
   const [ferias, dpParticipacoes, pdi, hist, processos, processosConcluidos, histRemuneracao, histEventos, tiposEvento] = await Promise.all([
     sbGet(`/rest/v1/ferias?colaborador_id=eq.${colabId}&order=ano.desc`),
-    sbGet(`/rest/v1/dp_ciclo_participantes?colaborador_id=eq.${colabId}&select=${encodeURIComponent(dpSelect)}&order=adicionado_em.desc`).catch(() => []),
+    sbGet(`/rest/v1/dp_ciclo_participantes?colaborador_id=eq.${colabId}&select=id,snapshot,adicionado_em,dp_ciclos(id,nome,status,data_inicio,data_fim)&order=adicionado_em.desc`).catch(() => []),
     matricula ? sbGet(`/rest/v1/dev_pdi?matricula_colaborador=eq.${encodeURIComponent(matricula)}&select=*`) : Promise.resolve([]),
     matricula ? sbGet(`/rest/v1/dev_historico?matricula_colaborador=eq.${encodeURIComponent(matricula)}&order=data.desc&limit=100`) : Promise.resolve([]),
     sbGet(`/rest/v1/processos_rh?colaborador_id=eq.${colabId}&status=eq.aberto&select=id,tipo,criado_em&limit=10`),
@@ -152,6 +146,19 @@ async function init() {
   _historicoRemuneracao  = histRemuneracao || [];
   _historicoEventos      = histEventos || [];
   _tiposEvento           = Object.fromEntries((tiposEvento || []).map(t => [t.codigo, t]));
+
+  // Busca dp_avaliacoes separadamente — embed aninhado na query principal falha silenciosamente
+  if (_dpParticipacoes.length) {
+    const partIds = _dpParticipacoes.map(p => p.id).join(',');
+    const avalSelect = 'id,status,concluida_em,participante_id,dp_resultados(nota_final,conceito,dp_resultados_bonus(valor_bonus,snapshot_criterios))';
+    const avals = await sbGet(`/rest/v1/dp_avaliacoes?participante_id=in.(${partIds})&select=${encodeURIComponent(avalSelect)}`);
+    const avalMap = {};
+    (avals || []).forEach(a => {
+      if (!avalMap[a.participante_id]) avalMap[a.participante_id] = [];
+      avalMap[a.participante_id].push(a);
+    });
+    _dpParticipacoes = _dpParticipacoes.map(p => ({ ...p, dp_avaliacoes: avalMap[p.id] || [] }));
+  }
 
   // Aplica reajustes com vigência vencida que o cron ainda não processou
   await _verificarReajustesPendentes(colabId);

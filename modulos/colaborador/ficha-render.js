@@ -572,7 +572,7 @@ function renderDesenvolvimento() {
   participacoes.forEach(part => {
     const ciclo = part.dp_ciclos || {};
     const aval  = part.dp_avaliacoes[0] || {};
-    const res   = aval.dp_resultados?.[0] || {};
+    const res   = aval.dp_resultados || {};
     const bonus = res.dp_resultados_bonus || null;
 
     const nomeCiclo    = ciclo.nome || 'Ciclo';
