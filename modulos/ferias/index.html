@@ -2657,7 +2657,9 @@ function supabaseParaModelo(feriasRows, colaborRows) {
 
   feriasRows.forEach(f => {
     const colabDados = colabMap.get(f.colaborador_id) || {};
-    const mat = String(f.matricula_colaborador || f.colaborador_id || '');
+    // Prioriza matricula real do colaborador (JOIN) para garantir __key consistente
+    // mesmo quando matricula_colaborador está ausente no registro de férias
+    const mat = String(f.matricula_colaborador || colabDados.matricula || f.colaborador_id || '');
     if (!mat) return;
     const nome  = colabDados.nome  || `Matrícula ${mat}`;
     const cargo = colabDados.cargo || '';
@@ -4205,6 +4207,11 @@ async function autocriarPasFaltantes() {
       const paInicio = addDays(lastReg.paFim, 1);
       const paFim    = addDays(paInicio, 364);
       const ano      = Number(paFim.slice(0, 4));
+
+      // Proteção contra duplicidade: não cria se já existe qualquer PA com o mesmo
+      // paInicio para este colaborador (independente do status — evita recriar
+      // períodos já existentes mesmo que Rejeitado/Cancelado/Descartado)
+      if (colab.registros.some(r => r.paInicio === paInicio)) break;
 
       try {
         const r = await fetch(`${SB_URL}/rest/v1/ferias`, {
