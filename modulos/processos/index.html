@@ -14,6 +14,7 @@
     --amber: #92400E; --amber-bg: #FFFAEB;
     --red: #B42318; --red-bg: #FEF3F2;
     --purple: #5925DC; --purple-bg: #F4F3FF;
+    --indigo: #3730a3; --indigo-bg: #EEF2FF;
     --text: #101828; --text-sec: #475467; --text-ter: #6C7589;
     --border: #E4E7EC; --bg: #F9FAFB; --surface: #FFFFFF;
     --radius: 12px; --shadow-sm: 0 1px 3px rgba(16,24,40,0.08);
@@ -158,6 +159,7 @@
   .tipo-pill.blue   { background: var(--blue-bg);   color: var(--blue);   border: 1px solid #bfdbfe; }
   .tipo-pill.purple { background: var(--purple-bg); color: var(--purple); border: 1px solid #e9d5ff; }
   .tipo-pill.amber  { background: var(--amber-bg);  color: var(--amber);  border: 1px solid #fde68a; }
+  .tipo-pill.indigo { background: var(--indigo-bg); color: var(--indigo); border: 1px solid #c7d2fe; }
   .row-nome { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row-meta { font-size: 11px; color: var(--text-ter); }
   .row-prog-inline { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
@@ -506,10 +508,11 @@
           <option value="demissao">Demissão</option>
           <option value="transferencia_cnpj">Transferência / Mudança de Empresa</option>
           <option value="mudanca_setor">Mudança de Setor</option>
+          <option value="reajuste_coletivo">Reajuste Coletivo em Lote</option>
         </select>
       </div>
 
-      <div class="form-group">
+      <div class="form-group" id="fColabGroup">
         <label class="form-label">Colaborador</label>
         <div class="search-wrap">
           <input class="form-control" type="text" id="fBuscaColab" placeholder="Digite o nome do colaborador..." autocomplete="off" oninput="buscarColaborador(this.value)">
@@ -763,6 +766,7 @@ const TIPO_CONFIG = {
   devolucao_uniforme:          { label: 'Devolução de Uniforme',         cor: 'blue',   icon: '👕' },
   transferencia_cnpj:          { label: 'Transferência / Mudança de Empresa', cor: 'blue',   icon: '🔄' },
   mudanca_setor:               { label: 'Mudança de Setor',              cor: 'purple', icon: '🏢' },
+  reajuste_coletivo:           { label: 'Reajuste Coletivo',             cor: 'indigo', icon: '👥' },
 };
 
 // Tipos com prazo regulatório real (CLT/trabalhista) — apenas esses geram classificação "Atrasado"
@@ -872,6 +876,11 @@ const CHECKLISTS = {
   mudanca_setor: [
     { item: 'Comunicar mudança de setor ao gestor de destino' },
     { item: 'Atualizar no Sênior / Fronter se necessário' },
+  ],
+  reajuste_coletivo: [
+    { item: 'Validar acordo coletivo assinado' },
+    { item: 'Comunicar gestores' },
+    { item: 'Confirmar aplicacao na folha de pagamento' },
   ],
 };
 
@@ -1301,6 +1310,13 @@ function buildCard(p) {
       <span style="font-size:11px;background:${_opBg};color:${_opCor};padding:2px 8px;border-radius:20px;font-weight:600;">${_opLabel}</span>
     </div>`;
   }
+  else if (p.tipo === 'reajuste_coletivo') {
+    const _n = extras.total_colaboradores != null ? `${extras.total_colaboradores} colaborador${extras.total_colaboradores !== 1 ? 'es' : ''}` : 'colaboradores';
+    const _pct = extras.percentual_acordo != null ? ` · ${parseFloat(extras.percentual_acordo).toFixed(2).replace('.', ',')}%` : '';
+    const _vig = extras.data_vigencia ? ` · Vigência ${fmtData(extras.data_vigencia)}` : '';
+    const _fase = extras.fase === 'confirmado' ? ' · <span style="color:#027A48;font-weight:700;">🔒 Confirmado</span>' : '';
+    extraHtml = `<div style="font-size:11px;color:var(--text-sec);margin-top:2px;">${_n}${_pct}${_vig}${_fase}</div>`;
+  }
 
   // Checklist detalhado com agrupamento por categoria
   const checklistHtml = buildChecklistHtml(checklist, criadoBase, p.id, p.tipo);
@@ -1335,6 +1351,33 @@ function buildCard(p) {
   const btnConcluir = `<button class="btn btn-success btn-sm" onclick="concluirProcesso(${p.id})">✅ Concluir processo</button>`;
 
   const _stripeCls = temVencido ? 'urgente' : (temHoje ? 'atencao' : 'ok');
+
+  // Reajuste coletivo: card especial com tela de conferência em vez de checklist
+  if (p.tipo === 'reajuste_coletivo') {
+    return `<div class="processo-row" id="card-${p.id}" data-tipo="${p.tipo}">
+      <div class="processo-stripe ok"></div>
+      <div class="processo-inner">
+      <div class="processo-row-summary" onclick="toggleRow(${p.id})">
+        <span class="tipo-pill ${cfg.cor}"><span class="tipo-icon">${cfg.icon}</span>${cfg.label}</span>
+        <div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="row-nome" style="flex:0 0 auto;">${p.colaborador_nome || '—'}</span>
+          </div>
+          ${extraHtml}
+        </div>
+        <div class="row-chevron">&#x203a;</div>
+      </div>
+      <div class="processo-row-detalhe">
+        <div id="fichaConferencia-${p.id}" class="ficha-conferencia-wrap" data-proc-id="${p.id}"></div>
+        <div class="card-actions">
+          <div class="card-actions-spacer"></div>
+          <button class="btn-cancelar-processo" onclick="cancelarProcesso(${p.id})">⊘ Cancelar processo</button>
+        </div>
+      </div>
+      </div>
+    </div>`;
+  }
+
   return `<div class="processo-row" id="card-${p.id}" data-tipo="${p.tipo}">
     <div class="processo-stripe ${_stripeCls}"></div>
     <div class="processo-inner">
@@ -1382,6 +1425,11 @@ function toggleRow(id) {
     if (fichaBonus && !fichaBonus._loaded) {
       fichaBonus._loaded = true;
       _renderFichaBonus(id, fichaBonus);
+    }
+    const fichaConf = document.getElementById('fichaConferencia-' + id);
+    if (fichaConf && !fichaConf._loaded) {
+      fichaConf._loaded = true;
+      _renderConferenciaLote(id, fichaConf);
     }
   }
 }
@@ -2089,6 +2137,14 @@ async function confirmarCancelamento() {
       body: JSON.stringify({ status: 'cancelado', atualizado_em: new Date().toISOString(), dados_extras: extras })
     });
 
+    // Reajuste coletivo: cancela todos os itens pendentes
+    if (proc.tipo === 'reajuste_coletivo') {
+      await fetch(`${SB_URL}/rest/v1/reajuste_coletivo_itens?processo_id=eq.${_cancelandoId}&status=eq.pendente`, {
+        method: 'PATCH', headers: SB_HEADERS,
+        body: JSON.stringify({ status: 'cancelado_processo' })
+      });
+    }
+
     // Se era demissão: limpar data_demissao e reativar colaborador
     if (proc.tipo === 'demissao' && proc.colaborador_id) {
       await fetch(`${SB_URL}/rest/v1/colaboradores?id=eq.${proc.colaborador_id}`, {
@@ -2107,6 +2163,302 @@ async function confirmarCancelamento() {
     showToast(_erroApi(e), 'error');
   } finally {
     btnConf.disabled = false; btnConf.textContent = 'Confirmar cancelamento';
+  }
+}
+
+// ─── Reajuste Coletivo em Lote ────────────────────────────────────
+
+async function _renderConferenciaLote(procId, wrap) {
+  const proc = _PROC_MAP[procId];
+  if (!proc) return;
+  const extras = proc.dados_extras || {};
+  const fase = extras.fase || 'em_conferencia';
+  const pct = extras.percentual_acordo != null ? parseFloat(extras.percentual_acordo) : null;
+  const vig = extras.data_vigencia || '';
+  const motivoDesc = extras.motivo_descricao || '';
+
+  wrap.innerHTML = '<div style="padding:12px 0;color:var(--text-sec);font-size:13px;">Carregando conferencia...</div>';
+
+  let itens = [];
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/reajuste_coletivo_itens?processo_id=eq.${procId}&status=neq.cancelado_processo&order=colaborador_nome`, { headers: SB_HEADERS });
+    itens = await r.json();
+  } catch(_) {}
+
+  if (!Array.isArray(itens)) itens = [];
+
+  const corFase = fase === 'confirmado' ? '#027A48' : '#3730a3';
+  const bgFase  = fase === 'confirmado' ? '#ecfdf5' : '#EEF2FF';
+  const labelFase = fase === 'confirmado' ? '🔒 Confirmado — aguardando execucao' : '📋 Em conferencia';
+
+  const pendentes  = itens.filter(i => i.status === 'pendente');
+  const excluidos  = itens.filter(i => i.status === 'excluido');
+  const aplicados  = itens.filter(i => i.status === 'aplicado');
+  const editados   = itens.filter(i => i.editado);
+
+  const totalSalAnterior = pendentes.reduce((s, i) => s + parseFloat(i.salario_anterior || 0), 0);
+  const totalSalNovo     = pendentes.reduce((s, i) => s + parseFloat(i.salario_novo || 0), 0);
+
+  const tabelaLinhas = itens.map(it => {
+    const ativo = it.status === 'pendente';
+    const pctAplic = parseFloat(it.percentual_aplicado || 0).toFixed(2).replace('.', ',');
+    const editStyle = it.editado ? 'color:#b45309;font-style:italic;' : '';
+    return `<tr id="lote-row-${it.id}" style="${ativo ? '' : 'opacity:.5;text-decoration:line-through;'}">
+      <td style="padding:6px 8px;font-size:13px;${editStyle}">${it.colaborador_nome || '—'}</td>
+      <td style="padding:6px 8px;font-size:12px;color:var(--text-sec);">${it.cargo || '—'}</td>
+      <td style="padding:6px 8px;font-size:12px;color:var(--text-sec);">${it.empresa_registro || '—'}</td>
+      <td style="padding:6px 8px;font-size:13px;text-align:right;">${fmtMoeda(it.salario_anterior)}</td>
+      <td style="padding:6px 8px;font-size:13px;text-align:right;${editStyle}">${fmtMoeda(it.salario_novo)}</td>
+      <td style="padding:6px 8px;font-size:12px;text-align:center;${editStyle}">${pctAplic}%</td>
+      <td style="padding:6px 8px;text-align:center;">
+        ${ativo && fase === 'em_conferencia' ? `
+          <button onclick="_toggleEditItemLote(${it.id},${procId})" style="border:none;background:none;cursor:pointer;font-size:14px;padding:2px 6px;" title="Editar">✏️</button>
+          <button onclick="_excluirItemLote(${it.id},${procId})" style="border:none;background:none;cursor:pointer;font-size:14px;padding:2px 6px;" title="Excluir">🗑️</button>
+        ` : it.status === 'excluido' ? '<span style="font-size:11px;color:#991b1b;">Excluido</span>' : it.status === 'aplicado' ? '<span style="font-size:11px;color:#166534;">Aplicado</span>' : ''}
+      </td>
+    </tr>
+    <tr id="lote-edit-${it.id}" style="display:none;background:#fefce8;">
+      <td colspan="7" style="padding:8px 10px;">${_renderEditPanelLote(it, procId)}</td>
+    </tr>`;
+  }).join('');
+
+  const btnConfirmar = fase === 'em_conferencia'
+    ? `<button class="btn btn-primary btn-sm" onclick="_confirmarLote(${procId})" style="background:#3730a3;">🔒 Confirmar lote</button>`
+    : `<button class="btn btn-sm" onclick="_reabrirLote(${procId})" style="background:#fff;border:1px solid #d1d5db;color:#374151;">↩ Reabrir para edicao</button>`;
+
+  const btnExecutar = fase === 'confirmado'
+    ? `<button class="btn btn-success btn-sm" onclick="_executarReajusteLote(${procId})" style="margin-left:8px;">▶ Executar reajuste</button>`
+    : '';
+
+  wrap.innerHTML = `
+    <div style="border:1px solid #c7d2fe;border-radius:8px;overflow:hidden;margin-bottom:12px;">
+      <div style="background:${bgFase};padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <div>
+          <span style="font-weight:700;color:${corFase};font-size:13px;">${labelFase}</span>
+          <span style="font-size:12px;color:var(--text-sec);margin-left:8px;">${pendentes.length} pendente${pendentes.length !== 1 ? 's' : ''} · ${excluidos.length} excluido${excluidos.length !== 1 ? 's' : ''} · ${editados.length} editado${editados.length !== 1 ? 's' : ''}</span>
+        </div>
+        <div>
+          ${btnConfirmar}${btnExecutar}
+        </div>
+      </div>
+      <div style="padding:10px 14px;background:#f9fafb;font-size:12px;color:var(--text-sec);display:flex;gap:16px;flex-wrap:wrap;">
+        <span>Acordo: <strong>${pct != null ? pct.toFixed(2).replace('.', ',') + '%' : '—'}</strong></span>
+        <span>Vigencia: <strong>${vig ? fmtData(vig) : '—'}</strong></span>
+        <span>Motivo: <strong>${motivoDesc || '—'}</strong></span>
+        <span>Massa salarial atual: <strong>${fmtMoeda(totalSalAnterior)}</strong></span>
+        <span>Massa salarial nova: <strong style="color:#166534;">${fmtMoeda(totalSalNovo)}</strong></span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;min-width:600px;">
+          <thead>
+            <tr style="background:#f1f5f9;font-size:11px;color:var(--text-sec);text-transform:uppercase;letter-spacing:.04em;">
+              <th style="padding:6px 8px;text-align:left;font-weight:600;">Colaborador</th>
+              <th style="padding:6px 8px;text-align:left;font-weight:600;">Cargo</th>
+              <th style="padding:6px 8px;text-align:left;font-weight:600;">Empresa</th>
+              <th style="padding:6px 8px;text-align:right;font-weight:600;">Salario Atual</th>
+              <th style="padding:6px 8px;text-align:right;font-weight:600;">Salario Novo</th>
+              <th style="padding:6px 8px;text-align:center;font-weight:600;">%</th>
+              <th style="padding:6px 8px;text-align:center;font-weight:600;"></th>
+            </tr>
+          </thead>
+          <tbody>${tabelaLinhas || '<tr><td colspan="7" style="padding:16px;text-align:center;color:var(--text-sec);">Nenhum item</td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+function _renderEditPanelLote(it, procId) {
+  return `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+    <span style="font-size:13px;font-weight:600;">${it.colaborador_nome}</span>
+    <span style="font-size:12px;color:var(--text-sec);">Sal. atual: ${fmtMoeda(it.salario_anterior)}</span>
+    <label style="font-size:12px;">Novo salario: <input type="text" id="lote-novo-sal-${it.id}" value="${fmtMoeda(it.salario_novo)}" style="width:120px;padding:3px 6px;border:1px solid #d1d5db;border-radius:4px;font-size:13px;" oninput="_recalcItemLote(${it.id},${parseFloat(it.salario_anterior)})"></label>
+    <label style="font-size:12px;">% aplicado: <input type="text" id="lote-pct-sal-${it.id}" value="${parseFloat(it.percentual_aplicado || 0).toFixed(2)}" style="width:70px;padding:3px 6px;border:1px solid #d1d5db;border-radius:4px;font-size:13px;" oninput="_recalcPctLote(${it.id},${parseFloat(it.salario_anterior)})"></label>
+    <button onclick="_salvarItemLote(${it.id},${parseFloat(it.salario_anterior)},${procId})" class="btn btn-primary btn-sm" style="font-size:12px;padding:4px 12px;">Salvar</button>
+    <button onclick="_toggleEditItemLote(${it.id},${procId})" style="border:none;background:none;cursor:pointer;font-size:13px;color:#667085;padding:4px;">Cancelar</button>
+  </div>`;
+}
+
+function _toggleEditItemLote(itemId, procId) {
+  const row = document.getElementById(`lote-edit-${itemId}`);
+  if (row) row.style.display = row.style.display === 'none' ? '' : 'none';
+}
+
+function _recalcItemLote(itemId, salAnterior) {
+  const novoEl = document.getElementById(`lote-novo-sal-${itemId}`);
+  const pctEl  = document.getElementById(`lote-pct-sal-${itemId}`);
+  if (!novoEl || !pctEl) return;
+  const novoNum = parseFloat((novoEl.value || '').replace(/[^\d,]/g, '').replace(',', '.'));
+  if (novoNum > 0 && salAnterior > 0) {
+    pctEl.value = ((novoNum / salAnterior - 1) * 100).toFixed(2);
+  }
+}
+
+function _recalcPctLote(itemId, salAnterior) {
+  const novoEl = document.getElementById(`lote-novo-sal-${itemId}`);
+  const pctEl  = document.getElementById(`lote-pct-sal-${itemId}`);
+  if (!novoEl || !pctEl) return;
+  const pctNum = parseFloat(pctEl.value);
+  if (!isNaN(pctNum) && salAnterior > 0) {
+    novoEl.value = fmtMoeda(parseFloat((salAnterior * (1 + pctNum / 100)).toFixed(2)));
+  }
+}
+
+async function _salvarItemLote(itemId, salAnterior, procId) {
+  const novoEl = document.getElementById(`lote-novo-sal-${itemId}`);
+  const pctEl  = document.getElementById(`lote-pct-sal-${itemId}`);
+  if (!novoEl) return;
+  const novoNum = parseFloat((novoEl.value || '').replace(/[^\d,]/g, '').replace(',', '.'));
+  const pctNum  = parseFloat(pctEl?.value) || parseFloat(((novoNum / salAnterior - 1) * 100).toFixed(2));
+  if (!novoNum || novoNum <= 0) { showToast('Informe um salario valido', 'error'); return; }
+  try {
+    await fetch(`${SB_URL}/rest/v1/reajuste_coletivo_itens?id=eq.${itemId}`, {
+      method: 'PATCH', headers: SB_HEADERS,
+      body: JSON.stringify({ salario_novo: novoNum, percentual_aplicado: pctNum, editado: true })
+    });
+    // Recarrega a tabela
+    const wrap = document.getElementById(`fichaConferencia-${procId}`);
+    if (wrap) { wrap._loaded = false; await _renderConferenciaLote(procId, wrap); }
+  } catch(e) { showToast(_erroApi(e), 'error'); }
+}
+
+async function _excluirItemLote(itemId, procId) {
+  try {
+    await fetch(`${SB_URL}/rest/v1/reajuste_coletivo_itens?id=eq.${itemId}`, {
+      method: 'PATCH', headers: SB_HEADERS,
+      body: JSON.stringify({ status: 'excluido' })
+    });
+    const wrap = document.getElementById(`fichaConferencia-${procId}`);
+    if (wrap) { wrap._loaded = false; await _renderConferenciaLote(procId, wrap); }
+  } catch(e) { showToast(_erroApi(e), 'error'); }
+}
+
+async function _confirmarLote(procId) {
+  const proc = _PROC_MAP[procId];
+  if (!proc) return;
+  const novasExtras = { ...(proc.dados_extras || {}), fase: 'confirmado' };
+  try {
+    await fetch(`${SB_URL}/rest/v1/processos_rh?id=eq.${procId}`, {
+      method: 'PATCH', headers: SB_HEADERS,
+      body: JSON.stringify({ dados_extras: novasExtras })
+    });
+    proc.dados_extras = novasExtras;
+    const wrap = document.getElementById(`fichaConferencia-${procId}`);
+    if (wrap) { wrap._loaded = false; await _renderConferenciaLote(procId, wrap); }
+    // Atualiza subtitulo no card
+    const cardEl = document.getElementById(`card-${procId}`);
+    if (cardEl) {
+      const extraDiv = cardEl.querySelector('.processo-row-summary div:last-child div');
+      if (extraDiv) {
+        const n = novasExtras.total_colaboradores;
+        const nStr = n != null ? `${n} colaborador${n !== 1 ? 'es' : ''}` : 'colaboradores';
+        const pctStr = novasExtras.percentual_acordo != null ? ` · ${parseFloat(novasExtras.percentual_acordo).toFixed(2).replace('.', ',')}%` : '';
+        const vigStr = novasExtras.data_vigencia ? ` · Vigencia ${fmtData(novasExtras.data_vigencia)}` : '';
+        extraDiv.innerHTML = `${nStr}${pctStr}${vigStr} · <span style="color:#027A48;font-weight:700;">🔒 Confirmado</span>`;
+      }
+    }
+    showToast('Lote confirmado. Execute quando estiver pronto.', 'success');
+  } catch(e) { showToast(_erroApi(e), 'error'); }
+}
+
+async function _reabrirLote(procId) {
+  const proc = _PROC_MAP[procId];
+  if (!proc) return;
+  const novasExtras = { ...(proc.dados_extras || {}), fase: 'em_conferencia' };
+  try {
+    await fetch(`${SB_URL}/rest/v1/processos_rh?id=eq.${procId}`, {
+      method: 'PATCH', headers: SB_HEADERS,
+      body: JSON.stringify({ dados_extras: novasExtras })
+    });
+    proc.dados_extras = novasExtras;
+    const wrap = document.getElementById(`fichaConferencia-${procId}`);
+    if (wrap) { wrap._loaded = false; await _renderConferenciaLote(procId, wrap); }
+  } catch(e) { showToast(_erroApi(e), 'error'); }
+}
+
+async function _executarReajusteLote(procId) {
+  const proc = _PROC_MAP[procId];
+  if (!proc) return;
+  if (!confirm('Executar reajuste coletivo? Esta acao vai atualizar o salario de todos os colaboradores pendentes e nao pode ser desfeita facilmente.')) return;
+
+  const wrap = document.getElementById(`fichaConferencia-${procId}`);
+  if (wrap) wrap.innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-sec);">Executando reajuste...</div>';
+
+  try {
+    // Busca itens pendentes
+    let rItens = await fetch(`${SB_URL}/rest/v1/reajuste_coletivo_itens?processo_id=eq.${procId}&status=eq.pendente&select=id,colaborador_id,salario_anterior,salario_novo,percentual_aplicado`, { headers: SB_HEADERS });
+    let itens = await rItens.json();
+    if (!Array.isArray(itens) || !itens.length) {
+      showToast('Nenhum item pendente para executar', 'error');
+      if (wrap) { wrap._loaded = false; await _renderConferenciaLote(procId, wrap); }
+      return;
+    }
+
+    const extras = proc.dados_extras || {};
+    const vig = extras.data_vigencia || new Date().toISOString().slice(0, 10);
+    const motivoCod  = extras.motivo_codigo || null;
+    const motivoDesc = extras.motivo_descricao || 'Reajuste coletivo';
+    const aplicaHoje = vig <= new Date().toISOString().slice(0, 10);
+    let aplicados = 0, erros = 0;
+
+    for (const it of itens) {
+      try {
+        // Atualiza salario no colaborador (apenas se vigencia <= hoje)
+        if (aplicaHoje && it.colaborador_id) {
+          await fetch(`${SB_URL}/rest/v1/colaboradores?id=eq.${it.colaborador_id}`, {
+            method: 'PATCH', headers: SB_HEADERS,
+            body: JSON.stringify({ salario: it.salario_novo })
+          });
+        }
+        // Insere em historico_remuneracao
+        if (it.colaborador_id) {
+          await fetch(`${SB_URL}/rest/v1/historico_remuneracao`, {
+            method: 'POST',
+            headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' },
+            body: JSON.stringify({
+              colaborador_id: it.colaborador_id,
+              processo_id: procId,
+              data_vigencia: vig,
+              salario_anterior: it.salario_anterior,
+              salario_novo: it.salario_novo,
+              percentual: parseFloat(it.percentual_aplicado),
+              motivo_codigo: motivoCod,
+              motivo_descricao: motivoDesc,
+              criado_por: USUARIO_NOME || 'RH',
+            })
+          });
+        }
+        // Marca item como aplicado
+        await fetch(`${SB_URL}/rest/v1/reajuste_coletivo_itens?id=eq.${it.id}`, {
+          method: 'PATCH', headers: SB_HEADERS,
+          body: JSON.stringify({ status: 'aplicado' })
+        });
+        aplicados++;
+      } catch(_) { erros++; }
+    }
+
+    // Conclui o processo
+    const novasExtras = { ...(proc.dados_extras || {}), fase: 'concluido', aplicados, erros };
+    let r = await fetch(`${SB_URL}/rest/v1/processos_rh?id=eq.${procId}`, {
+      method: 'PATCH', headers: SB_HEADERS,
+      body: JSON.stringify({ status: 'concluido', dados_extras: novasExtras })
+    });
+    if (!r.ok && (await r.text()).includes('JWT expired')) {
+      await _sbRefreshSession();
+      await fetch(`${SB_URL}/rest/v1/processos_rh?id=eq.${procId}`, {
+        method: 'PATCH', headers: SB_HEADERS,
+        body: JSON.stringify({ status: 'concluido', dados_extras: novasExtras })
+      });
+    }
+
+    const msg = erros > 0
+      ? `Reajuste executado: ${aplicados} aplicados, ${erros} com erro`
+      : `Reajuste coletivo concluido! ${aplicados} colaborador${aplicados !== 1 ? 'es' : ''} atualizado${aplicados !== 1 ? 's' : ''}`;
+    showToast(msg, erros > 0 ? 'warning' : 'success');
+    document.getElementById(`card-${procId}`)?.remove();
+    concluidosCarregados = false;
+  } catch(e) {
+    showToast(_erroApi(e), 'error');
+    if (wrap) { wrap._loaded = false; await _renderConferenciaLote(procId, wrap); }
   }
 }
 
@@ -3291,6 +3643,11 @@ function atualizarCamposExtras() {
   const el = document.getElementById('camposExtras');
   el.innerHTML = '';
   el.style.display = 'none';
+
+  // Reajuste coletivo nao precisa de colaborador individual
+  const colabGroup = document.getElementById('fColabGroup');
+  if (colabGroup) colabGroup.style.display = tipo === 'reajuste_coletivo' ? 'none' : '';
+
   if (!tipo) return;
 
   const salario = parseFloat(document.getElementById('fColabSalario').value) || 0;
@@ -3557,6 +3914,64 @@ function atualizarCamposExtras() {
         <label class="form-label">Data da mudança</label>
         <input class="form-control" type="date" id="xDataMudancaSetor">
       </div>`;
+  } else if (tipo === 'reajuste_coletivo') {
+    const hoje = new Date().toISOString().slice(0, 10);
+    html = `
+      <div class="form-group">
+        <label class="form-label">Motivo do acordo</label>
+        <select class="form-control" id="xLoteMotivoSel"><option value="">Carregando...</option></select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Percentual do acordo (%)</label>
+          <input class="form-control" type="number" id="xLotePercentual" step="0.01" min="0" max="100" placeholder="Ex: 6.00">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Data de vigência</label>
+          <input class="form-control" type="date" id="xLoteVigencia" value="${hoje}">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" style="font-weight:600;">Filtrar colaboradores</label>
+        <div class="form-hint" style="margin-bottom:8px;">Deixe em branco para incluir todos os ativos.</div>
+        <div id="xLoteEmpresasWrap" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <span style="color:#667085;font-size:13px;">Carregando empresas...</span>
+        </div>
+        <input class="form-control" type="text" id="xLoteFiltroSetor" placeholder="Filtrar por setor (parcial, ex: Comercial)" style="margin-bottom:6px;">
+        <input class="form-control" type="text" id="xLoteFiltroCargo" placeholder="Filtrar por cargo (parcial, ex: Vendedor)">
+      </div>`;
+    setTimeout(async () => {
+      // Carregar motivos de reajuste
+      const motSel = document.getElementById('xLoteMotivoSel');
+      if (motSel) {
+        try {
+          const rm = await fetch(`${SB_URL}/rest/v1/param_motivo_reajuste?ativo=eq.true&order=ordem&select=codigo,descricao`, { headers: SB_HEADERS });
+          const motivos = await rm.json();
+          if (Array.isArray(motivos) && motivos.length) {
+            motSel.innerHTML = '<option value="">— selecione —</option>' + motivos.map(m =>
+              `<option value="${m.codigo}" data-desc="${(m.descricao||'').replace(/"/g,'&quot;')}">${m.descricao}</option>`
+            ).join('');
+          }
+        } catch(_) { motSel.innerHTML = '<option value="">Erro ao carregar</option>'; }
+      }
+      // Carregar empresas como checkboxes
+      const wrap = document.getElementById('xLoteEmpresasWrap');
+      if (wrap) {
+        try {
+          const re = await fetch(`${SB_URL}/rest/v1/param_empresa?ativo=eq.true&order=ordem&select=id,nome_simplificado`, { headers: SB_HEADERS });
+          const emps = await re.json();
+          if (Array.isArray(emps) && emps.length) {
+            wrap.innerHTML = emps.map(e =>
+              `<label style="display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer;background:#f3f4f6;border:1px solid #e5e7eb;border-radius:6px;padding:4px 10px;">
+                <input type="checkbox" name="xLoteEmpresa" value="${(e.nome_simplificado||'').replace(/"/g,'&quot;')}" checked> ${e.nome_simplificado}
+              </label>`
+            ).join('');
+          } else {
+            wrap.innerHTML = '<span style="font-size:13px;color:#667085;">Sem empresas cadastradas</span>';
+          }
+        } catch(_) { wrap.innerHTML = '<span style="color:#E53E3E;font-size:13px;">Erro ao carregar empresas</span>'; }
+      }
+    }, 0);
   }
 
   if (html) { el.innerHTML = html; el.style.display = 'block'; }
@@ -3618,7 +4033,92 @@ async function submitNovoProcesso() {
   const colabNome = document.getElementById('fColabNome').value;
 
   if (!tipo) { showToast('Selecione o tipo de processo', 'error'); return; }
-  if (!colabNome) { showToast('Selecione o colaborador', 'error'); return; }
+  if (!colabNome && tipo !== 'reajuste_coletivo') { showToast('Selecione o colaborador', 'error'); return; }
+
+  // ── Reajuste Coletivo em Lote ──────────────────────────────────────
+  if (tipo === 'reajuste_coletivo') {
+    const pct = parseFloat(document.getElementById('xLotePercentual')?.value);
+    const vig = document.getElementById('xLoteVigencia')?.value;
+    const motivoEl = document.getElementById('xLoteMotivoSel');
+    const motivoCod = motivoEl?.value || '';
+    const motivoDesc = motivoEl?.options[motivoEl?.selectedIndex]?.dataset.desc || motivoEl?.options[motivoEl?.selectedIndex]?.text || '';
+    if (!pct || pct <= 0) { showToast('Informe o percentual do acordo', 'error'); return; }
+    if (!vig) { showToast('Informe a data de vigência', 'error'); return; }
+    if (!motivoCod) { showToast('Selecione o motivo do acordo', 'error'); return; }
+
+    const empresasSel = [...document.querySelectorAll('input[name="xLoteEmpresa"]:checked')].map(cb => cb.value);
+    if (!empresasSel.length) { showToast('Selecione ao menos uma empresa', 'error'); return; }
+
+    const filtroSetor = document.getElementById('xLoteFiltroSetor')?.value?.trim().toLowerCase() || '';
+    const filtroCargo = document.getElementById('xLoteFiltroCargo')?.value?.trim().toLowerCase() || '';
+
+    const btn2 = document.querySelector('#panel-novo .btn-primary');
+    btn2.disabled = true; btn2.textContent = 'Criando...';
+    try {
+      // Busca colaboradores ativos filtrados
+      let url = `${SB_URL}/rest/v1/colaboradores?ativo=eq.true&select=id,nome,salario,cargo,setor,empresa_registro&limit=1000`;
+      const r = await fetch(url, { headers: SB_HEADERS });
+      let colabs = await r.json();
+      if (!Array.isArray(colabs)) throw new Error('Erro ao buscar colaboradores');
+
+      // Aplica filtros
+      colabs = colabs.filter(c => {
+        const empresaOk = empresasSel.includes(c.empresa_registro);
+        const setorOk   = !filtroSetor || (c.setor || '').toLowerCase().includes(filtroSetor);
+        const cargoOk   = !filtroCargo || (c.cargo || '').toLowerCase().includes(filtroCargo);
+        return empresaOk && setorOk && cargoOk && c.salario > 0;
+      });
+
+      if (!colabs.length) { showToast('Nenhum colaborador encontrado com os filtros informados', 'error'); return; }
+
+      // Cria processo
+      const dadosExtras = {
+        percentual_acordo: pct,
+        data_vigencia: vig,
+        motivo_codigo: motivoCod,
+        motivo_descricao: motivoDesc,
+        total_colaboradores: colabs.length,
+        fase: 'em_conferencia',
+      };
+      const proc = await criarProcesso('reajuste_coletivo', null, `[Reajuste Coletivo] ${motivoDesc || ''} — ${colabs.length} colaborador${colabs.length !== 1 ? 'es' : ''}`, dadosExtras);
+
+      // Cria itens da tabela reajuste_coletivo_itens
+      const itens = colabs.map(c => ({
+        processo_id: proc.id,
+        colaborador_id: c.id,
+        colaborador_nome: c.nome,
+        cargo: c.cargo || null,
+        empresa_registro: c.empresa_registro || null,
+        salario_anterior: c.salario,
+        salario_novo: parseFloat((c.salario * (1 + pct / 100)).toFixed(2)),
+        percentual_acordo: pct,
+        percentual_aplicado: pct,
+        editado: false,
+        status: 'pendente',
+      }));
+
+      // Insere em lotes de 100
+      for (let i = 0; i < itens.length; i += 100) {
+        const lote = itens.slice(i, i + 100);
+        const ri = await fetch(`${SB_URL}/rest/v1/reajuste_coletivo_itens`, {
+          method: 'POST',
+          headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' },
+          body: JSON.stringify(lote)
+        });
+        if (!ri.ok) throw new Error('Erro ao criar itens do reajuste coletivo');
+      }
+
+      showToast(`Reajuste coletivo criado com ${colabs.length} colaborador${colabs.length !== 1 ? 'es' : ''}`, 'success');
+      resetForm();
+      switchTab('andamento');
+      init();
+    } catch(e) {
+      showToast(_erroApi(e), 'error');
+    } finally {
+      btn2.disabled = false; btn2.textContent = 'Criar processo';
+    }
+    return;
+  }
 
   let dadosExtras = {};
   if (tipo === 'reajuste') {
