@@ -12357,8 +12357,9 @@ function renderGestorAtencao() {
     } else {
       pa = gestorPeriodoAtivo(c.id);
     }
-    // semPA: qualquer colaborador sem PA ativo com saldo (inclui quem tem PAs históricos já gozados)
-    const semPA = !pa && !!c.data_admissao;
+    // semPA: apenas colaboradores sem nenhum PA cadastrado (não inclui quem tem PAs concluídos)
+    const _temPeriodosGestor = GESTOR_PERIODOS.some(p => p.colaborador_id === c.id);
+    const semPA = !pa && !_temPeriodosGestor && !!c.data_admissao;
     if (!pa && !semPA && !_gestorAlertaAtivo) return '';
     // Para semPA: usa o último PA histórico como base; se não houver, usa data_admissao
     const _ultimoPA = semPA
@@ -12961,7 +12962,10 @@ async function gestorSolicitarNovoPa(colabId) {
   const colab = GESTOR_COLABS.find(c => String(c.id) === String(colabId));
   if (!colab || !colab.data_admissao) { toast('Data de admissão não disponível.'); return; }
 
-  const paInicio     = colab.data_admissao.slice(0,10);
+  const _ultimoPAGestor = GESTOR_PERIODOS
+    .filter(p => p.colaborador_id === colab.id && p.pa_fim)
+    .sort((a, b) => b.pa_fim.localeCompare(a.pa_fim))[0];
+  const paInicio     = _ultimoPAGestor ? addDays(_ultimoPAGestor.pa_fim, 1) : colab.data_admissao.slice(0, 10);
   const paFim        = addDays(paInicio, 364);
   const dataFimGozo  = _addOneYear(paFim);
   const ano          = Number(paFim.slice(0,4));
