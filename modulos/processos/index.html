@@ -2228,6 +2228,8 @@ async function _renderConferenciaLote(procId, wrap) {
 
   const btnExecutar = fase === 'confirmado'
     ? `<button class="btn btn-success btn-sm" onclick="_executarReajusteLote(${procId})" style="margin-left:8px;">▶ Executar reajuste</button>`
+    : fase === 'concluido'
+    ? `<button class="btn btn-sm" onclick="_estornarReajusteLote(${procId})" style="margin-left:8px;background:#fff;border:1px solid #fca5a5;color:#b91c1c;">↺ Estornar reajuste</button>`
     : '';
 
   wrap.innerHTML = `
@@ -2378,15 +2380,16 @@ async function _reabrirLote(procId) {
 async function _executarReajusteLote(procId) {
   const proc = _PROC_MAP[procId];
   if (!proc) return;
-  if (!confirm('Executar reajuste coletivo? Esta acao vai atualizar o salario de todos os colaboradores pendentes e nao pode ser desfeita facilmente.')) return;
-
   const wrap = document.getElementById(`fichaConferencia-${procId}`);
-  if (wrap) wrap.innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-sec);">Executando reajuste...</div>';
 
   try {
-    // Busca itens pendentes
-    let rItens = await fetch(`${SB_URL}/rest/v1/reajuste_coletivo_itens?processo_id=eq.${procId}&status=eq.pendente&select=id,colaborador_id,salario_anterior,salario_novo,percentual_aplicado`, { headers: SB_HEADERS });
-    let itens = await rItens.json();
+    // Busca itens pendentes com dados atuais do colaborador para validação
+    const rItens = await fetch(
+      `${SB_URL}/rest/v1/reajuste_coletivo_itens?processo_id=eq.${procId}&status=eq.pendente` +
+      `&select=id,colaborador_id,colaborador_nome,salario_anterior,salario_novo,percentual_aplicado`,
+      { headers: SB_HEADERS }
+    );
+    const itens = await rItens.json();
     if (!Array.isArray(itens) || !itens.length) {
       showToast('Nenhum item pendente para executar', 'error');
       if (wrap) { wrap._loaded = false; await _renderConferenciaLote(procId, wrap); }
@@ -2395,21 +2398,86 @@ async function _executarReajusteLote(procId) {
 
     const extras = proc.dados_extras || {};
     const vig = extras.data_vigencia || new Date().toISOString().slice(0, 10);
+
+    // ── Validação pré-execução ────────────────────────────────────────
+    const ids = itens.map(i => i.colaborador_id).filter(Boolean);
+    const rColabs = await fetch(
+      `${SB_URL}/rest/v1/colaboradores?id=in.(${ids.join(',')})&select=id,salario,data_demissao`,
+      { headers: SB_HEADERS }
+    );
+    const colabs = await rColabs.json();
+    const colabMap = Object.fromEntries((Array.isArray(colabs) ? colabs : []).map(c => [c.id, c]));
+
+    // Verifica reajustes posteriores em historico_remuneracao
+    const rHist = await fetch(
+      `${SB_URL}/rest/v1/historico_remuneracao?colaborador_id=in.(${ids.join(',')})` +
+      `&data_vigencia=gt.${vig}&estornado=eq.false&select=colaborador_id`,
+      { headers: SB_HEADERS }
+    );
+    const histPost = await rHist.json();
+    const temHistPost = new Set((Array.isArray(histPost) ? histPost : []).map(h => h.colaborador_id));
+
+    const divergentes = itens.filter(it => {
+      const c = colabMap[it.colaborador_id];
+      if (!c) return false;
+      return c.data_demissao || temHistPost.has(it.colaborador_id) ||
+             (c.salario != null && Math.abs(parseFloat(c.salario) - parseFloat(it.salario_anterior)) > 0.01);
+    });
+
+    if (divergentes.length > 0) {
+      const linhas = divergentes.map(it => {
+        const c = colabMap[it.colaborador_id] || {};
+        const motivo = c.data_demissao ? 'Colaborador desligado'
+          : temHistPost.has(it.colaborador_id) ? 'Reajuste posterior existente'
+          : `Salário atual (${fmtMoeda(c.salario)}) difere do gravado (${fmtMoeda(it.salario_anterior)})`;
+        return `• ${it.colaborador_nome || it.colaborador_id}: ${motivo}`;
+      }).join('\n');
+
+      const prosseguir = confirm(
+        `${divergentes.length} colaborador${divergentes.length > 1 ? 'es' : ''} com divergência:\n\n${linhas}\n\n` +
+        `Esses colaboradores serão excluídos do lote automaticamente.\n` +
+        `Deseja prosseguir com os demais?`
+      );
+      if (!prosseguir) return;
+
+      // Exclui divergentes do lote com justificativa automática
+      for (const it of divergentes) {
+        const c = colabMap[it.colaborador_id] || {};
+        const motivo = c.data_demissao ? 'Colaborador desligado'
+          : temHistPost.has(it.colaborador_id) ? 'Reajuste posterior existente'
+          : 'Salário atual diverge do gravado na conferência';
+        await fetch(`${SB_URL}/rest/v1/reajuste_coletivo_itens?id=eq.${it.id}`, {
+          method: 'PATCH', headers: SB_HEADERS,
+          body: JSON.stringify({ status: 'excluido_divergencia', justificativa: motivo })
+        });
+      }
+    }
+
+    // ── Execução dos itens restantes ─────────────────────────────────
+    const itensFinal = itens.filter(it => !divergentes.find(d => d.id === it.id));
+    if (!itensFinal.length) {
+      showToast('Nenhum colaborador restante para aplicar o reajuste', 'error');
+      if (wrap) { wrap._loaded = false; await _renderConferenciaLote(procId, wrap); }
+      return;
+    }
+
+    if (!confirm(`Executar reajuste para ${itensFinal.length} colaborador${itensFinal.length !== 1 ? 'es' : ''}?`)) return;
+
+    if (wrap) wrap.innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-sec);">Executando reajuste...</div>';
+
     const motivoCod  = extras.motivo_codigo || null;
     const motivoDesc = extras.motivo_descricao || 'Reajuste coletivo';
     const aplicaHoje = vig <= new Date().toISOString().slice(0, 10);
     let aplicados = 0, erros = 0;
 
-    for (const it of itens) {
+    for (const it of itensFinal) {
       try {
-        // Atualiza salario no colaborador (apenas se vigencia <= hoje)
         if (aplicaHoje && it.colaborador_id) {
           await fetch(`${SB_URL}/rest/v1/colaboradores?id=eq.${it.colaborador_id}`, {
-            method: 'PATCH', headers: SB_HEADERS,
+            method: 'PATCH', headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' },
             body: JSON.stringify({ salario: it.salario_novo })
           });
         }
-        // Insere em historico_remuneracao
         if (it.colaborador_id) {
           await fetch(`${SB_URL}/rest/v1/historico_remuneracao`, {
             method: 'POST',
@@ -2427,35 +2495,137 @@ async function _executarReajusteLote(procId) {
             })
           });
         }
-        // Marca item como aplicado
         await fetch(`${SB_URL}/rest/v1/reajuste_coletivo_itens?id=eq.${it.id}`, {
-          method: 'PATCH', headers: SB_HEADERS,
+          method: 'PATCH', headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' },
           body: JSON.stringify({ status: 'aplicado' })
         });
         aplicados++;
       } catch(_) { erros++; }
     }
 
-    // Conclui o processo
     const novasExtras = { ...(proc.dados_extras || {}), fase: 'concluido', aplicados, erros };
-    let r = await fetch(`${SB_URL}/rest/v1/processos_rh?id=eq.${procId}`, {
-      method: 'PATCH', headers: SB_HEADERS,
+    await fetch(`${SB_URL}/rest/v1/processos_rh?id=eq.${procId}`, {
+      method: 'PATCH', headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' },
       body: JSON.stringify({ status: 'concluido', dados_extras: novasExtras })
     });
-    if (!r.ok && (await r.text()).includes('JWT expired')) {
-      await _sbRefreshSession();
-      await fetch(`${SB_URL}/rest/v1/processos_rh?id=eq.${procId}`, {
-        method: 'PATCH', headers: SB_HEADERS,
-        body: JSON.stringify({ status: 'concluido', dados_extras: novasExtras })
-      });
-    }
 
     const msg = erros > 0
       ? `Reajuste executado: ${aplicados} aplicados, ${erros} com erro`
-      : `Reajuste coletivo concluido! ${aplicados} colaborador${aplicados !== 1 ? 'es' : ''} atualizado${aplicados !== 1 ? 's' : ''}`;
+      : `Reajuste coletivo concluído! ${aplicados} colaborador${aplicados !== 1 ? 'es' : ''} atualizado${aplicados !== 1 ? 's' : ''}`;
     showToast(msg, erros > 0 ? 'warning' : 'success');
     document.getElementById(`card-${procId}`)?.remove();
     concluidosCarregados = false;
+  } catch(e) {
+    showToast(_erroApi(e), 'error');
+    if (wrap) { wrap._loaded = false; await _renderConferenciaLote(procId, wrap); }
+  }
+}
+
+// ─── Estorno do reajuste coletivo ─────────────────────────────────────────────
+async function _estornarReajusteLote(procId) {
+  const proc = _PROC_MAP[procId];
+  if (!proc) return;
+  const wrap = document.getElementById(`fichaConferencia-${procId}`);
+
+  const motivo = prompt('Informe o motivo do estorno:');
+  if (!motivo?.trim()) return;
+
+  try {
+    // Busca itens aplicados
+    const rItens = await fetch(
+      `${SB_URL}/rest/v1/reajuste_coletivo_itens?processo_id=eq.${procId}&status=eq.aplicado` +
+      `&select=id,colaborador_id,colaborador_nome,salario_anterior,salario_novo,percentual_aplicado`,
+      { headers: SB_HEADERS }
+    );
+    const itens = await rItens.json();
+    if (!Array.isArray(itens) || !itens.length) {
+      showToast('Nenhum item aplicado para estornar', 'error'); return;
+    }
+
+    const extras = proc.dados_extras || {};
+    const vig = extras.data_vigencia || '';
+    const ids = itens.map(i => i.colaborador_id).filter(Boolean);
+
+    // Identifica quem tem reajuste posterior
+    const rHist = await fetch(
+      `${SB_URL}/rest/v1/historico_remuneracao?colaborador_id=in.(${ids.join(',')})` +
+      `&data_vigencia=gt.${vig}&estornado=eq.false&processo_id=neq.${procId}&select=colaborador_id`,
+      { headers: SB_HEADERS }
+    );
+    const histPost = await rHist.json();
+    const temPost = new Set((Array.isArray(histPost) ? histPost : []).map(h => h.colaborador_id));
+
+    const disponiveis = itens.filter(it => !temPost.has(it.colaborador_id));
+    const bloqueados  = itens.filter(it =>  temPost.has(it.colaborador_id));
+
+    // Pré-visualização
+    const linhasDisp = disponiveis.map(it =>
+      `• ${it.colaborador_nome}: ${fmtMoeda(it.salario_novo)} → ${fmtMoeda(it.salario_anterior)}`
+    ).join('\n');
+    const linhasBloq = bloqueados.length
+      ? `\n\n⚠ Tratar separado (reajuste posterior):\n` + bloqueados.map(it => `• ${it.colaborador_nome}`).join('\n')
+      : '';
+
+    const ok = confirm(
+      `Estorno do Reajuste Coletivo\n\nReversão disponível (${disponiveis.length}):\n${linhasDisp}${linhasBloq}\n\nConfirmar?`
+    );
+    if (!ok) return;
+
+    if (wrap) wrap.innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-sec);">Processando estorno...</div>';
+
+    let estornados = 0;
+    const hoje = new Date().toISOString().slice(0, 10);
+
+    for (const it of disponiveis) {
+      try {
+        // Reverte salário
+        if (it.colaborador_id) {
+          await fetch(`${SB_URL}/rest/v1/colaboradores?id=eq.${it.colaborador_id}`, {
+            method: 'PATCH', headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' },
+            body: JSON.stringify({ salario: it.salario_anterior })
+          });
+          // Insere registro de estorno em historico_remuneracao
+          await fetch(`${SB_URL}/rest/v1/historico_remuneracao`, {
+            method: 'POST',
+            headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' },
+            body: JSON.stringify({
+              colaborador_id: it.colaborador_id,
+              processo_id: procId,
+              data_vigencia: hoje,
+              salario_anterior: it.salario_novo,
+              salario_novo: it.salario_anterior,
+              percentual: -parseFloat(it.percentual_aplicado),
+              motivo_codigo: 'estorno_reajuste_coletivo',
+              motivo_descricao: `Estorno: ${motivo}`,
+              criado_por: USUARIO_NOME || 'RH',
+            })
+          });
+          // Marca registro original como estornado
+          await fetch(
+            `${SB_URL}/rest/v1/historico_remuneracao?colaborador_id=eq.${it.colaborador_id}&processo_id=eq.${procId}&estornado=eq.false`,
+            { method: 'PATCH', headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' },
+              body: JSON.stringify({ estornado: true }) }
+          );
+        }
+        await fetch(`${SB_URL}/rest/v1/reajuste_coletivo_itens?id=eq.${it.id}`, {
+          method: 'PATCH', headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' },
+          body: JSON.stringify({ status: 'estornado' })
+        });
+        estornados++;
+      } catch(_) { /* continua os demais */ }
+    }
+
+    const faseFinal = bloqueados.length > 0 ? 'estornado_parcialmente' : 'estornado';
+    await fetch(`${SB_URL}/rest/v1/processos_rh?id=eq.${procId}`, {
+      method: 'PATCH', headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' },
+      body: JSON.stringify({ dados_extras: { ...(proc.dados_extras || {}), fase: faseFinal, estornado_por: USUARIO_NOME || 'RH', estornado_em: new Date().toISOString(), motivo_estorno: motivo } })
+    });
+
+    const msg = bloqueados.length
+      ? `${estornados} estornados. ${bloqueados.length} aguardam tratamento manual.`
+      : `Estorno concluído — ${estornados} colaborador${estornados !== 1 ? 'es' : ''} revertido${estornados !== 1 ? 's' : ''}.`;
+    showToast(msg, bloqueados.length ? 'warning' : 'success');
+    if (wrap) { wrap._loaded = false; await _renderConferenciaLote(procId, wrap); }
   } catch(e) {
     showToast(_erroApi(e), 'error');
     if (wrap) { wrap._loaded = false; await _renderConferenciaLote(procId, wrap); }
