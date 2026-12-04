@@ -6640,27 +6640,48 @@ async function rejeitarPendente() {
       renderRhAtividade();
       return;
     }
-    // Fluxo padrão
+    // Fluxo padrão — desfaz a solicitação, PA volta ao estado anterior (Aprovado)
     const _recLancPad = reg._novoLanc ? { inicio: reg._novoLanc.inicio, fim: reg._novoLanc.fim, dias: reg._novoLanc.dias } : {};
     if (reg._sbId) {
-      // Marca item 'solicitado' em periodos[] como 'recusado' para manter o array limpo
+      // Marca item 'solicitado' em periodos[] como 'excluido' (filtrado em supabaseParaModelo, linha 2676)
       let _periosRej = null;
+      let _solItemId = -1;
       if (reg._periodos?.length) {
-        const _arr = reg._periodos.map(p => p.status === 'solicitado' ? { ...p, status: 'recusado' } : p);
+        const _arr = reg._periodos.map(p => {
+          if (p.status === 'solicitado') { _solItemId = p.id ?? -1; return { ...p, status: 'excluido' }; }
+          return p;
+        });
         if (_arr.some((p, i) => p.status !== reg._periodos[i].status)) _periosRej = _arr;
       }
-      await sbPatch('ferias', `id=eq.${reg._sbId}`, { status: 'Rejeitado', obs_gestor: motivo, ...(_periosRej ? { periodos: _periosRej } : {}) });
+      // Limpa campos flat do slot rejeitado (mesmo padrão de gestorExecutarRetirada)
+      let _flatRej = {};
+      if (_solItemId === 0) {
+        _flatRej = { periodo1_inicio: null, periodo1_fim: null, dias1: 0 };
+      } else if (_solItemId === 1) {
+        _flatRej = { periodo2_inicio: null, periodo2_fim: null, dias2: 0 };
+      } else if (_solItemId < 0) {
+        // Sem periodos[] (legacy flat): slot é p1 se não há lançamentos aprovados, senão p2
+        _flatRej = reg.lancamentos.length === 0
+          ? { periodo1_inicio: null, periodo1_fim: null, dias1: 0 }
+          : { periodo2_inicio: null, periodo2_fim: null, dias2: 0 };
+      }
+      await sbPatch('ferias', `id=eq.${reg._sbId}`, {
+        status: 'Aprovado', obs_gestor: null,
+        ...(_periosRej ? { periodos: _periosRej } : {}),
+        ..._flatRej,
+      });
       if (_periosRej) reg._periodos = _periosRej;
     }
     reg._novoLanc = null;
-    reg.status = 'Rejeitado';
+    reg._obsGestor = null;
+    reg.status = 'Aprovado';
     reg._motivoRejeicao = motivo;
     const _perSyncRejPad = GESTOR_PERIODOS.find(p => String(p.id) === String(reg._sbId));
-    if (_perSyncRejPad?._feriasRow) { _perSyncRejPad._feriasRow.status = 'Rejeitado'; _perSyncRejPad._feriasRow.atualizado_em = new Date().toISOString(); }
+    if (_perSyncRejPad?._feriasRow) { _perSyncRejPad._feriasRow.status = 'Aprovado'; _perSyncRejPad._feriasRow.atualizado_em = new Date().toISOString(); _perSyncRejPad._feriasRow.obs_gestor = null; }
     const _perfRejPad = JSON.parse(localStorage.getItem('sb_perfil') || '{}');
     let _histFalhouRejPad = false;
     if (reg._sbId && colab._sbColabId) {
-      try { await _logAtiv(reg._sbId, colab._sbColabId, 'rejeitado', _perfRejPad.nome || 'RH', { status: 'Rejeitado', obs_gestor: motivo, ..._recLancPad }); }
+      try { await _logAtiv(reg._sbId, colab._sbColabId, 'rejeitado', _perfRejPad.nome || 'RH', { motivo, ..._recLancPad }); }
       catch(e) { _histFalhouRejPad = true; console.error('[_logAtiv rejeitado]', e); }
     }
     if (colab._sbColabId) await _logColabHist(colab._sbColabId, 'ferias_rejeitado', `Férias rejeitadas${_recLancPad.inicio ? ': ' + formatDate(_recLancPad.inicio) + ' → ' + formatDate(_recLancPad.fim) : ''}. Motivo: ${motivo}`, _perfRejPad.nome || 'RH');
