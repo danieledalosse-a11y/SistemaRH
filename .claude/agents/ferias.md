@@ -79,9 +79,13 @@ _ganttRenderContent(content, dados, diasNoMes, mesInicio, mesFim, mes, ano);
 function _renderAgendCell(lRef, alertaHtml) { ... }
 ```
 
-### Regra obrigatória — exibição de datas de período (commits 5b3aab8/fb46bc2, 25/11/2026)
+### Regra obrigatória — exibição de datas de período e retorno (commits 5b3aab8/fb46bc2 · 8328b0b)
 
-**Nunca usar `l.fim` ou `lRef.fim` diretamente em exibição de período.** Sempre calcular o último dia de férias na hora da renderização:
+Duas regras distintas, complementares:
+
+#### 1 — Último dia de férias (commits 5b3aab8/fb46bc2, 25/11/2026)
+
+**Nunca usar `l.fim` ou `lRef.fim` diretamente em exibição de período.** Sempre calcular na hora da renderização:
 
 ```js
 // CORRETO — último dia calculado a partir de inicio + dias
@@ -91,20 +95,67 @@ formatDate(addDays(l.inicio, l.dias - 1))
 formatDate(l.fim)
 ```
 
-**Pontos afetados (todos já corrigidos):**
+Pontos corrigidos: `drawer-tl-dates` (drawer RH), `pr-tl-dates` (drawer Gestor), `gsol-rh-dates` (lista RH), `_renderAgendCell` (Agendamentos RH + Gestor).
 
-| Linha | Contexto |
-|---|---|
-| ~3377 | `drawer-tl-dates` — aba Períodos, drawer RH |
-| ~3437 | `pr-tl-dates` — aba Períodos, drawer Gestor |
-| ~3793 | `gsol-rh-dates` — lista principal RH, item de lançamento |
-| ~8303 | `_renderAgendCell` — coluna Agendamentos, listas RH e Gestor |
+**Por quê:** registros pré-migration 073 podiam armazenar `fim` como data de retorno, não último dia. Recalcular na exibição garante consistência independente da origem.
 
-**Por quê:** `fim` é calculado corretamente como `addDays(ini, dias-1)` em registros novos, mas registros antigos (pré-migration 073) podiam armazenar o valor como data de retorno. Recalcular na exibição evita ambiguidade e mantém consistência independente da fonte do dado.
+#### 2 — Data de retorno ao trabalho (commit 8328b0b, 03/12/2026)
+
+**Data de retorno = último dia de férias + 1.** Nunca usar `l.fim` ou `ativo.fim` diretamente como data de retorno.
+
+```js
+// CORRETO — retorno é o dia seguinte ao último dia de férias
+const retornaData = addDays(ativo.fim, 1);
+
+// ERRADO — ativo.fim é o último dia de férias, não o dia de retorno
+const retornaData = ativo.fim;
+```
+
+**Ponto corrigido:** bloco `_statusFiltro === 'hoje'` em `renderListaAnual` (visão RH) — coluna "Retorno" da lista "Em férias hoje" e chip "Volta em Xd".
+
+**Visão do Gestor (`renderMinhaEquipe`):** não exibe coluna de retorno — sem alteração necessária.
+
+**Por quê:** a confusão clássica entre "último dia de férias" e "dia de retorno" são dias distintos. No banco, `l.fim` guarda o último dia de férias; o retorno ao trabalho é sempre o dia seguinte.
 
 ### Onde adicionar novos helpers
 
 Todos os helpers compartilhados ficam **agrupados antes de `_ganttPrepararLancs`**, que é o marco divisório entre a lógica específica de visão e a camada de renderização compartilhada.
+
+## Fix: `rejeitarPendente` fluxo padrão — solicitação desfeita (commit 55bfb45, 04/12/2026)
+
+**Comportamento correto:** quando o RH rejeita uma solicitação de férias do Gestor, o sistema desfaz o lançamento e retorna o PA ao estado anterior — como se a solicitação nunca tivesse ocorrido. O histórico de rejeição em `ferias_historico` e `colaboradores.historico` é preservado.
+
+### O que muda no banco
+
+| Campo | Antes (bugado) | Depois (correto) |
+|---|---|---|
+| `ferias.status` | `'Rejeitado'` | `'Aprovado'` |
+| `ferias.obs_gestor` | motivo gravado no registro | `null` |
+| `periodos[item solicitado].status` | `'recusado'` ⚠️ não filtrado | `'excluido'` ✓ filtrado em supabaseParaModelo |
+| campos flat do slot rejeitado | mantidos com datas | limpos (null/0) |
+
+### Lógica de identificação do slot
+
+```js
+// _solItemId vem de periodos[].id do item que estava 'solicitado'
+if (_solItemId === 0)       _flatRej = { periodo1_inicio: null, periodo1_fim: null, dias1: 0 }
+else if (_solItemId === 1)  _flatRej = { periodo2_inicio: null, periodo2_fim: null, dias2: 0 }
+else /* legacy flat */      _flatRej = reg.lancamentos.length === 0 ? (limpa p1) : (limpa p2)
+```
+
+### Garantia de P2 intacto
+
+Quando o PA já tem P1 aprovado e o Gestor solicita P2, apenas `periodos[1]` vira `'excluido'` e apenas os campos `periodo2_*` são limpos. `periodos[0]` (aprovado) não é tocado.
+
+### Status `'recusado'` — NUNCA usar
+
+`supabaseParaModelo` filtra: `['excluido', 'cancelado', 'solicitado']`. O status `'recusado'` **não está nessa lista** — um item com esse status reapareceria como lançamento ativo quando o PA voltasse a 'Aprovado'. Usar sempre `'excluido'` para itens descartados por rejeição.
+
+### Regularização de dados (04/12/2026)
+
+Marcos Pereira dos Santos (colaborador_id=1726) tinha dois registros de PA 2026 gerados pelo bug antigo:
+- **id=1629**: PATCH → `status='Aprovado'`, campos flat limpos, `periodos[0].status='excluido'`
+- **id=1944**: DELETE — duplicata vazia sem dados, sem histórico vinculado
 
 ## Fluxo de trabalho padrão
 
@@ -188,6 +239,7 @@ CREATE INDEX IF NOT EXISTS idx_ferias_periodos ON ferias USING GIN (periodos);
 | `aprovarPendente` | Todos os 3 ramos gravam em `periodos[]` |
 | `gestorEnviarSolicitacao` | Append com `status:'solicitado'` |
 | `gestorCancelarSolicitacao` | Marca `status:'cancelado'` |
+| `rejeitarPendente` (fluxo padrão) | Marca `status:'excluido'`; limpa campos flat do slot rejeitado; retorna PA a 'Aprovado' |
 | `grhEnviarSolicitarGozo` | Lê períodos disponíveis de `periodos[]` |
 
 **Como fazer PATCH em `periodos[]` (Supabase REST não suporta jsonb_set):**
@@ -235,7 +287,7 @@ Tabela de auditoria imutável — nunca editada, só recebe INSERT.
 |---|---|---|
 | `'solicitado'` | Gestor (autoatendimento) | `{ inicio, fim, dias, slot }` |
 | `'aprovado'` | RH (`aprovarPendente` fluxo padrão — commit `177d847`, 26/10/2026) | `{ inicio, fim, dias, aprovado_por }` |
-| `'rejeitado'` | RH | `{ status, obs_gestor }` |
+| `'rejeitado'` | RH | `{ motivo, inicio, fim, dias }` — a partir de dez/2026 (commit 55bfb45); registros anteriores têm `{ status, obs_gestor }` |
 | `'gozo_solicitado'` | Gestor | `{ saida, retorno, dias, lancIdx }` |
 | `'gozo_aprovado'` | RH | `{ saida, retorno, dias, lancIdx }` — retorno adicionado em Nov/2026 (commit 17a98e8) |
 | `'gozo_recusado'` | RH | `{ saida, retorno, lancIdx }` — retorno adicionado em Nov/2026 |
@@ -4938,3 +4990,86 @@ Procedimento executado quando confirmado cadastro duplicado por transferência d
 6. Os 7 PAs do cadastro original (ciclo correto) ficam preservados intactos
 
 > **Dica:** ao tentar excluir um colaborador, o banco retorna `23503` (FK violation) listando a tabela com referência. Iterar: migrar cada tabela referenciada → tentar excluir novamente → repetir até sucesso.
+
+---
+
+## Fix: toggle de KPI na visão RH (commit `aabfe50`, 04/12/2026)
+
+**Problema:** clicar num card KPI já selecionado não voltava para "Todos" — `setStatusFiltro` sempre definia o filtro sem verificar se já estava ativo.
+
+**Fix (1 linha no início de `setStatusFiltro`):**
+```js
+function setStatusFiltro(tipo) {
+  if (_statusFiltro === tipo) tipo = 'todos'; // toggle: clique duplo volta para Todos
+  _statusFiltro = tipo;
+  // ... restante inalterado
+}
+```
+
+Afeta todos os pontos que chamam `setStatusFiltro`: cards KPI (`.proto-alert-card`) e abas `.pstab`. Nenhum outro fluxo impactado.
+
+---
+
+## Fix: duplicação de PAs por `autocriarPasFaltantes` (commit `cdc70ee`, 04/12/2026)
+
+### Causa raiz
+
+`supabaseParaModelo` construía `__key = mat + '|' + nome` onde `mat = f.matricula_colaborador || f.colaborador_id`. Quando `matricula_colaborador` era `null` em algum registro de férias, `mat` ficava com o `colaborador_id` numérico (ex: `1760`), gerando uma segunda entrada em memória para o mesmo colaborador. Essa entrada duplicada tinha `registros=[]` (vazia), fazendo o `autocriarPasFaltantes` achar que o colaborador não tinha PAs e criar um PA em branco.
+
+### Correção implementada
+
+**Fix 1 — `supabaseParaModelo` (~linha 2662):** prioriza `colabDados.matricula` (do JOIN com `colaboradores`, sempre disponível) antes de `f.colaborador_id`:
+```js
+const mat = String(f.matricula_colaborador || colabDados.matricula || f.colaborador_id || '');
+```
+
+**Fix 2 — `autocriarPasFaltantes` (~linha 4214):** proteção contra duplicidade — antes do POST, verifica se já existe PA com o mesmo `paInicio` (qualquer status):
+```js
+if (colab.registros.some(r => r.paInicio === paInicio)) break;
+```
+O `break` para o `while` daquele colaborador (não o `for` externo). É correto: se o `paInicio` calculado já existe como PA rejeitado/cancelado, não é possível encadear corretamente os períodos subsequentes sem resolver aquele PA manualmente primeiro.
+
+### Casos identificados e status
+
+| ID duplicata | Colaborador | Situação | Ação |
+|---|---|---|---|
+| 1945 | Lucas Fernando da Silva (1760) | Excluído ✓ (04/12/2026) | Concluído |
+| 1944 | Marcos Pereira dos Santos (1726) | Pendente autorização | Aguarda |
+| 1935 | Raquel Guimaraes Britto (1773) | Pendente autorização | Aguarda |
+| 1893 | Victor Hugo Nobrega Miranda (1640) | Pendente autorização | Aguarda |
+
+> **Nota Lucas:** PAs reais 1414–1417 têm `periodos=[]` (histórico vindo da importação inicial). O sistema usa `periodos[]` como fonte de verdade para gozo. Será necessário popular esses registros — pendente autorização e dados históricos da usuária.
+
+> **Casos Cleber (1302) e Paulo (1765):** manter — são registros históricos de cancelamento legítimos, não duplicatas.
+
+---
+
+## Fix: condição de exibição e reposicionamento do botão "Criar próximo PA" (commits `9293960`, `82a29fd`, `86afc7e`, dez/2026)
+
+**Problema original:** o botão não aparecia para colaboradores com todos os PAs concluídos (saldo 0), e estava enterrado no fim da listagem de histórico.
+
+**Causa:** a condição usava `!regParaLancar`, mas `getRegistroParaLancar` retorna o último PA válido mesmo com saldo=0.
+
+**Fix de condição (linha ~3658):** substituído por `lastValidReg` + `proximoPaJaExiste`:
+
+```js
+const excluir = new Set(['Pendente','Rejeitado','Cancelado','Descartado']);
+const lastValidReg = [...colab.registros]
+  .filter(r => !excluir.has(r.status) && r.paFim)
+  .sort((a,b) => a.paFim.localeCompare(b.paFim)).pop();
+const proximoPaInicio = lastValidReg ? addDays(lastValidReg.paFim, 1) : null;
+const proximoPaJaExiste = proximoPaInicio
+  ? colab.registros.some(r => r.paInicio === proximoPaInicio) : true;
+const proximoPaAno = proximoPaInicio ? addDays(proximoPaInicio, 364).slice(0,4) : '';
+const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && lastValidReg && !proximoPaJaExiste)
+  ? `<div style="...banner azul claro...">
+      <span>Próximo período aquisitivo disponível para criação.</span>
+      <button id="btnRhNovoPa" onclick="rhCriarNovoPa('${key}')">+ Criar PA ${proximoPaAno}</button>
+     </div>` : '';
+```
+
+**Reposicionamento:** o banner `novoPaBtn` foi movido para **logo após `bannerPaAtivo`**, antes do `.map()` dos PAs. Antes ficava no `.join('') + novoPaBtn` (fim da listagem).
+
+**Ano do banner:** usa `addDays(proximoPaInicio, 364).slice(0,4)` (ano do `paFim` do próximo PA), consistente com todo o módulo onde o PA é identificado pelo ano de término.
+
+**Comportamento:** botão aparece assim que o próximo PA ainda não existe no banco, independente de saldo. Oculto enquanto `proximoPaJaExiste`. Sem restrição de data (`paFim >= hoje` foi descartado — permite criar PA antecipado enquanto o atual ainda está vigente).
