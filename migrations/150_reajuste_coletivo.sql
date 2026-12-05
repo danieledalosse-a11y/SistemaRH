@@ -255,10 +255,18 @@ BEGIN
       CONTINUE;
     END IF;
 
-    -- Reverte o salário no cadastro
-    UPDATE colaboradores SET
-      salario = v_item.salario_anterior, atualizado_em = NOW()
-    WHERE id = v_item.colaborador_id;
+    -- Reverte o salário no cadastro somente se o reajuste já foi aplicado
+    -- (aplicado_em IS NULL indica vigência futura — cadastro nunca foi alterado)
+    IF EXISTS (
+      SELECT 1 FROM historico_remuneracao
+      WHERE colaborador_id = v_item.colaborador_id
+        AND processo_id    = p_processo_id
+        AND aplicado_em    IS NOT NULL
+    ) THEN
+      UPDATE colaboradores SET
+        salario = v_item.salario_anterior, atualizado_em = NOW()
+      WHERE id = v_item.colaborador_id;
+    END IF;
 
     -- Marca o registro original como estornado
     UPDATE historico_remuneracao SET estornado = TRUE
