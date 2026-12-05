@@ -4037,8 +4037,11 @@ function atualizarCamposExtras() {
         <div id="xLoteEmpresasWrap" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
           <span style="color:#667085;font-size:13px;">Carregando empresas...</span>
         </div>
-        <input class="form-control" type="text" id="xLoteFiltroSetor" placeholder="Filtrar por setor (parcial, ex: Comercial)" style="margin-bottom:6px;">
-        <input class="form-control" type="text" id="xLoteFiltroCargo" placeholder="Filtrar por cargo (parcial, ex: Vendedor)">
+        <input class="form-control" type="text" id="xLoteFiltroSetor" placeholder="Filtrar por setor (parcial, ex: Comercial)" style="margin-bottom:10px;">
+        <label class="form-label" style="margin-bottom:4px;">Cargos abrangidos <span style="font-weight:400;color:#667085;">(opcional — deixe sem seleção para todos)</span></label>
+        <div id="xLoteCargosWrap" style="border:1px solid #d1d5db;border-radius:8px;padding:6px 8px;max-height:160px;overflow-y:auto;background:#fff;">
+          <span style="color:#667085;font-size:13px;">Carregando cargos...</span>
+        </div>
       </div>`;
     setTimeout(async () => {
       // Carregar motivos de reajuste
@@ -4053,6 +4056,32 @@ function atualizarCamposExtras() {
             ).join('');
           }
         } catch(_) { motSel.innerHTML = '<option value="">Erro ao carregar</option>'; }
+      }
+      // Carregar cargos de param_cargo
+      const cargosWrap = document.getElementById('xLoteCargosWrap');
+      if (cargosWrap) {
+        try {
+          const rc = await fetch(`${SB_URL}/rest/v1/param_cargo?ativo=eq.true&order=nome&select=id,nome`, { headers: SB_HEADERS });
+          const cargos = await rc.json();
+          if (Array.isArray(cargos) && cargos.length) {
+            // Campo de busca + lista de checkboxes
+            cargosWrap.innerHTML = `
+              <input type="text" id="xLoteCargoBusca" placeholder="Buscar cargo..." style="width:100%;border:none;border-bottom:1px solid #e5e7eb;padding:4px 2px;margin-bottom:6px;font-size:13px;outline:none;">
+              <div id="xLoteCargosLista">${cargos.map(c =>
+                `<label style="display:flex;align-items:center;gap:6px;font-size:13px;padding:3px 2px;cursor:pointer;">
+                  <input type="checkbox" name="xLoteCargo" value="${(c.nome||'').replace(/"/g,'&quot;')}"> ${c.nome}
+                </label>`
+              ).join('')}</div>`;
+            document.getElementById('xLoteCargoBusca')?.addEventListener('input', function() {
+              const q = this.value.toLowerCase();
+              document.querySelectorAll('#xLoteCargosLista label').forEach(lbl => {
+                lbl.style.display = lbl.textContent.toLowerCase().includes(q) ? '' : 'none';
+              });
+            });
+          } else {
+            cargosWrap.innerHTML = '<span style="font-size:13px;color:#667085;">Sem cargos cadastrados</span>';
+          }
+        } catch(_) { cargosWrap.innerHTML = '<span style="color:#E53E3E;font-size:13px;">Erro ao carregar cargos</span>'; }
       }
       // Carregar empresas como checkboxes
       const wrap = document.getElementById('xLoteEmpresasWrap');
@@ -4150,7 +4179,7 @@ async function submitNovoProcesso() {
     if (!empresasSel.length) { showToast('Selecione ao menos uma empresa', 'error'); return; }
 
     const filtroSetor = document.getElementById('xLoteFiltroSetor')?.value?.trim().toLowerCase() || '';
-    const filtroCargo = document.getElementById('xLoteFiltroCargo')?.value?.trim().toLowerCase() || '';
+    const cargosSel   = [...document.querySelectorAll('input[name="xLoteCargo"]:checked')].map(cb => cb.value.toLowerCase());
 
     const btn2 = document.querySelector('#panel-novo .btn-primary');
     btn2.disabled = true; btn2.textContent = 'Criando...';
@@ -4161,11 +4190,11 @@ async function submitNovoProcesso() {
       let colabs = await r.json();
       if (!Array.isArray(colabs)) throw new Error('Erro ao buscar colaboradores');
 
-      // Aplica filtros
+      // Aplica filtros — empresa (AND) + cargo selecionado (OR entre cargos) + setor (parcial opcional)
       colabs = colabs.filter(c => {
         const empresaOk = empresasSel.includes(c.empresa_registro);
         const setorOk   = !filtroSetor || (c.setor || '').toLowerCase().includes(filtroSetor);
-        const cargoOk   = !filtroCargo || (c.cargo || '').toLowerCase().includes(filtroCargo);
+        const cargoOk   = !cargosSel.length || cargosSel.includes((c.cargo || '').toLowerCase());
         return empresaOk && setorOk && cargoOk && c.salario > 0;
       });
 
