@@ -94,6 +94,13 @@ DECLARE
   v_aplicados    INTEGER := 0;
 BEGIN
 
+  -- ── Verificação de perfil (guarda independente da RLS) ──────────────────
+  -- SECURITY DEFINER contorna a RLS das tabelas internas, por isso a função
+  -- precisa verificar explicitamente quem está chamando.
+  IF public.auth_perfil() NOT IN ('rh', 'diretoria', 'admin') THEN
+    RETURN jsonb_build_object('ok', false, 'erro', 'Acesso negado: perfil sem permissão para executar reajuste coletivo');
+  END IF;
+
   -- ── Carrega e trava o processo ───────────────────────────────────────────
   SELECT * INTO v_proc
   FROM processos_rh
