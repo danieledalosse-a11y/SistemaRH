@@ -508,7 +508,7 @@
           <option value="demissao">Demissão</option>
           <option value="transferencia_cnpj">Transferência / Mudança de Empresa</option>
           <option value="mudanca_setor">Mudança de Setor</option>
-          <option value="reajuste_coletivo">Reajuste Coletivo em Lote</option>
+          <option value="reajuste_coletivo" class="opt-rh-only">Reajuste Coletivo em Lote</option>
         </select>
       </div>
 
@@ -721,6 +721,9 @@ let USUARIO_PERFIL = '';
     const nome = p.nome || s.email || '';
     USUARIO_NOME   = nome;
     USUARIO_PERFIL = p.perfil || '';
+    if (USUARIO_PERFIL === 'gestor') {
+      document.querySelectorAll('.opt-rh-only').forEach(el => el.remove());
+    }
     document.getElementById('userNome').textContent = nome.split(' ')[0];
     const iniciais = nome.split(' ').slice(0,2).map(w => w[0]).join('').toUpperCase();
     document.getElementById('userAvatar').textContent = iniciais || '?';
@@ -2465,54 +2468,33 @@ async function _executarReajusteLote(procId) {
 
     if (wrap) wrap.innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-sec);">Executando reajuste...</div>';
 
-    const motivoCod  = extras.motivo_codigo || null;
-    const motivoDesc = extras.motivo_descricao || 'Reajuste coletivo';
-    const aplicaHoje = vig <= new Date().toISOString().slice(0, 10);
-    let aplicados = 0, erros = 0;
+    // Execução atômica via RPC — fn_executar_reajuste_coletivo aplica todas as
+    // alterações em uma única transação PostgreSQL: se qualquer UPDATE ou INSERT
+    // falhar, o banco desfaz tudo e nenhum salário é alterado.
+    const _usuario = (() => { try { return JSON.parse(localStorage.getItem('sb_perfil') || '{}').nome || 'RH'; } catch(_) { return 'RH'; } })();
 
-    for (const it of itensFinal) {
-      try {
-        if (aplicaHoje && it.colaborador_id) {
-          await fetch(`${SB_URL}/rest/v1/colaboradores?id=eq.${it.colaborador_id}`, {
-            method: 'PATCH', headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' },
-            body: JSON.stringify({ salario: it.salario_novo })
-          });
-        }
-        if (it.colaborador_id) {
-          await fetch(`${SB_URL}/rest/v1/historico_remuneracao`, {
-            method: 'POST',
-            headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' },
-            body: JSON.stringify({
-              colaborador_id: it.colaborador_id,
-              processo_id: procId,
-              data_vigencia: vig,
-              salario_anterior: it.salario_anterior,
-              salario_novo: it.salario_novo,
-              percentual: parseFloat(it.percentual_aplicado),
-              motivo_codigo: motivoCod,
-              motivo_descricao: motivoDesc,
-              criado_por: USUARIO_NOME || 'RH',
-            })
-          });
-        }
-        await fetch(`${SB_URL}/rest/v1/reajuste_coletivo_itens?id=eq.${it.id}`, {
-          method: 'PATCH', headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' },
-          body: JSON.stringify({ status: 'aplicado' })
-        });
-        aplicados++;
-      } catch(_) { erros++; }
-    }
-
-    const novasExtras = { ...(proc.dados_extras || {}), fase: 'concluido', aplicados, erros };
-    await fetch(`${SB_URL}/rest/v1/processos_rh?id=eq.${procId}`, {
-      method: 'PATCH', headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' },
-      body: JSON.stringify({ status: 'concluido', dados_extras: novasExtras })
+    const _chamarRpc = () => fetch(`${SB_URL}/rest/v1/rpc/fn_executar_reajuste_coletivo`, {
+      method: 'POST',
+      headers: SB_HEADERS,
+      body: JSON.stringify({ p_processo_id: procId, p_usuario: _usuario })
     });
 
-    const msg = erros > 0
-      ? `Reajuste executado: ${aplicados} aplicados, ${erros} com erro`
-      : `Reajuste coletivo concluído! ${aplicados} colaborador${aplicados !== 1 ? 'es' : ''} atualizado${aplicados !== 1 ? 's' : ''}`;
-    showToast(msg, erros > 0 ? 'warning' : 'success');
+    let rpc = await _chamarRpc();
+    if (!rpc.ok) {
+      const txt = await rpc.text();
+      if ((txt.includes('JWT expired') || txt.includes('PGRST303')) && await _sbRefreshSession()) {
+        rpc = await _chamarRpc();
+      }
+      if (!rpc.ok) throw new Error(`HTTP ${rpc.status}: ${await rpc.text()}`);
+    }
+
+    const resultado = await rpc.json();
+    if (!resultado.ok) throw new Error(resultado.erro || 'Erro ao executar reajuste coletivo');
+
+    showToast(
+      `Reajuste coletivo concluído! ${resultado.aplicados} colaborador${resultado.aplicados !== 1 ? 'es' : ''} atualizado${resultado.aplicados !== 1 ? 's' : ''}.`,
+      'success'
+    );
     document.getElementById(`card-${procId}`)?.remove();
     concluidosCarregados = false;
   } catch(e) {
