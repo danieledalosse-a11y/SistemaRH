@@ -44,6 +44,7 @@ CREATE INDEX IF NOT EXISTS idx_rci_status      ON public.reajuste_coletivo_itens
 
 ALTER TABLE public.reajuste_coletivo_itens ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "rci_rh_diretoria_all" ON public.reajuste_coletivo_itens;
 CREATE POLICY "rci_rh_diretoria_all" ON public.reajuste_coletivo_itens
   FOR ALL TO authenticated
   USING    (public.auth_perfil() IN ('rh', 'diretoria', 'admin'))
