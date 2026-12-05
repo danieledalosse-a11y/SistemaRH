@@ -81,8 +81,10 @@ DECLARE
   v_ignorados    JSONB   := '[]'::JSONB;
 BEGIN
 
-  -- Verificação de perfil — SECURITY DEFINER contorna RLS das tabelas internas
-  IF public.auth_perfil() NOT IN ('rh', 'diretoria', 'admin') THEN
+  -- Verificação de perfil — SECURITY DEFINER contorna RLS das tabelas internas.
+  -- COALESCE garante que NULL (usuário sem perfil) também seja negado,
+  -- pois NULL NOT IN (...) avalia como NULL em PostgreSQL, não como TRUE.
+  IF COALESCE(public.auth_perfil(), '') NOT IN ('rh', 'diretoria', 'admin') THEN
     RETURN jsonb_build_object('ok', false, 'erro', 'Acesso negado');
   END IF;
 
@@ -205,8 +207,8 @@ DECLARE
   v_hoje         DATE    := CURRENT_DATE;
 BEGIN
 
-  -- Verificação de perfil
-  IF public.auth_perfil() NOT IN ('rh', 'diretoria', 'admin') THEN
+  -- Verificação de perfil (mesma lógica da execução — COALESCE para tratar NULL)
+  IF COALESCE(public.auth_perfil(), '') NOT IN ('rh', 'diretoria', 'admin') THEN
     RETURN jsonb_build_object('ok', false, 'erro', 'Acesso negado');
   END IF;
 
