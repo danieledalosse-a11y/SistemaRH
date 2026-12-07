@@ -42,38 +42,73 @@ guardModulo('ferias'); // redireciona se não autorizado
 
 | Condição | Destino |
 |---|---|
-| Sem `sb_session` no localStorage | `../../login.html` |
-| `s.expires_at < Date.now()` | limpa localStorage → `../../login.html` |
+| Sem `sb_session` no localStorage | `login.html` |
+| `s.expires_at < Date.now()` | tenta renovar token (async) — se OK, verifica acesso e permanece; se falhar, encerra sessão → `login.html` |
 | `p.perfil === 'admin'` | **passa** (bypass total) |
 | `p.acesso_modulos` inclui `chave` | **passa** |
-| Qualquer outro caso | `../../index.html` (home) |
+| Qualquer outro caso | `index.html` (home) |
 
 **Regras críticas:**
 - `acesso_modulos = []` **não** concede acesso irrestrito — array vazio trata igual a qualquer array sem a chave
 - Usuário não-admin com array vazio é **bloqueado** e redirecionado para home
 - Admin com qualquer `acesso_modulos` sempre passa
+- Token expirado: `guardModulo` retorna `true` otimisticamente enquanto a renovação async resolve; o `.then()` redireciona se falhar
 
-**Implementação atual (permissoes.js):**
+### `_guardRefreshSession()` *(interna)*
+
+Tenta renovar o `access_token` usando o `refresh_token` gravado em `sb_session`.
+
+```js
+// POST /auth/v1/token?grant_type=refresh_token
+// Atualiza sb_session com novos tokens se bem-sucedido
+// Retorna true (renovou) ou false (falhou/sem refresh_token)
+// Nunca apaga outros dados do localStorage
+```
+
+Constantes internas: `_SB_URL_PERM` e `_SB_KEY_PERM` (mesma chave usada em todos os módulos).
+
+### `_guardEncerrarSessao()` *(interna)*
+
+Remove **somente** as 3 chaves de sessão e redireciona para login.
+
+```js
+localStorage.removeItem('sb_session');
+localStorage.removeItem('sb_perfil');
+localStorage.removeItem('sb_permissoes');
+window.location.href = _appRoot + 'login.html';
+```
+
+**NUNCA usar `localStorage.clear()`** — apagaria chaves legítimas como `sb_email_salvo` (lembrar e-mail) e `he_exibir_eventos` (preferência UI). Todas as ocorrências de `localStorage.clear()` foram substituídas pela remoção cirúrgica nas 9 arquivos afetados (commit `5781d09`, dez/2026).
+
+**Implementação atual (permissoes.js — commit `5781d09`, dez/2026):**
 
 ```js
 function guardModulo(chave) {
   const sessRaw = localStorage.getItem('sb_session');
-  if (!sessRaw) { window.location.href = '../../login.html'; return false; }
+  if (!sessRaw) { window.location.href = _appRoot + 'login.html'; return false; }
   try {
     const s = JSON.parse(sessRaw);
     if (s.expires_at < Date.now()) {
-      localStorage.clear();
-      window.location.href = '../../login.html';
-      return false;
+      // Token expirado — tenta renovar antes de deslogar
+      _guardRefreshSession().then(function(renovado) {
+        if (!renovado) { _guardEncerrarSessao(); return; }
+        try {
+          const p2 = JSON.parse(localStorage.getItem('sb_perfil') || '{}');
+          if ((p2.perfil || '') === 'admin') return;
+          const acesso2 = Array.isArray(p2.acesso_modulos) ? p2.acesso_modulos : [];
+          if (!acesso2.includes(chave)) window.location.href = _appRoot + 'index.html';
+        } catch(_) { _guardEncerrarSessao(); }
+      });
+      return true; // otimisticamente enquanto renovação async resolve
     }
     const p = JSON.parse(localStorage.getItem('sb_perfil') || '{}');
     if ((p.perfil || '') === 'admin') return true;
     const acesso = Array.isArray(p.acesso_modulos) ? p.acesso_modulos : [];
     if (acesso.includes(chave)) return true;
-    window.location.href = '../../index.html';
+    window.location.href = _appRoot + 'index.html';
     return false;
   } catch(_) {
-    window.location.href = '../../login.html';
+    _guardEncerrarSessao();
     return false;
   }
 }
@@ -216,8 +251,27 @@ compartilhados do SistemaRH (`.btn-sair` e futuros componentes) — sem necessid
 
 ---
 
+## localStorage — chaves protegidas vs. chaves colaterais
+
+| Chave | Removida no logout/encerramento | Descrição |
+|---|---|---|
+| `sb_session` | ✅ | Token de acesso e refresh |
+| `sb_perfil` | ✅ | Perfil, nome, acesso_modulos |
+| `sb_permissoes` | ✅ | Permissões finas por módulo/aba/ação |
+| `sb_email_salvo` | ❌ preservada | "Lembrar meu e-mail" na tela de login |
+| `he_exibir_eventos` | ❌ preservada | Preferência UI de exibição de eventos HE |
+| `pdf_admissao_*` | ❌ preservada | Cache de PDF de admissão em andamento |
+
+**Regra:** `_guardEncerrarSessao()` e `logout()` removem somente as 3 chaves `sb_*`. Nunca `localStorage.clear()`.
+
+---
+
 ## Histórico de implementação
 
 - **Commit `239ed84`** (2026-09-21): implementação completa do `guardModulo()` e aplicação nos 7 módulos
 - Antes: módulos verificavam apenas `sb_session` (existência/expiração) — acesso pela URL não era bloqueado para usuários autenticados sem permissão
 - `acesso_modulos = []` tinha bypass implícito ("RH irrestrito") — **removido**: agora qualquer perfil não-admin precisa de chave explícita
+- **Commits `5781d09` / `f7deda4` / `31d667a`** (2026-12-07): renovação de sessão centralizada
+  - `_guardRefreshSession()` e `_guardEncerrarSessao()` adicionados ao `permissoes.js`
+  - Todas as 9 ocorrências de `localStorage.clear()` substituídas por remoção cirúrgica (horasextras, parametros, uniformes/configuracoes, colaborador/index, colaborador/src/app, autoatendimento, desenvolvimento)
+  - Fix adicional no `desenvolvimento`: `expires_at * 1000` → `expires_at` (formato ms, consistente com o sistema)
