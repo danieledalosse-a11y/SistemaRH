@@ -188,7 +188,7 @@ A aba lê `dp_ciclo_participantes → dp_avaliacoes → dp_resultados → dp_res
 
 **`loadDpRespostas()`:** carrega observações em background, re-renderiza aba se ativa.
 
-### Aba Histórico — campo `resultado_valor` em `dev_historico`
+### Aba Desempenho — campo `resultado_valor` em `dev_historico`
 
 **Arquitetura de dados (03/12/2026):**
 
@@ -196,14 +196,15 @@ A tabela `dev_historico` tem dois campos para o valor monetário da avaliação:
 - `descricao` (text): texto composto, ex. `"Ajudante de Entrega · Gratificação CD - Setembro/2026 · R$ 400,00"` — registros do backfill de setembro já vieram com R$ concatenado
 - `resultado_valor` (numeric): campo separado — preenchido a partir de outubro/2026 via avaliação D&P
 
-**`renderHistorico()` em `ficha-render.js`:** exibe `resultado_valor` ao final da descrição quando ele existe e R$ ainda não está na `descricao`, evitando duplicidade:
+**`renderDesempenhoDP()` no Cadastro (`modulos/cadastro/index.html`):** exibe `resultado_valor` ao final da descrição quando ele existe e R$ ainda não está na `descricao`, evitando duplicidade (commit `d8bbc06`, dez/2026):
 ```js
-let descHtml = e.motivo_descricao ? [...].join(' · ') : (e.descricao || '');
-if (e.resultado_valor != null && !descHtml.includes('R$')) {
-  const fmtV = 'R$ ' + Number(e.resultado_valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  descHtml = descHtml ? descHtml + ' · ' + fmtV : fmtV;
-}
+const valorSufixo = h.resultado_valor && !(h.descricao || '').includes('R$')
+  ? ` · R$ ${Number(h.resultado_valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  : '';
+const descricao = (h.descricao || valorSufixo) ? `<div class="hist-detalhe">${(h.descricao || '') + valorSufixo}</div>` : '';
 ```
+
+**Regra:** setembro tem R$ na `descricao` → sufixo não é adicionado. Outubro/novembro têm `resultado_valor` sem R$ na `descricao` → valor appended. Sem `resultado_valor` → sem mudança.
 
 **UPDATE executado em produção (03/12/2026):** 100 registros de outubro e novembro tiveram `resultado_valor` preenchido via:
 ```sql
