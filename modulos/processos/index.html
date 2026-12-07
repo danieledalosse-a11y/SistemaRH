@@ -3782,6 +3782,20 @@ async function _carregarCargosReajuste() {
   } catch { sel.innerHTML = '<option value="">Erro ao carregar</option>'; }
 }
 
+function _onMotivoReajusteChange() {
+  const motivo = document.getElementById('xMotivoReajuste')?.value || '';
+  const lbl    = document.getElementById('lblNovaFuncao');
+  const aviso  = document.getElementById('avisoNovaFuncao');
+  if (!lbl) return;
+  if (motivo === '0.2') {
+    // Promoção: nova função obrigatória
+    lbl.innerHTML = 'Nova função <span style="color:#b91c1c;font-weight:600;">*</span> <span style="font-weight:400;color:#b91c1c;font-size:12px;">(obrigatória para Promoção)</span>';
+  } else {
+    lbl.innerHTML = 'Nova função <span style="font-weight:400;color:#667085">(opcional — preencha somente se houver mudança de cargo)</span>';
+    if (aviso) aviso.style.display = 'none';
+  }
+}
+
 function _mascaraMonetaria(el) {
   let raw = el.value.replace(/\D/g, '');
   if (!raw) { el.value = ''; return; }
@@ -3843,7 +3857,7 @@ function atualizarCamposExtras() {
       </div>
       <div class="form-group">
         <label class="form-label">Motivo do reajuste</label>
-        <select class="form-control" id="xMotivoReajuste">
+        <select class="form-control" id="xMotivoReajuste" onchange="_onMotivoReajusteChange()">
           <option value="">Carregando...</option>
         </select>
       </div>
@@ -3851,9 +3865,10 @@ function atualizarCamposExtras() {
         <label class="form-label">Data de vigência</label>
         <input class="form-control" type="date" id="xDataVigencia">
       </div>
-      <div class="form-group">
-        <label class="form-label">Nova função <span style="font-weight:400;color:#667085">(opcional — preencha somente se houver mudança de cargo)</span></label>
+      <div class="form-group" id="grpNovaFuncao">
+        <label class="form-label" id="lblNovaFuncao">Nova função <span style="font-weight:400;color:#667085">(opcional — preencha somente se houver mudança de cargo)</span></label>
         <select class="form-control" id="xNovaFuncao"></select>
+        <div id="avisoNovaFuncao" style="display:none;margin-top:4px;font-size:12px;color:#b91c1c;"></div>
       </div>
       <div class="form-group">
         <label class="form-label">Observação <span style="font-weight:400;color:#667085">(opcional)</span></label>
@@ -4427,16 +4442,35 @@ async function submitNovoProcesso() {
     const motivo = motivoEl?.value || '';
     const motivoDesc = motivoEl?.options[motivoEl.selectedIndex]?.text || '';
     const pct = parseFloat(document.getElementById('xPercentualReajuste')?.value) || null;
-    const novaFuncao = document.getElementById('xNovaFuncao')?.value?.trim() || null;
-    const obs = document.getElementById('xObservacaoReajuste')?.value?.trim() || null;
+    const novaFuncao    = document.getElementById('xNovaFuncao')?.value?.trim() || null;
+    const obs           = document.getElementById('xObservacaoReajuste')?.value?.trim() || null;
+    const cargoAtual    = document.getElementById('fColabCargo')?.value?.trim() || null;
+    const aviso         = document.getElementById('avisoNovaFuncao');
+
+    // Validação de Promoção: nova função obrigatória e diferente do cargo atual
+    if (motivo === '0.2') {
+      if (!novaFuncao) {
+        if (aviso) { aviso.textContent = 'Para Promoção, informe a nova função do colaborador.'; aviso.style.display = 'block'; }
+        showToast('Para Promoção, a nova função é obrigatória.', 'error');
+        return;
+      }
+      if (cargoAtual && novaFuncao.toLowerCase() === cargoAtual.toLowerCase()) {
+        if (aviso) { aviso.textContent = 'A nova função deve ser diferente do cargo atual do colaborador (' + cargoAtual + ').'; aviso.style.display = 'block'; }
+        showToast('A nova função deve ser diferente do cargo atual do colaborador.', 'error');
+        return;
+      }
+    }
+    if (aviso) aviso.style.display = 'none';
+
     dadosExtras = {
-      salario_novo: snNum,
-      data_vigencia: dv,
-      percentual: pct,
-      motivo_codigo: motivo || null,
+      salario_novo:     snNum,
+      data_vigencia:    dv,
+      percentual:       pct,
+      motivo_codigo:    motivo || null,
       motivo_descricao: motivoDesc || null,
-      nova_funcao: novaFuncao,
-      observacao: obs,
+      cargo_anterior:   cargoAtual,
+      nova_funcao:      novaFuncao,
+      observacao:       obs,
     };
   } else if (tipo === 'vt_alteracao') {
     const op = document.querySelector('input[name="xVtOperacao"]:checked')?.value || 'inclusao';
