@@ -14,7 +14,7 @@ function getSession() {
     const sess = JSON.parse(localStorage.getItem('sb_session')||'null');
     const perf = JSON.parse(localStorage.getItem('sb_perfil')||'null');
     if (!sess) return null;
-    if (sess.expires_at < Date.now()) { localStorage.clear(); return null; }
+    if (sess.expires_at < Date.now()) { localStorage.removeItem('sb_session'); localStorage.removeItem('sb_perfil'); localStorage.removeItem('sb_permissoes'); return null; }
     return { ...sess, ...(perf||{}) };
   } catch { return null; }
 }
