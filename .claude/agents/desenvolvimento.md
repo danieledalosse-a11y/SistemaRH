@@ -1035,18 +1035,27 @@ let _gdpCiclosCarregados    = []    // ciclos enriquecidos do gestorDpLoadCiclos
   1. Registra evento `avaliacao_ajuste_iniciado` (**sem** PATCH de status — banco permanece `concluida`)
   2. Seta `_dpModoAjuste = true`
   3. Abre `dpAbrirFormAvaliacao(participanteId)`
-- "Salvar ajuste" → `salvarAvaliacao('em_andamento')` → salva respostas → `await fecharFormAval(true)`: recalcula resultado, PATCH `concluida_em` (sem alterar status), registra `avaliacao_ajuste_concluido`, toast "Ajuste salvo…"
+- "Salvar ajuste" → `salvarAvaliacao(...)` → fluxo completo com PATCH temporário de status → `await fecharFormAval(true)`: recalcula resultado, restaura `concluida`, registra `avaliacao_ajuste_concluido`, toast "Ajuste salvo e resultado recalculado."
 - Fechar sem salvar (botão Fechar, clique fora) → `fecharFormAval(false)` → nenhuma alteração no banco — status permanece `concluida`
 - Toast de "Avaliação concluída." suprimido durante ajuste (`if (!_dpModoAjuste)`)
 
-**⚠ Regra crítica — banco nunca muda de status durante o ajuste (fix commit f7a0af5):**
-`dpIniciarAjuste` **não faz PATCH** de status. O banco permanece `concluida` durante todo o ajuste. `_dpModoAjuste=true` em memória é o único sinalizador do modo de edição. Isso garante que reload/navegação durante o ajuste nunca deixa o banco em estado inconsistente — causa raiz do bug onde avaliação ficava presa em `respondida`.
+**⚠ Fluxo completo do ajuste (commits f7a0af5 + 5de4397 + 50c99dd):**
 
-**⚠ Regra crítica — `salvarAvaliacao` em modo ajuste:**
-Em `_dpModoAjuste=true`, o step 4 de `salvarAvaliacao` (patch de status) é **totalmente pulado** via guard `if (!_dpModoAjuste)`. Apenas as respostas (`dp_respostas`) são salvas. O controle de `concluida_em` é exclusividade de `fecharFormAval(true)`.
-`fecharFormAval(true)` é chamado com `await` em `salvarAvaliacao` para garantir que o PATCH complete antes do `setTimeout` do re-render.
+`dpIniciarAjuste` **não faz PATCH** — banco permanece `concluida`. `_dpModoAjuste=true` é o único sinalizador em memória.
 
-**Variável de estado adicionada:**
+`salvarAvaliacao` em modo ajuste executa:
+1. PATCH `dp_avaliacoes.status = 'respondida'` — única transição permitida por `trg_bloquear_reverter_conclusao` para RH/admin
+2. Se PATCH falhar → aborta (banco permanece `concluida`)
+3. Upsert `dp_respostas` — permitido pois `trg_bloquear_resp_aval_concluida` não bloqueia status `'respondida'`
+4. Se upsert falhar → PATCH `status = 'concluida'` de volta (rollback; `respondida→concluida` é sempre permitido) → exibe erro → formulário permanece aberto
+5. Se upsert OK → `fecharFormAval(true)` → `dpCalcularAvaliacao` → PATCH `{status:'concluida', concluida_em:agora}` → evento `avaliacao_ajuste_concluido` → reload resultados
+
+**Triggers envolvidos:**
+- `trg_bloquear_resp_aval_concluida` (dp_respostas): bloqueia INSERT/UPDATE quando `dp_avaliacoes.status IN ('concluida','publicada')`. Por isso o PATCH para `'respondida'` é necessário antes do upsert.
+- `trg_bloquear_reverter_conclusao` (dp_avaliacoes): permite apenas `concluida→respondida` para `auth_perfil() IN ('rh','admin')`; bloqueia qualquer outro rollback de `concluida/publicada`.
+- `trg_validar_conclusao` (dp_avaliacoes): valida `status→concluida` — não interfere no ajuste pois as respostas já existem ao restaurar.
+
+**Variável de estado:**
 ```js
 let _dpModoAjuste = false;  // true quando formulário aberto via dpIniciarAjuste
 ```

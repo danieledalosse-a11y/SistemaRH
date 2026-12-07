@@ -191,6 +191,20 @@ Se `suffix` omitido, atualiza Lista e Cal.
 | Risco de dobra | `sc-risco` | qualquer PA com `isRiscoDobra` |
 | Aguard. aprovação | `sc-ok` | `status === 'pendente'` |
 
+### Layout "Em férias hoje" (`_statusFiltro === 'hoje'`) — regras de data
+
+| Campo | Fórmula | Observação |
+|---|---|---|
+| Período (coluna "Período Ativo") | `ativo.inicio → formatDate(ativo.fim)` | `ativo.fim` = último dia de férias ✓ |
+| Retorno (coluna "Retorno") | `addDays(ativo.fim, 1)` | dia seguinte ao último dia de férias |
+| Chip "Volta em Xd" | `retornaData - HOJE` | derivado de `retornaData` |
+
+**Nunca usar `ativo.fim` diretamente como data de retorno** — seria o último dia de férias, não o dia de volta. (commit 8328b0b, 03/12/2026)
+
+A visão do Gestor (`renderMinhaEquipe`) não exibe coluna de retorno — essa regra é exclusiva do bloco RH.
+
+---
+
 ### Badges de risco (paBadge)
 
 ```

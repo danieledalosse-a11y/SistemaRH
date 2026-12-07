@@ -60,8 +60,8 @@ Coluna `home_config JSONB DEFAULT NULL` na tabela `perfis` (migration 074).
 ```
 
 - `dashboard: true` → exibe o dashboard; `false` ou ausente → grade de módulos padrão
-- `secoes` → array com zero ou mais de: `"ferias_equipe"`, `"atividades"`, `"eventos"`
-- `null` (não configurado) → fallback: perfil `gestor` ativa dashboard com todas as 3 seções; demais → grade de módulos
+- `secoes` → array com zero ou mais de: `"ferias_equipe"`, `"atividades"`, `"eventos"`, `"movimentacoes"`
+- `null` (não configurado) → fallback: perfil `gestor` ativa dashboard com todas as 4 seções; demais → grade de módulos
 - Configurado via **Parâmetros Gerais → Perfis de Acesso** (modal de edição de perfil, seção "Home Dashboard")
 
 ### Como o login.html grava o home_config
@@ -161,12 +161,17 @@ renderHomeDashboard(p, secoes)
   ├─ Bell pendências (_loadPendencias) — SOMENTE para gestor
   │
   └─ await Promise.all([
-        ferias_equipe incluída em secoes → _hdGet ferias
-        atividades incluída em secoes   → _hdGet v_historico_eventos_home
-        eventos incluída em secoes      → _hdGet param_marco_tempo_casa
+        ferias_equipe incluída em secoes    → _hdGet ferias
+        atividades incluída em secoes       → _hdGet v_historico_eventos_home
+        eventos incluída em secoes          → _hdGet param_marco_tempo_casa
+        movimentacoes incluída em secoes    → _hdGet colaboradores (admissões do mês)
+        movimentacoes incluída em secoes    → _hdGet colaboradores (demissões do mês)
      ])
-      └─ renders condicionais: _renderEventos / _renderFerias / _renderAtividades
+   └─ renders condicionais: _renderEventos / _renderFerias / _renderAtividades / _renderMovimentacoes
          (cada bloco oculta seu card quando não está em secoes)
+
+     ⚠️ REGRA: quando 'eventos' não está em secoes, ocultar SOMENTE hd-aniv-card e hd-casa-card
+        individualmente — NUNCA ocultar a sidebar inteira (hd-mov-card ficaria invisível também)
 ```
 
 ### Foto do usuário
@@ -281,8 +286,9 @@ Tabela `param_escopo_home`: expande colaboradores visíveis nos blocos Aniversá
 5. **Últimas Atividades**
 
 **Sidebar `.hd-sidebar` — ordem imutável:**
-1. **Aniversariantes da equipe**
-2. **Tempo de Casa**
+1. **Aniversariantes da equipe** (`id="hd-aniv-card"`)
+2. **Tempo de Casa** (`id="hd-casa-card"`)
+3. **Movimentações do Mês** (`id="hd-mov-card"`)
 
 **Nunca reorganizar a ordem dos blocos nem mover sidebar para a coluna principal.**
 
@@ -329,6 +335,77 @@ Tabela `param_escopo_home`: expande colaboradores visíveis nos blocos Aniversá
 - **Preparado para Diretoria:** cargo e setor já presentes para dar contexto em equipes maiores
 - **Não criar lógica paralela de avatar** — sempre usar `_avHtml`, que já tem foto + fallback
 - **`_openModal` é função global** (escopo de script), não local a `_renderEventos` — acessível por qualquer função da Home
+
+### Movimentações do Mês (`_renderMovimentacoes`)
+
+Seção condicional controlada por `secoes.includes('movimentacoes')`. Exibe novas contratações e desligamentos do mês corrente na sidebar.
+
+**Queries (dentro do Promise.all):**
+```js
+// Janela: 1º dia do mês anterior até último dia do mês atual (~60 dias)
+const _movMesInicio = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1).toISOString().slice(0, 10);
+const _movMesFim    = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).toISOString().slice(0, 10);
+// Admissões (mês anterior + atual)
+_hdGet('colaboradores', `data_admissao=gte.${_movMesInicio}&data_admissao=lte.${_movMesFim}&select=id,nome,cargo,empresa_atuacao,data_admissao,data_ingresso_grupo,foto_url&order=data_admissao`)
+// Demissões (mês anterior + atual)
+_hdGet('colaboradores', `data_demissao=gte.${_movMesInicio}&data_demissao=lte.${_movMesFim}&select=id,nome,cargo,empresa_atuacao,data_demissao,foto_url&order=data_demissao`)
+```
+
+**Janela de ~60 dias:** JavaScript trata virada de ano corretamente (`getMonth() - 1` em janeiro retorna dezembro do ano anterior).
+
+**Filtro de transferência de CNPJ:**
+```js
+// Exclui colaboradores com data_ingresso_grupo anterior à data_admissao (já estavam no grupo)
+const _movAdmData = _movAdmRaw.filter(c => !c.data_ingresso_grupo || c.data_ingresso_grupo >= c.data_admissao);
+```
+
+**Visual — cada pessoa: `.hd-mov-row`**
+```html
+<div class="hd-mov-row">
+  [avatar 36px via _avHtml — classe 'hd-person-av']
+  <div class="hd-mov-row-info">
+    <div class="hd-mov-row-nome">[2 primeiros nomes]</div>
+    <div class="hd-mov-row-sub">[cargo · empresa_atuacao]</div>
+  </div>
+  <span class="hd-mov-row-data green|red">DD/MM</span>
+</div>
+```
+
+**Estrutura do card:**
+- Header: ícone verde pessoas + "Movimentações Recentes"
+- Pill verde (ícone + "Novas Contratações") + botão "Ver todos →" — **sem contagem numérica** (janela de 60 dias tornaria o número enganoso)
+- Lista `hd-mov-adm-list` (até 3 registros, decrescente)
+- Pill vermelho (ícone + "Desligamentos") + botão "Ver todos →" — **sem contagem numérica**
+- Lista `hd-mov-dem-list` (até 3 registros, decrescente)
+- "Nenhum neste período" quando lista vazia
+
+**`_buildSec` — assinatura atual:**
+```js
+const _buildSec = (lista, idList, idBtn, corData, dataKey) => { ... }
+// Calls:
+_buildSec(admissoes,    'hd-mov-adm-list', 'hd-mov-adm-vertodos', 'green', 'data_admissao');
+_buildSec(desligamentos,'hd-mov-dem-list', 'hd-mov-dem-vertodos', 'red',   'data_demissao');
+```
+Parâmetro `idLabel` foi removido (commit `581cbd5`) — pills não atualizam contagem.
+
+**Botão "Ver todos →" abre `_openModal`** com campos `detalhe` (DD/MM) e `corData` (green/red).
+
+**Separadores por mês no modal "Ver todos" (commit `2dac788`):**
+O modal agrupa registros por mês com cabeçalho "Dezembro · 2026" / "Novembro · 2026". `_buildSec` detecta a virada de mês e intercala `{ _separador: true, label: 'Mês · Ano' }` antes do primeiro item de cada mês. `_openModal` aceita esses itens especiais e renderiza `.hd-modal-sep` — funciona para qualquer chamada futura, sem impacto nos outros modais (aniversariantes, férias, etc.).
+
+**Configuração via Parâmetros Gerais:** checkbox `pSecMovimentacoes` → inclui `'movimentacoes'` em `secoes`. Requer logout/login para aplicar (home_config lido só no login).
+
+**Perfis com `movimentacoes` habilitado (atualizado 04/12/2026 via PATCH REST):**
+
+| id | Perfil | secoes |
+|---|---|---|
+| 2 | RH | ferias_equipe, atividades, eventos, movimentacoes |
+| 3 | Gestor | ferias_equipe, atividades, eventos, movimentacoes |
+| 5 | Diretoria | ferias_equipe, eventos, movimentacoes |
+
+Visão empresa inteira (sem filtro de equipe) — intencional para todos os perfis: radar geral de quem entrou/saiu evita acionar ex-colaboradores. Requer logout/login para aplicar (home_config lido só no login).
+
+---
 
 ### Atividades (`_renderAtividades`)
 
@@ -387,10 +464,17 @@ Badge colorido por tipo antes do título:
 | `hd-date-weekday` / `hd-date-full` | Data | `.hd-main` | `renderHomeGestor` |
 | `hd-mod-row` | Grid de módulos | `.hd-main` | `_renderModules` |
 | `hd-avisos-wrap` | Wrapper carousel | `.hd-main` | `_renderAvisos` |
+| `hd-aniv-card` | Card Aniversariantes | `.hd-sidebar` | Oculto por `_renderEventos` quando `eventos` fora de secoes |
 | `hd-aniv-list` | Lista aniversários | `.hd-sidebar` | `_renderEventos` |
+| `hd-casa-card` | Card Tempo de Casa | `.hd-sidebar` | Oculto por `_renderEventos` quando `eventos` fora de secoes |
 | `hd-casa-list` | Lista tempo de casa | `.hd-sidebar` | `_renderEventos` |
 | `hd-aniv-vertodos` | Botão "Ver todos" aniversários | `.hd-sidebar` | `_renderEventos` |
 | `hd-casa-vertodos` | Botão "Ver todos" tempo de casa | `.hd-sidebar` | `_renderEventos` |
+| `hd-mov-card` | Card Movimentações do Mês | `.hd-sidebar` | `_renderMovimentacoes` |
+| `hd-mov-adm-list` | Lista Novas Contratações | `.hd-sidebar` | `_renderMovimentacoes` |
+| `hd-mov-dem-list` | Lista Desligamentos | `.hd-sidebar` | `_renderMovimentacoes` |
+| `hd-mov-adm-vertodos` | Botão "Ver todos" contratações | `.hd-sidebar` | `_renderMovimentacoes` |
+| `hd-mov-dem-vertodos` | Botão "Ver todos" desligamentos | `.hd-sidebar` | `_renderMovimentacoes` |
 | `hd-ferias-stats` | Stats de férias | `.hd-main` | `_renderFerias` |
 | `hd-act-list` | Lista de atividades | `.hd-main` | `_renderAtividades` |
 | `hd-bell-wrap` | Wrapper do sino | topbar | `renderHomeGestor` |
@@ -459,12 +543,13 @@ Bloco condicional posicionado entre `#hd-mod-row` (módulos) e `#hd-evt-row` (ev
   .hd-aviso-card-top
     .hd-aviso-badge-tipo.{tipo}   ← badge sólido escuro (urgente=#c53030, info=#2b6cb0, lembrete=#b7791f)
     .hd-aviso-tipo-icon.{tipo}    ← círculo 42px com SVG
-  .hd-aviso-card-titulo
-  .hd-aviso-card-corpo            ← 3 linhas max, opcional
+  .hd-aviso-card-titulo           ← 15px, sem line-clamp
+  .hd-aviso-card-corpo            ← 13px/1.65, corpo HTML completo (sem truncamento), opcional
   .hd-aviso-card-footer
     .hd-aviso-card-footer-date    ← ícone calendário (_avisosCalSvg) + "Publicado em DD/MM/AAAA"
-    .hd-aviso-card-footer-arrow   ← círculo 22px com seta
 ```
+
+⚠️ **Card não é clicável** — o float card (expansão) foi removido do card da lista; o corpo completo já aparece diretamente. Manter o `onclick="_avisosVerCard"` apenas se quiser reintroduzir a expansão futuramente.
 
 **Ícone da seção:** megafone (`<svg viewBox="0 0 24 24"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg>`) — **não usar sino** (já existe sino de notificações na topbar). Tamanho do container: 32px (era 30px), fundo `#dce8ff`.
 
@@ -736,6 +821,7 @@ Parâmetros Gerais → **Perfis de Acesso** → abrir perfil → seção "Home D
 | Checkbox "Férias da equipe" | `pSecFerias` | Inclui `ferias_equipe` em `secoes` |
 | Checkbox "Últimas atividades" | `pSecAtividades` | Inclui `atividades` em `secoes` |
 | Checkbox "Aniversários & Tempo de Casa" | `pSecEventos` | Inclui `eventos` em `secoes` |
+| Checkbox "Movimentações do Mês" | `pSecMovimentacoes` | Inclui `movimentacoes` em `secoes` |
 
 ### Flag `_homeConfigDirty`
 
@@ -792,3 +878,5 @@ if (_hcColExists && (_homeConfigDirty || _hcExisting != null)) {
 | Leandro (e outros com ingresso anterior ao contrato) apareciam com tempo de casa errado | `_colSelectHome` não buscava `data_ingresso_grupo`; cálculo usava `c.data_admissao` direto | Adicionar `data_ingresso_grupo` na query e usar `_refCasa = c.data_ingresso_grupo \|\| c.data_admissao` (commit `25b3262`) |
 | Bell contava ações com nomes errados | `alteracao_rejeitada` / `cancelamento_rejeitado` não existem — nomes corretos são `alteracao_recusada` / `cancelamento_recusado` | Corrigir `ACOES_CIENTE` (commit `6542425`) |
 | Bell mostrava só 2 de 5 pendências | Solicitudes antigas sem entrada em `ferias_historico` (anteriores ao audit log) eram invisíveis ao bell | Fallback via tabela `ferias` com merge — espelha `renderGestorAtividade` (commit `92595b2`) |
+| Movimentações não aparecia na sidebar | Quando `eventos` não estava em `secoes`, a sidebar inteira era ocultada (`sidebar.style.display='none'`) | Ocultar individualmente `hd-aniv-card` e `hd-casa-card` — nunca a sidebar (commit `f71121f`) |
+| Card de comunicado truncava conteúdo | `.hd-aviso-card-corpo` tinha `-webkit-line-clamp:3` e `white-space:pre-wrap` | Remover clamp e white-space — corpo exibe HTML completo com formatação (commit `55c8029`) |
