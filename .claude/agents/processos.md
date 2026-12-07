@@ -273,13 +273,15 @@ if (rpcOk) {
 }
 ```
 
-**Função `fn_concluir_reajuste` (migration 076)** — 7 etapas atômicas em PL/pgSQL:
+**Função `fn_concluir_reajuste` (migration 152, dez/2026 — substitui 076/083)** — 7 etapas atômicas em PL/pgSQL + 2 guards de Promoção:
 
 | Etapa | O que faz |
 |---|---|
+| Guard 1 | Se `v_tipo_evento = 'promocao'` e `v_cargo_novo IS NULL` → retorna `{ok:false, erro}` com mensagem amigável |
 | 1 | `SELECT ... FOR UPDATE` em `processos_rh` — evita conclusão simultânea |
 | 2 | Extrai e valida `data_vigencia`, `salario_novo`, `cargo_novo` de `dados_extras` |
-| 3 | `SELECT ... FOR UPDATE` em `colaboradores` — captura `salario_anterior` e `cargo_anterior` AGORA (não no momento da criação) |
+| 3 | `SELECT ... FOR UPDATE` em `colaboradores` — captura `v_cargo_ant` via `COALESCE(dados_extras->>'cargo_anterior', colaboradores.cargo)` |
+| Guard 2 | Se `v_tipo_evento = 'promocao'` e `NOT v_cargo_mudou` → retorna `{ok:false, erro}` com cargo_anterior no texto |
 | 4 | Verifica idempotência: se já existe em `historico_remuneracao`, pula INSERT |
 | 5 | UPDATE `processos_rh` → `status='concluido'`, grava `percentual_real` e `salario_anterior` em `dados_extras` |
 | 6 | INSERT em `historico_remuneracao` (`ON CONFLICT DO NOTHING`) |
@@ -287,7 +289,18 @@ if (rpcOk) {
 
 Retorna `{ ok, aplicado, data_vigencia, salario_novo, percentual }` ou `{ ok: false, erro }`.
 
-**BUG CONHECIDO (corrigido out/2026):** linha original `salario = v_salario_novo::TEXT` causava erro `column "salario" is of type numeric but expression is of type text`. Fix: `salario = v_salario_novo` (sem cast — `v_salario_novo` já é `NUMERIC(12,2)`). A migration 076 no repositório **não reflete este fix** — o SQL correto foi executado manualmente via `CREATE OR REPLACE FUNCTION` no Supabase Dashboard. Se recriar a função, usar `salario = v_salario_novo` (sem `::TEXT`).
+**`v_cargo_ant` — prioridade `dados_extras` (migration 152):**
+```sql
+v_cargo_ant := COALESCE(
+  NULLIF(TRIM(v_extras->>'cargo_anterior'), ''),
+  COALESCE(v_colab.cargo, '')
+);
+```
+Isso garante que importações feitas após a criação do processo não sobrescrevam o cargo que estava vigente no momento da criação.
+
+**`v_cargo_mudou`:** `TRUE` somente se `v_cargo_novo IS NOT NULL AND v_cargo_novo IS DISTINCT FROM v_cargo_ant`.
+
+**BUG CONHECIDO (corrigido out/2026):** linha original `salario = v_salario_novo::TEXT` causava erro `column "salario" is of type numeric but expression is of type text`. Fix: `salario = v_salario_novo` (sem cast). Migration 152 já contém a versão correta.
 
 **Idempotência:** `UNIQUE (colaborador_id, processo_id)` + `FOR UPDATE` previnem duplicatas mesmo se "Concluir" for clicado duas vezes. Processo já concluído retorna `{ ok: true, aviso: 'Processo já estava concluído' }`.
 
@@ -436,12 +449,40 @@ async function _carregarMotivosReajuste() { ... }
 
 // Carrega param_cargo (lazy, chamado no mesmo setTimeout)
 async function _carregarCargosReajuste() { ... }
+
+// Atualiza label de nova_funcao e regras visuais conforme motivo selecionado
+function _onMotivoReajusteChange() { ... }
 ```
 
 O `setTimeout` que dispara ambas as cargas:
 ```js
 setTimeout(() => { _carregarMotivosReajuste(); _carregarCargosReajuste(); }, 0);
 ```
+
+### Validação de Promoção (motivo 0.2) — frontend (dez/2026)
+
+Quando `xMotivoReajuste.value === '0.2'` (Promoção), o campo `xNovaFuncao` passa a ser **obrigatório**. A função `_onMotivoReajusteChange()` atualiza o label dinamicamente:
+
+```js
+function _onMotivoReajusteChange() {
+  const motivo = document.getElementById('xMotivoReajuste')?.value || '';
+  const lbl    = document.getElementById('lblNovaFuncao');
+  const aviso  = document.getElementById('avisoNovaFuncao');
+  if (!lbl) return;
+  if (motivo === '0.2') {
+    lbl.innerHTML = 'Nova função <span style="color:#b91c1c;font-weight:600;">*</span> <span style="font-weight:400;color:#b91c1c;font-size:12px;">(obrigatória para Promoção)</span>';
+  } else {
+    lbl.innerHTML = 'Nova função <span style="font-weight:400;color:#667085">(opcional — preencha somente se houver mudança de cargo)</span>';
+    if (aviso) aviso.style.display = 'none';
+  }
+}
+```
+
+No submit, duas validações bloqueiam a criação se motivo=0.2:
+1. `novaFuncao` vazio → exibe aviso `#avisoNovaFuncao` + toast de erro
+2. `novaFuncao.toLowerCase() === cargoAtual.toLowerCase()` → mesmo cargo → exibe aviso com nome do cargo atual
+
+O `cargoAtual` é lido de `fColabCargo` (input hidden populado por `selecionarColab()`).
 
 ### `dados_extras` salvo ao criar processo
 
@@ -452,6 +493,7 @@ setTimeout(() => { _carregarMotivosReajuste(); _carregarCargosReajuste(); }, 0);
   percentual:        <number>,   // calculado
   motivo_codigo:     '0.x',
   motivo_descricao:  'Mérito',
+  cargo_anterior:    'Motorista C',   // capturado em fColabCargo no momento da criação
   nova_funcao:       'Coordenador Comercial' | null,
   observacao:        'texto' | null,
 }
