@@ -242,3 +242,30 @@ WHERE da.id = dh.avaliacao_id
 ### Regra geral para campos da ficha de admissão
 
 Quando um campo existe tanto na ficha online quanto no painel de revisão: o save do painel deve **sempre** ter um fallback para o valor original (`currentFicha.campoOriginal`), para evitar que uma interação do RH com o painel sobrescreva o dado do candidato com vazio.
+
+
+## Padrão global — Overlay guard (commit dfcab2a, dez/2026)
+
+**Problema resolvido:** selecionar texto dentro de um modal/drawer e soltar o mouse fora fechava a tela automaticamente.
+
+**Mecanismo implementado em todos os módulos:** variável global `_sbOvMdEl` + listener `mousedown` em capture phase, adicionados uma vez no início do `<script>` principal de cada arquivo:
+
+```js
+var _sbOvMdEl = null;
+document.addEventListener('mousedown', function(e) { _sbOvMdEl = e.target; }, true);
+```
+
+Cada handler de overlay fecha somente se `mousedown` E `click` ocorreram no próprio backdrop:
+```js
+// inline onclick
+onclick="if(event.target===this&&_sbOvMdEl===this)fecharX()"
+
+// ou dentro de função
+function overlayClick(e) {
+  if (e.target === overlayEl && _sbOvMdEl === e.target) fecharX();
+}
+```
+
+**Regra:** ao adicionar um novo overlay/modal em qualquer módulo, sempre usar esse padrão. O comportamento de fechamento pelo botão X ou Cancelar não é afetado — somente o clique no backdrop verifica o guard.
+
+**Módulos que já têm o guard:** cadastro, desenvolvimento, ferias, horasextras, relatorios, uniformes/configuracoes, parametros.
