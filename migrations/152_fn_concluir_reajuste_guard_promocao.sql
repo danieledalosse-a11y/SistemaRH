@@ -228,6 +228,18 @@ BEGIN
   v_cargo_mudou   := (v_cargo_novo IS NOT NULL AND v_cargo_novo IS DISTINCT FROM v_cargo_ant);
   v_aplicar_agora := (v_data_vigencia <= CURRENT_DATE);
 
+  -- ── Guard: Promoção com nova_funcao igual ao cargo anterior ──────────────
+  -- Capturado após v_cargo_ant estar definido (dados_extras ou cadastro).
+  -- Uma promoção precisa representar mudança real de função.
+  IF v_tipo_evento = 'promocao' AND NOT v_cargo_mudou THEN
+    RETURN jsonb_build_object(
+      'ok', false,
+      'erro', 'Para Promoção, a nova função deve ser diferente do cargo atual do colaborador'
+           || CASE WHEN v_cargo_ant <> '' THEN ' (' || v_cargo_ant || ')' ELSE '' END || '. '
+           || 'Se houve apenas reajuste salarial, selecione um motivo de reajuste (ex: Mérito, Acordo Coletivo).'
+    );
+  END IF;
+
   -- ── ETAPA 4: Verificar idempotência em historico_remuneracao ─────────────
   SELECT EXISTS (
     SELECT 1 FROM historico_remuneracao
