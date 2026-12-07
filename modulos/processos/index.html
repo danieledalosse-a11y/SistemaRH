@@ -4031,20 +4031,38 @@ function atualizarCamposExtras() {
           <input class="form-control" type="date" id="xLoteVigencia" value="${hoje}">
         </div>
       </div>
-      <div class="form-group">
-        <label class="form-label" style="font-weight:600;">Filtrar colaboradores</label>
-        <div class="form-hint" style="margin-bottom:8px;">Deixe em branco para incluir todos os ativos.</div>
-        <div id="xLoteEmpresasWrap" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-          <span style="color:#667085;font-size:13px;">Carregando empresas...</span>
+      <div class="form-group" style="border:1px solid #e5e7eb;border-radius:10px;padding:14px 16px;background:#fafafa;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+          <label class="form-label" style="font-weight:600;margin:0;">Empresas de registro</label>
+          <span style="font-size:12px;color:#667085;">
+            <a href="#" id="xLoteEmpSelAll" style="color:#2563eb;text-decoration:none;">Selecionar todas</a>
+            &nbsp;·&nbsp;
+            <a href="#" id="xLoteEmpClear" style="color:#667085;text-decoration:none;">Limpar</a>
+          </span>
         </div>
-        <input class="form-control" type="text" id="xLoteFiltroSetor" placeholder="Filtrar por setor (parcial, ex: Comercial)" style="margin-bottom:10px;">
-        <label class="form-label" style="margin-bottom:4px;">Cargos abrangidos <span style="font-weight:400;color:#667085;">(opcional — deixe sem seleção para todos)</span></label>
-        <div id="xLoteCargosWrap" style="border:1px solid #d1d5db;border-radius:8px;padding:6px 8px;max-height:160px;overflow-y:auto;background:#fff;">
-          <span style="color:#667085;font-size:13px;">Carregando cargos...</span>
+        <div id="xLoteEmpresasWrap" style="display:flex;flex-wrap:wrap;gap:7px;">
+          <span style="color:#667085;font-size:13px;">Carregando...</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Setor <span style="font-weight:400;color:#667085;">(opcional, parcial)</span></label>
+        <input class="form-control" type="text" id="xLoteFiltroSetor" placeholder="Ex: Comercial">
+      </div>
+      <div class="form-group" style="border:1px solid #e5e7eb;border-radius:10px;padding:14px 16px;background:#fafafa;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+          <label class="form-label" style="font-weight:600;margin:0;">Cargos abrangidos <span style="font-weight:400;color:#667085;">(opcional)</span></label>
+          <span id="xLoteCargosCtrl" style="font-size:12px;color:#667085;">
+            <a href="#" id="xLoteCargoSelAll" style="color:#2563eb;text-decoration:none;">Selecionar todos</a>
+            &nbsp;·&nbsp;
+            <a href="#" id="xLoteCargoClear" style="color:#667085;text-decoration:none;">Limpar</a>
+          </span>
+        </div>
+        <div id="xLoteCargosWrap">
+          <span style="color:#aab0bb;font-size:13px;font-style:italic;">Selecione as empresas para ver os cargos disponíveis.</span>
         </div>
       </div>`;
     setTimeout(async () => {
-      // Carregar motivos de reajuste
+      // ── Motivos ──
       const motSel = document.getElementById('xLoteMotivoSel');
       if (motSel) {
         try {
@@ -4057,49 +4075,60 @@ function atualizarCamposExtras() {
           }
         } catch(_) { motSel.innerHTML = '<option value="">Erro ao carregar</option>'; }
       }
-      // Carregar cargos de param_cargo
-      const cargosWrap = document.getElementById('xLoteCargosWrap');
-      if (cargosWrap) {
-        try {
-          const rc = await fetch(`${SB_URL}/rest/v1/param_cargo?ativo=eq.true&order=nome&select=id,nome`, { headers: SB_HEADERS });
-          const cargos = await rc.json();
-          if (Array.isArray(cargos) && cargos.length) {
-            // Campo de busca + lista de checkboxes
-            cargosWrap.innerHTML = `
-              <input type="text" id="xLoteCargoBusca" placeholder="Buscar cargo..." style="width:100%;border:none;border-bottom:1px solid #e5e7eb;padding:4px 2px;margin-bottom:6px;font-size:13px;outline:none;">
-              <div id="xLoteCargosLista">${cargos.map(c =>
-                `<label style="display:flex;align-items:center;gap:6px;font-size:13px;padding:3px 2px;cursor:pointer;">
-                  <input type="checkbox" name="xLoteCargo" value="${(c.nome||'').replace(/"/g,'&quot;')}"> ${c.nome}
-                </label>`
-              ).join('')}</div>`;
-            document.getElementById('xLoteCargoBusca')?.addEventListener('input', function() {
-              const q = this.value.toLowerCase();
-              document.querySelectorAll('#xLoteCargosLista label').forEach(lbl => {
-                lbl.style.display = lbl.textContent.toLowerCase().includes(q) ? '' : 'none';
-              });
-            });
-          } else {
-            cargosWrap.innerHTML = '<span style="font-size:13px;color:#667085;">Sem cargos cadastrados</span>';
-          }
-        } catch(_) { cargosWrap.innerHTML = '<span style="color:#E53E3E;font-size:13px;">Erro ao carregar cargos</span>'; }
-      }
-      // Carregar empresas como checkboxes
-      const wrap = document.getElementById('xLoteEmpresasWrap');
-      if (wrap) {
+
+      // ── Empresas (desmarcadas por padrão) ──
+      const empWrap = document.getElementById('xLoteEmpresasWrap');
+      if (empWrap) {
         try {
           const re = await fetch(`${SB_URL}/rest/v1/param_empresa?ativo=eq.true&order=ordem&select=id,nome_simplificado`, { headers: SB_HEADERS });
           const emps = await re.json();
           if (Array.isArray(emps) && emps.length) {
-            wrap.innerHTML = emps.map(e =>
-              `<label style="display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer;background:#f3f4f6;border:1px solid #e5e7eb;border-radius:6px;padding:4px 10px;">
-                <input type="checkbox" name="xLoteEmpresa" value="${(e.nome_simplificado||'').replace(/"/g,'&quot;')}" checked> ${e.nome_simplificado}
-              </label>`
-            ).join('');
+            empWrap.innerHTML = emps.map(e => {
+              const v = (e.nome_simplificado||'').replace(/"/g,'&quot;');
+              return `<label style="display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer;background:#fff;border:1px solid #d1d5db;border-radius:20px;padding:4px 12px;transition:border-color .15s,background .15s;" data-emp-chip>
+                <input type="checkbox" name="xLoteEmpresa" value="${v}" style="accent-color:#2563eb;"> ${e.nome_simplificado}
+              </label>`;
+            }).join('');
+            // Estilo reativo: chip marcado fica azul
+            empWrap.addEventListener('change', () => {
+              empWrap.querySelectorAll('label[data-emp-chip]').forEach(lbl => {
+                const cb = lbl.querySelector('input');
+                lbl.style.background   = cb.checked ? '#EFF6FF' : '#fff';
+                lbl.style.borderColor  = cb.checked ? '#93C5FD' : '#d1d5db';
+                lbl.style.color        = cb.checked ? '#1D4ED8' : '';
+                lbl.style.fontWeight   = cb.checked ? '600'     : '400';
+              });
+              _xLoteAtualizarCargos();
+            });
+            // Selecionar todas / Limpar
+            document.getElementById('xLoteEmpSelAll')?.addEventListener('click', e => {
+              e.preventDefault();
+              empWrap.querySelectorAll('input[name="xLoteEmpresa"]').forEach(cb => { cb.checked = true; cb.dispatchEvent(new Event('change', {bubbles:true})); });
+              empWrap.dispatchEvent(new Event('change'));
+            });
+            document.getElementById('xLoteEmpClear')?.addEventListener('click', e => {
+              e.preventDefault();
+              empWrap.querySelectorAll('input[name="xLoteEmpresa"]').forEach(cb => { cb.checked = false; cb.dispatchEvent(new Event('change', {bubbles:true})); });
+              empWrap.dispatchEvent(new Event('change'));
+            });
           } else {
-            wrap.innerHTML = '<span style="font-size:13px;color:#667085;">Sem empresas cadastradas</span>';
+            empWrap.innerHTML = '<span style="font-size:13px;color:#667085;">Sem empresas cadastradas</span>';
           }
-        } catch(_) { wrap.innerHTML = '<span style="color:#E53E3E;font-size:13px;">Erro ao carregar empresas</span>'; }
+        } catch(_) { empWrap.innerHTML = '<span style="color:#E53E3E;font-size:13px;">Erro ao carregar empresas</span>'; }
       }
+
+      // ── Setor: atualiza cargos ao digitar ──
+      document.getElementById('xLoteFiltroSetor')?.addEventListener('input', _xLoteAtualizarCargos);
+
+      // ── Links de cargo ──
+      document.getElementById('xLoteCargoSelAll')?.addEventListener('click', e => {
+        e.preventDefault();
+        document.querySelectorAll('input[name="xLoteCargo"]').forEach(cb => { cb.checked = true; _xLoteCargoEstilo(cb); });
+      });
+      document.getElementById('xLoteCargoClear')?.addEventListener('click', e => {
+        e.preventDefault();
+        document.querySelectorAll('input[name="xLoteCargo"]').forEach(cb => { cb.checked = false; _xLoteCargoEstilo(cb); });
+      });
     }, 0);
   }
 
@@ -4154,6 +4183,72 @@ async function criarProcesso(tipo, colaboradorId, colaboradorNome, dadosExtras) 
     if (!rc.ok) throw new Error('Processo criado mas erro no checklist');
   }
   return proc;
+}
+
+// ── Helpers do filtro de Reajuste Coletivo ────────────────────────
+function _xLoteCargoEstilo(cb) {
+  const lbl = cb.closest('label');
+  if (!lbl) return;
+  lbl.style.background  = cb.checked ? '#EFF6FF' : '#fff';
+  lbl.style.borderColor = cb.checked ? '#93C5FD' : '#d1d5db';
+  lbl.style.color       = cb.checked ? '#1D4ED8' : '';
+  lbl.style.fontWeight  = cb.checked ? '600'     : '400';
+}
+
+async function _xLoteAtualizarCargos() {
+  const wrap = document.getElementById('xLoteCargosWrap');
+  if (!wrap) return;
+
+  const empresasSel = [...document.querySelectorAll('input[name="xLoteEmpresa"]:checked')].map(cb => cb.value);
+  if (!empresasSel.length) {
+    wrap.innerHTML = '<span style="color:#aab0bb;font-size:13px;font-style:italic;">Selecione as empresas para ver os cargos disponíveis.</span>';
+    return;
+  }
+
+  const filtroSetor = document.getElementById('xLoteFiltroSetor')?.value?.trim().toLowerCase() || '';
+
+  // Cargos já selecionados — para preservar/desmarcar conforme necessário
+  const jaSel = new Set([...document.querySelectorAll('input[name="xLoteCargo"]:checked')].map(cb => cb.value));
+
+  wrap.innerHTML = '<span style="color:#aab0bb;font-size:13px;">Carregando...</span>';
+
+  try {
+    // Busca colaboradores ativos das empresas selecionadas para extrair cargos reais
+    const empFilter = empresasSel.map(e => `empresa_registro.eq.${encodeURIComponent(e)}`).join(',');
+    let url = `${SB_URL}/rest/v1/colaboradores?ativo=eq.true&or=(${empFilter})&select=cargo,setor&limit=2000`;
+    const r = await fetch(url, { headers: SB_HEADERS });
+    const rows = await r.json();
+    if (!Array.isArray(rows)) throw new Error();
+
+    // Filtra por setor (se informado) e extrai cargos únicos
+    const cargosSet = new Set(
+      rows
+        .filter(c => c.cargo && (!filtroSetor || (c.setor||'').toLowerCase().includes(filtroSetor)))
+        .map(c => c.cargo.trim())
+    );
+    const cargos = [...cargosSet].sort((a,b) => a.localeCompare(b, 'pt-BR'));
+
+    if (!cargos.length) {
+      wrap.innerHTML = '<span style="color:#aab0bb;font-size:13px;font-style:italic;">Nenhum cargo encontrado para os filtros selecionados.</span>';
+      return;
+    }
+
+    wrap.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:7px;">${cargos.map(c => {
+      const v = c.replace(/"/g,'&quot;');
+      const checked = jaSel.has(c) ? 'checked' : '';  // preserva seleção se cargo ainda existe
+      return `<label style="display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer;background:#fff;border:1px solid #d1d5db;border-radius:20px;padding:4px 12px;transition:border-color .15s,background .15s;" data-cargo-chip>
+        <input type="checkbox" name="xLoteCargo" value="${v}" ${checked} style="accent-color:#2563eb;"> ${c}
+      </label>`;
+    }).join('')}</div>`;
+
+    // Estilo inicial para itens já marcados + listener
+    wrap.querySelectorAll('input[name="xLoteCargo"]').forEach(cb => {
+      _xLoteCargoEstilo(cb);
+      cb.addEventListener('change', () => _xLoteCargoEstilo(cb));
+    });
+  } catch(_) {
+    wrap.innerHTML = '<span style="color:#E53E3E;font-size:13px;">Erro ao carregar cargos.</span>';
+  }
 }
 
 async function submitNovoProcesso() {
