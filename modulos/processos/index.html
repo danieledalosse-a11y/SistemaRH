@@ -3514,18 +3514,90 @@ async function phistAbrir(proc) {
   document.getElementById('phistDrawer').classList.add('aberto');
   document.getElementById('phistBackdrop').classList.add('aberto');
   try {
-    // Etapas já vêm no objeto proc; busca movimentações de uniforme se necessário
+    // Etapas já vêm no objeto proc; busca dados extras conforme o tipo
     const unifRes = proc.tipo === 'devolucao_uniforme'
       ? await fetch(`${SB_URL}/rest/v1/unif_movimentacoes?colaborador_id=eq.${proc.colaborador_id}&tipo=eq.devolucao&select=*,item:unif_catalogo(nome)&order=data_movimentacao.desc&limit=50`, { headers: SB_HEADERS }).then(r => r.json())
       : null;
-    _phistRender(proc, proc.processos_checklist || [], unifRes, cfg);
+    const rcItens = proc.tipo === 'reajuste_coletivo'
+      ? await fetch(`${SB_URL}/rest/v1/reajuste_coletivo_itens?processo_id=eq.${proc.id}&order=colaborador_nome`, { headers: SB_HEADERS }).then(r => r.json())
+      : null;
+    _phistRender(proc, proc.processos_checklist || [], unifRes, cfg, rcItens);
   } catch(e) {
     document.getElementById('phistBody').innerHTML = '<div class="phist-loading" style="color:var(--red)">Erro ao carregar: ' + e.message + '</div>';
   }
 }
 
-function _phistRender(proc, etapas, unifMovs, cfg) {
+function _phistRender(proc, etapas, unifMovs, cfg, rcItens) {
   let html = '';
+
+  // ── Reajuste Coletivo: layout dedicado ──────────────────────────────────────
+  if (proc.tipo === 'reajuste_coletivo' && rcItens) {
+    const ex = proc.dados_extras || {};
+
+    // Chips de resumo
+    const pct  = ex.percentual_acordo != null ? parseFloat(ex.percentual_acordo).toFixed(2).replace('.', ',') + '%' : null;
+    const vig  = ex.data_vigencia ? fmtData(ex.data_vigencia) : null;
+    const mot  = ex.motivo_desc || null;
+    const chips = [pct && `📈 ${pct}`, vig && `📅 Vigência ${vig}`, mot].filter(Boolean);
+    if (chips.length) {
+      html += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;">` +
+        chips.map(c => `<span style="font-size:12px;font-weight:600;padding:3px 10px;border-radius:20px;background:var(--bg-alt,#f3f4f6);border:1px solid var(--border);color:var(--text-sec);">${c}</span>`).join('') +
+        `</div>`;
+    }
+
+    // Separa aplicados vs não aplicados
+    const aplicados   = rcItens.filter(i => i.status === 'aplicado');
+    const naoAplicados = rcItens.filter(i => ['excluido','excluido_divergencia','cancelado_processo'].includes(i.status));
+
+    // Tabela de aplicados
+    html += `<div class="phist-section-title">Aplicados (${aplicados.length})</div>`;
+    if (aplicados.length) {
+      html += `<table class="phist-unif-table"><thead><tr>
+        <th>Colaborador</th><th>Anterior</th><th>Novo</th><th>%</th>
+      </tr></thead><tbody>`;
+      for (const it of aplicados) {
+        const adj = it.editado ? ' <span title="Ajuste manual pelo RH" style="font-size:11px;cursor:default;">✏️</span>' : '';
+        const pctIt = it.percentual_aplicado != null ? parseFloat(it.percentual_aplicado).toFixed(2).replace('.', ',') + '%' : '—';
+        html += `<tr>
+          <td>${it.colaborador_nome || '—'}${adj}</td>
+          <td>${fmtMoeda(it.salario_anterior)}</td>
+          <td>${fmtMoeda(it.salario_novo)}</td>
+          <td style="font-weight:600;white-space:nowrap;">${pctIt}</td>
+        </tr>`;
+      }
+      html += `</tbody></table>`;
+    } else {
+      html += `<div style="font-size:13px;color:var(--text-ter);padding:8px 0;">Nenhum colaborador foi aplicado neste processo.</div>`;
+    }
+
+    // Exceções (colapsável, só aparece se houver)
+    if (naoAplicados.length) {
+      const excId = `exc-rc-${proc.id}`;
+      html += `<div style="margin-top:14px;">
+        <div class="phist-section-title" style="cursor:pointer;user-select:none;" onclick="var el=document.getElementById('${excId}');el.style.display=el.style.display==='none'?'':'none';">
+          Não aplicados (${naoAplicados.length}) <span style="font-size:11px;font-weight:400;color:var(--text-ter);">▾ ver detalhes</span>
+        </div>
+        <div id="${excId}" style="display:none;">`;
+      for (const it of naoAplicados) {
+        const mot2 = it.justificativa || (it.status === 'cancelado_processo' ? 'Processo cancelado' : 'Excluído');
+        html += `<div style="display:flex;align-items:flex-start;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:13px;">
+          <span style="color:var(--red);flex-shrink:0;margin-top:1px;">✕</span>
+          <div>
+            <div style="font-weight:600;">${it.colaborador_nome || '—'}</div>
+            <div style="font-size:11px;color:var(--text-ter);">${mot2}</div>
+          </div>
+        </div>`;
+      }
+      html += `</div></div>`;
+    }
+
+    // Justificativa de conclusão (se houver)
+    const just = ex.conclusao_justificativa;
+    if (just) html += `<div style="margin-top:14px;"><div class="phist-section-title">Observação</div><div class="phist-just">${just}</div></div>`;
+
+    document.getElementById('phistBody').innerHTML = html || '<div class="phist-loading">Nenhum detalhe registrado.</div>';
+    return;
+  }
 
   // Etapas
   const etapasOrdenadas = [...etapas].sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
