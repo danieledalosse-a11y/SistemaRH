@@ -20,6 +20,7 @@ Arquivo principal:
 3. **Sempre apresentar proposta antes de implementar** — aguardar aprovação da usuária.
 4. **Nunca abreviar valores** (`R$ 12.500,00`, não `12,5k`).
 5. **`guardModulo('processos')` obrigatório** — primeira linha do bloco de auth; ver [[permissoes]].
+6. **curl falha com PGRST102 para texto português** — acentos/cedilha em `--data-binary` causam `Empty or invalid json` mesmo com escape Unicode. Para UPDATEs com texto em português, **sempre fornecer SQL para o Supabase SQL Editor**; nunca tentar via curl.
 
 ## Credenciais
 
@@ -498,21 +499,45 @@ Registros padrão: Mérito (0.1), Promoção (0.2), Dissídio coletivo (0.3), Eq
 
 ## Tipo `transferencia_cnpj`
 
-Processo para registrar transferência de colaborador entre CNPJs do grupo.
+Processo para registrar transferência de colaborador entre empresas/unidades do grupo.
 
-### `tipo_transferencia` — parametrizado (Mig 102–103, out/2026)
+### `tipo_transferencia` — parametrizado (Mig 102–103, out/2026; expandido dez/2026)
 
 O campo `tipo_transferencia` em `dados_extras` é carregado dinamicamente de `param_tipo_transferencia`:
-- `'unidade'` → Transferência de unidade (altera só `empresa_atuacao`)
-- `'cnpj'` → Alteração de CNPJ/contrato (altera `empresa_registro` + `empresa_atuacao`)
+
+| código | label | O que altera | Matrícula | Nova admissão |
+|---|---|---|---|---|
+| `unidade` | Mudança de Unidade | só `empresa_atuacao` | Não | Não |
+| `cnpj` | Transferência de CNPJ — matriz ou filial da mesma empresa | `empresa_registro` + `empresa_atuacao` + `matricula` | **Obrigatória** | Não |
+| `novo_grupo` | Novo Contrato — CNPJ de outra empresa do grupo | `empresa_registro` + `empresa_atuacao` + `matricula` + `data_admissao` | **Obrigatória** | **Obrigatória** |
+
+**SQL dos tipos (executado no Supabase SQL Editor, dez/2026):**
+```sql
+UPDATE param_tipo_transferencia SET
+  label    = 'Mudança de Unidade',
+  descricao = 'Altera apenas empresa de atuação. Empresa de registro, matrícula e datas permanecem inalteradas.'
+WHERE codigo = 'unidade';
+
+UPDATE param_tipo_transferencia SET
+  label    = 'Transferência de CNPJ — matriz ou filial da mesma empresa',
+  descricao = 'Altera empresa de registro e empresa de atuação. Matrícula nova obrigatória. Data de ingresso no grupo é preservada automaticamente.'
+WHERE codigo = 'cnpj';
+
+UPDATE param_tipo_transferencia SET
+  label    = 'Novo Contrato — CNPJ de outra empresa do grupo',
+  descricao = 'Novo vínculo empregatício em outro CNPJ do grupo. Atualiza empresa de registro, empresa de atuação e data de admissão. Data de ingresso no grupo é preservada automaticamente. Nova matrícula e nova data de admissão obrigatórias.'
+WHERE codigo = 'novo_grupo';
+```
 
 **Radios no formulário:** renderizados via fetch de `param_tipo_transferencia?ativo=eq.true&order=ordem`. A hint de descrição (`xTipoTransferenciaHint`) é atualizada a cada mudança de seleção.
 
+**Campos dinâmicos por tipo** (`atualizarCamposDinamicos()`):
+- `data-requer-matricula` em radios `cnpj` e `novo_grupo` → exibe `xNovaMatriculaGrp`
+- `data-requer-admissao` apenas em radio `novo_grupo` → exibe `xNovaDataAdmissaoGrp`
+
 **Validação obrigatória:** se nenhum radio selecionado, exibe toast de erro e bloqueia conclusão. Sem fallback hardcoded.
 
-**Fallback somente para processos legados** (linha 2497 do HTML): `|| 'unidade'` aplicado apenas ao ler `dados_extras` de processos criados antes da parametrização — preserva comportamento retrocompatível, nunca afeta novos processos.
-
-**Snapshot em `historico_eventos.dados`:** `fn_concluir_transferencia_cnpj` (Mig 103) busca o label de `param_tipo_transferencia` e grava `tipo_transferencia_label` no JSONB do evento. Histórico imune a renomeações futuras.
+**Fallback somente para processos legados:** `|| 'unidade'` aplicado apenas ao ler `dados_extras` de processos criados antes da parametrização — nunca afeta novos processos.
 
 ### Campos extras (`dados_extras`)
 
@@ -520,36 +545,72 @@ O campo `tipo_transferencia` em `dados_extras` é carregado dinamicamente de `pa
 |---|---|
 | `empresa_origem` | preenchida automaticamente do `colaboradores.empresa_registro` ao selecionar o colaborador |
 | `empresa_destino` | selecionada via `<select>` carregado de `param_empresa?ativo=eq.true` (excluindo origem) |
+| `empresa_destino_id` | id da empresa destino — para identificação futura |
 | `data_transferencia` | data da transferência (`<input type="date">`) |
-| `tipo_transferencia` | código do tipo: `'unidade'` ou `'cnpj'` — carregado de `param_tipo_transferencia` |
+| `tipo_transferencia` | código do tipo: `'unidade'`, `'cnpj'` ou `'novo_grupo'` |
+| `nova_matricula` | nova matrícula na empresa destino (obrigatório para `cnpj` e `novo_grupo`) |
+| `nova_data_admissao` | nova data de admissão (obrigatório apenas para `novo_grupo`) |
+
+### Busca de colaborador — campos incluídos na query
+
+```
+colaboradores?nome=ilike.*q*&ativo=eq.true&select=id,nome,cargo,salario,empresa_registro,setor,matricula&limit=10
+```
+
+Campos ocultos populados em `selecionarColab`:
+- `fColabEmpresa` — empresa de registro atual
+- `fColabSetor` — setor atual
+- `fColabMatricula` — matrícula atual
 
 ### Checklist padrão
 
 ```js
 transferencia_cnpj: [
-  { item: 'Registrar empresa de origem e empresa de destino', prazo_dias: 0 },
-  { item: 'Atualizar empresa_registro e empresa_atuacao no Cadastro', prazo_dias: 1 },
-  { item: 'Confirmar que data_ingresso_grupo está preservada (não sobrescrever)', prazo_dias: 1 },
-  { item: 'Verificar histórico do colaborador — evento registrado', prazo_dias: 1 },
+  { item: 'Comunicar a movimentação ao escritório contábil' },
+  { item: 'Atualizar folha de pagamento com novo vínculo' },
+  { item: 'Verificar benefícios vinculados (VA, VT, Plano de Saúde)' },
 ]
 ```
 
-### Empresa de origem — auto-fill
+### Conclusão — `_executarConclusao` — atomicidade (dez/2026)
 
-Na busca de colaborador, a query inclui `empresa_registro`:
-```
-colaboradores?nome=ilike.*q*&ativo=eq.true&select=id,nome,cargo,salario,empresa_registro&limit=10
-```
+**Ordem obrigatória:** PATCH em `colaboradores` ANTES de concluir o processo. Se o PATCH falhar, o processo permanece "em andamento" (não concluído). Nunca o inverso.
 
-O valor é armazenado em `<input type="hidden" id="fColabEmpresa">` e usado em `atualizarCamposExtras()` para pré-preencher empresa de origem como campo readonly.
-
-### Conclusão — `_executarConclusao`
-
-Ao concluir, faz PATCH em `colaboradores`:
+**Validação de matrícula única** (antes de qualquer escrita):
 ```js
-{ empresa_registro: destino, empresa_atuacao: destino }
+// Para cnpj e novo_grupo: verifica unicidade na empresa destino
+colaboradores?matricula=eq.{nova_matricula}&empresa_registro=eq.{destino}&ativo=eq.true&id=neq.{colab_id}&select=id,nome&limit=1
+// Se retornar resultado: throw error (bloqueia conclusão)
 ```
-**Nunca altera `data_ingresso_grupo`** — esse campo é preenchido manualmente pelo RH no Cadastro e preservado em transferências.
+
+**Idempotência (`jaAplicado`):** antes de inserir no `historico` JSONB, verifica se o último entry já tem `tipo` + `para` + `data` + `usuario` idênticos. Previne duplicatas em retry.
+
+**Patches por tipo:**
+
+| tipo | Campos alterados em `colaboradores` |
+|---|---|
+| `unidade` | `empresa_atuacao` |
+| `cnpj` | `empresa_registro`, `empresa_atuacao`, `matricula` |
+| `novo_grupo` | `empresa_registro`, `empresa_atuacao`, `matricula`, `data_admissao`; preserva `data_ingresso_grupo` (preenche com `data_admissao` anterior se ainda não definido) |
+
+**Regra `data_ingresso_grupo` para `novo_grupo`:**
+```js
+if (dados.nova_data_admissao) {
+  if (!colab?.data_ingresso_grupo) patch.data_ingresso_grupo = colab?.data_admissao; // preserva data anterior
+  patch.data_admissao = dados.nova_data_admissao;
+}
+```
+
+**Entradas geradas em `colaboradores.historico` (JSONB append):**
+
+| tipo | entry |
+|---|---|
+| `unidade` | `{tipo:'empresa', de:empresa_atuacao_anterior, para:destino, data, usuario, detalhe:'Mudança de unidade de trabalho: X → Y'}` |
+| `cnpj` | `{tipo:'empresa', de:empresa_registro_anterior, para:destino, data, usuario, detalhe:'Transferência de CNPJ — mesmo grupo: X → Y · Matrícula: A → B'}` |
+| `novo_grupo` | `{tipo:'empresa', de:empresa_registro_anterior, para:destino, data, usuario, detalhe:'Novo contrato — grupos diferentes: X → Y · Matrícula: A → B · Nova admissão: YYYY-MM-DD'}` |
+| `mudanca_setor` | `{tipo:'setor', de:setor_anterior, para:setor_novo, data, usuario}` |
+
+**Nunca altera `data_ingresso_grupo` diretamente via transferência** — somente indiretamente como fallback no `novo_grupo` quando o campo ainda era nulo.
 
 ### Relação com `data_ingresso_grupo`
 
@@ -567,6 +628,43 @@ A data contratual (`data_admissao`) permanece visível apenas no formulário de 
 **Validação de ano (2026-10-07):** `data_admissao` deve ter ano entre 1950 e 2099. Um ano fora desse intervalo causa `NaN anos` no cálculo de tempo de empresa e impede a abertura do drawer no Cadastro. A validação existe nos inputs HTML (`min`/`max`) e na lógica JS de `salvarFicha()` (cadastro) e `confirmarEfetivar()` (admissão).
 
 Ao criar nova tela ou cálculo que envolva tempo de empresa, aplicar o mesmo padrão.
+
+## Tipo `mudanca_setor` (dez/2026)
+
+Processo para registrar mudança de setor de um colaborador dentro da mesma empresa. Distinto de `transferencia_cnpj` (mecanismo de empresa) e `alteracao_setor` (evento de carreira no Cadastro).
+
+### TIPO_CONFIG
+
+```js
+mudanca_setor: { label: 'Mudança de Setor', cor: 'purple', icon: '🏢' }
+```
+
+### Checklist padrão
+
+```js
+mudanca_setor: [
+  { item: 'Comunicar mudança de setor ao gestor de destino' },
+  { item: 'Atualizar no Sênior / Fronter se necessário' },
+]
+```
+
+### Formulário
+
+Campos:
+- Setor atual (readonly, lido de `fColabSetor` populado na busca do colaborador)
+- Setor novo (`xSetorNovo`, obrigatório)
+- Data da mudança (`xDataMudancaSetor`, obrigatório)
+
+### Conclusão — `_executarConclusao`
+
+Mesmo padrão de atomicidade do `transferencia_cnpj`: PATCH em `colaboradores` ANTES de concluir.
+
+```js
+patch = { setor: setor_novo };
+historico entry: { tipo:'setor', de:setor_anterior, para:setor_novo, data, usuario }
+```
+
+---
 
 ## Tipo `alteracao_setor` (Mig 105-B, out/2026)
 
@@ -792,6 +890,175 @@ ${(() => {
 **Regra crítica de layout:** `.row-nome` tem `flex:1` na classe CSS. O inline style deve ser `flex:0 0 auto` (não `flex-shrink:0`) — sem isso, o nome expande e empurra o pill da empresa para a extrema direita, junto à barra de progresso.
 
 A empresa aparece como pill sutil: fundo `var(--bg-alt)`, borda `var(--border)`, 11px semi-bold, `border-radius:4px`. Não usar o separador `·` — o pill já isola visualmente a informação.
+
+---
+
+## Tipo `reajuste_coletivo` — Reajuste Coletivo em Lote (migration 150, dez/2026)
+
+Processo para aplicar reajuste salarial em lote a múltiplos colaboradores com base em acordo ou dissídio coletivo.
+
+### TIPO_CONFIG
+
+```js
+reajuste_coletivo: { label: 'Reajuste Coletivo em Lote', cor: 'blue', icon: '📋' }
+```
+
+**Visibilidade:** option com classe `opt-rh-only` — removida do dropdown no init quando `USUARIO_PERFIL === 'gestor'`:
+```js
+if (USUARIO_PERFIL === 'gestor') {
+  document.querySelectorAll('.opt-rh-only').forEach(el => el.remove());
+}
+```
+
+### Fases (`dados_extras.fase`)
+
+| Fase | Descrição |
+|---|---|
+| `rascunho` | Processo criado, itens sendo definidos |
+| `em_conferencia` | Tabela de itens aberta para revisão e edições individuais |
+| `confirmado` | RH confirmou — pronto para execução |
+| `concluido` | Executado — salários aplicados |
+| `estornado` | Estorno completo concluído |
+| `estornado_parcialmente` | Estorno parcial (alguns bloqueados por reajuste posterior) |
+
+### Tabela `reajuste_coletivo_itens` (migration 150)
+
+```
+id, processo_id, colaborador_id, colaborador_nome, cargo, empresa_registro,
+salario_anterior, salario_novo, percentual_acordo, percentual_aplicado,
+editado, editado_por, justificativa,
+status (pendente|aplicado|excluido|excluido_divergencia|estornado|cancelado_processo),
+historico_remuneracao_id, created_at
+```
+
+RLS: apenas `rh`, `diretoria`, `admin` via `auth_perfil()`.
+
+### RPC `fn_executar_reajuste_coletivo(p_processo_id, p_usuario)` (migration 150)
+
+Execução atômica em PL/pgSQL SECURITY DEFINER. Retorna `{ok, aplicados, ignorados[]}`.
+
+- Valida perfil com `COALESCE(auth_perfil(), '') NOT IN (...)` — trata NULL
+- Valida fase `= 'confirmado'`; trava processo com `FOR UPDATE`
+- Para cada item `status='pendente'`: verifica `data_demissao IS NULL`; se desligado → coleta em `ignorados[]` e `CONTINUE`
+- Se `data_vigencia <= CURRENT_DATE`: atualiza `colaboradores.salario`; senão: registra `historico_remuneracao` com `aplicado_em=NULL`
+- Conclui processo com `fase='concluido'`
+- `EXCEPTION WHEN OTHERS THEN RAISE` — PostgreSQL reverte toda a transação em erro
+
+### RPC `fn_estornar_reajuste_coletivo(p_processo_id, p_usuario, p_motivo)` (migration 150)
+
+Estorno atômico. Retorna `{ok, estornados, bloqueados[]}`.
+
+- Valida perfil (mesmo padrão com COALESCE)
+- Valida fase em `('concluido', 'estornado_parcialmente')`
+- Para cada item `status='aplicado'`: verifica reajuste posterior em `historico_remuneracao` com `data_vigencia > v_vig AND processo_id <> p_processo_id AND estornado=FALSE` → se existe, coleta em `bloqueados[]` e `CONTINUE`
+- **Reverte `colaboradores.salario` somente se** `historico_remuneracao WHERE id = v_item.historico_remuneracao_id AND aplicado_em IS NOT NULL` — evita reverter vigência futura nunca aplicada
+- Usa `v_item.historico_remuneracao_id` diretamente (FK precisa, não busca por `colaborador_id + processo_id`)
+- Fase final: `estornado_parcialmente` se `bloqueados.length > 0`, senão `estornado`
+
+### Funções JS principais
+
+| Função | O que faz |
+|---|---|
+| `_executarReajusteLote(procId)` | Chama RPC execução; exibe `alert()` com ignorados se houver; toast se ok |
+| `_estornarReajusteLote(procId)` | Prompt motivo → confirm → chama RPC estorno; exibe `alert()` com bloqueados se parcial |
+| `_renderConferenciaLote(procId, wrap)` | Renderiza tabela de itens com edição inline de salário e exclusão por item |
+| `_confirmarLote(procId)` | Muda fase `em_conferencia → confirmado` via PATCH em `dados_extras` |
+| `_reabrirLote(procId)` | Muda fase `confirmado → em_conferencia` (cancelar confirmação) |
+
+### Filtro de colaboradores — redesign (dez/2026)
+
+**Empresas de registro:**
+- Iniciam todas **desmarcadas** (não marcadas por padrão)
+- Chips arredondados: fundo branco → azul claro (`#EFF6FF`) + borda `#93C5FD` ao marcar
+- Links "Selecionar todas" / "Limpar" ao lado do label
+- Listener `change` no wrap dispara `_xLoteAtualizarCargos()` automaticamente
+
+**Setor:** input de texto opcional; ao digitar também dispara `_xLoteAtualizarCargos()`
+
+**Cargos abrangidos:**
+- Carregados reativamente: busca `colaboradores WHERE empresa_registro=in.(selecionadas)` + filtra por setor no JS
+- Usa `empresa_registro=in.("val1","val2")` com aspas duplas — suporta acentos e espaços (ex: "Paranavaí", "Porto Rico"); **nunca usar `or=(empresa_registro.eq.X)` com encodeURIComponent** — falha com caracteres especiais
+- Cargos já selecionados são preservados se ainda existem no resultado; removidos automaticamente se a empresa/setor deixar de incluí-los
+- Sem seleção de empresa → mensagem "Selecione as empresas para ver os cargos"
+- Links "Selecionar todos" / "Limpar" ao lado do label
+- Chips com mesmo visual das empresas
+
+**Funções auxiliares:**
+- `_xLoteCargoEstilo(cb)` — aplica/remove estilo azul no chip conforme estado do checkbox
+- `_xLoteAtualizarCargos()` — async; lê empresas + setor selecionados, busca cargos no banco, re-renderiza lista preservando seleção anterior
+
+**Lógica de filtro em `submitNovoProcesso`:**
+```js
+const empresasSel = [...document.querySelectorAll('input[name="xLoteEmpresa"]:checked')].map(cb => cb.value);
+const filtroSetor = document.getElementById('xLoteFiltroSetor')?.value?.trim().toLowerCase() || '';
+const cargosSel   = [...document.querySelectorAll('input[name="xLoteCargo"]:checked')].map(cb => cb.value.toLowerCase());
+// empresa (AND) + cargo OR entre selecionados + setor parcial
+const cargoOk = !cargosSel.length || cargosSel.includes((c.cargo||'').toLowerCase());
+```
+
+### Padrão JWT retry (igual ao resto do módulo)
+
+```js
+let rpc = await _chamarRpc();
+if (!rpc.ok) {
+  const txt = await rpc.text();
+  if ((txt.includes('JWT expired') || txt.includes('PGRST303')) && await _sbRefreshSession()) {
+    rpc = await _chamarRpc();
+  }
+  if (!rpc.ok) throw new Error(`HTTP ${rpc.status}: ${await rpc.text()}`);
+}
+```
+
+### Comportamento de desligados e bloqueados
+
+- **Desligados na execução:** reportados em `alert()` com nome e motivo; os demais são aplicados normalmente (não aborta o lote)
+- **Bloqueados no estorno:** reportados em `alert()` com nome; os demais são estornados (estorno parcial, fase `estornado_parcialmente`)
+
+### Drawer de processo concluído — Reajuste Coletivo (commit 0f877f6, dez/2026)
+
+Ao abrir um processo concluído do tipo `reajuste_coletivo`, `phistAbrir` busca `reajuste_coletivo_itens?processo_id=eq.{id}` e passa para `_phistRender` como `rcItens`. O drawer exibe:
+
+1. **Chips de resumo** — percentual do acordo, vigência e motivo (de `dados_extras`)
+2. **Tabela "Aplicados (N)"** — `colaborador_nome · salario_anterior · salario_novo · percentual_aplicado%`. Ícone ✏️ discreto quando `editado=true`
+3. **Lista "Não aplicados (N)"** — colapsada por padrão (`display:none`); clique no título expande. Cada item mostra nome + `justificativa` ou fallback por `status` (`cancelado_processo` → "Processo cancelado")
+4. **Observação** — `dados_extras.conclusao_justificativa`, se houver
+
+Filtro por status: `aplicado` → tabela; `excluido|excluido_divergencia|cancelado_processo` → lista de exceções.
+Nenhuma alteração no banco — apenas leitura de dados existentes.
+
+---
+
+### Histórico da ficha do colaborador — migration 151 (dez/2026)
+
+**Problema corrigido:** `fn_executar_reajuste_coletivo` atualizava `colaboradores.salario` e gravava em `historico_remuneracao`, mas não registrava entrada em `colaboradores.historico` (JSONB) — a aba "Histórico" do cadastro ficava sem o evento.
+
+**Correção (migration 151):** dentro do bloco `IF v_aplicar_hoje THEN`, após o UPDATE do salário, adicionado:
+```sql
+UPDATE colaboradores
+SET historico = jsonb_build_array(
+  jsonb_build_object(
+    'tipo',    'reajuste_coletivo',
+    'de',      v_sal_ant::text,
+    'para',    v_item.salario_novo::text,
+    'data',    NOW(),
+    'usuario', p_usuario,
+    'detalhe', 'Processo #' || p_processo_id::text
+  )
+) || COALESCE(historico, '[]'::jsonb)
+WHERE id = v_item.colaborador_id;
+```
+
+**Vigência futura (`v_aplicar_hoje = FALSE`):** sem registro no `historico` JSONB — pendência separada. `historico_remuneracao` continua gravado normalmente (com `aplicado_em = NULL`).
+
+**Dicionário META em `modulos/cadastro/index.html`:** adicionados três tipos para exibição amigável na aba Histórico:
+```js
+reajuste_coletivo: { label: 'Reajuste coletivo aplicado', cor: '#16a34a' },
+reajuste_salarial: { label: 'Reajuste salarial',          cor: '#16a34a' },
+REAJUSTE_SALARIAL: { label: 'Reajuste salarial',          cor: '#16a34a' },
+```
+(`REAJUSTE_SALARIAL` em maiúsculas cobre registros gravados por migrations/versões anteriores.)
+
+---
 
 ## Deploy
 
