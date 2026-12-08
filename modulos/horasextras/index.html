@@ -254,23 +254,23 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .hist-cmp-panel{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;padding:10px 14px;background:var(--blue-bg);border-radius:10px;border:1px solid #c7d7f5;font-size:12px}
 .hist-cmp-col{display:flex;flex-direction:column;gap:5px;flex:1;min-width:200px}
 .hist-cmp-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em}
-/* KPI strip unificado */
-.hist-kpi-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin-bottom:14px}
-.hist-kpi-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:11px 12px;text-align:center}
-.hist-kpi-card.destaque{border-color:#3B82F6;background:var(--blue-bg)}
-.hist-kpi-label{font-size:10px;font-weight:700;color:var(--text-ter);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:4px}
-.hist-kpi-h{font-size:16px;font-weight:700;color:var(--text);line-height:1.2}
-.hist-kpi-sub{font-size:11px;color:var(--text-sec);font-weight:500;margin-top:2px}
+/* KPI strip unificado — estilo informativo, sem aparência de botão */
+.hist-kpi-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:14px}
+.hist-kpi-card{background:var(--surface);border-radius:12px;padding:14px 14px 12px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,0.06),0 0 0 1px rgba(0,0,0,0.04)}
+.hist-kpi-card.destaque{background:linear-gradient(135deg,#EFF6FF 0%,#DBEAFE 100%);box-shadow:0 1px 3px rgba(59,130,246,0.1),0 0 0 1px rgba(59,130,246,0.12)}
+.hist-kpi-label{font-size:10px;font-weight:600;color:var(--text-ter);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:6px}
+.hist-kpi-h{font-size:18px;font-weight:700;color:var(--text);line-height:1.1;letter-spacing:-0.02em}
+.hist-kpi-sub{font-size:11px;color:var(--text-sec);font-weight:400;margin-top:4px}
 /* Gráfico */
 .hist-chart-wrap{margin-bottom:14px;border-radius:10px;padding:12px 4px 4px;border:1px solid var(--border);background:var(--surface)}
 .hist-chart-toggle{display:flex;gap:4px;margin-bottom:8px}
 .hist-chart-tbtn{background:none;border:1px solid var(--border);border-radius:6px;cursor:pointer;font-family:inherit;font-size:11px;font-weight:600;padding:4px 12px;color:var(--text-sec);transition:all .12s}
 .hist-chart-tbtn.active{background:#1849A9;color:#fff;border-color:#1849A9}
 /* Accordion anos */
-.hist-year-block{margin-bottom:6px;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.hist-year-block{margin-bottom:6px;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,0.07)}
 .hist-year-btn{width:100%;display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--bg);border:none;cursor:pointer;font-family:inherit;text-align:left;transition:background .12s}
 .hist-year-btn:hover{background:var(--border)}
-.hist-year-body{display:none;padding:4px 8px 8px}
+.hist-year-body{display:none;background:var(--surface);padding:6px 8px 8px;border-top:1px solid var(--border)}
 .hist-year-block.open .hist-year-body{display:block}
 /* Accordion meses */
 .hist-acc-row{border:1px solid var(--border);border-radius:8px;margin-bottom:3px;overflow:hidden}
@@ -1190,10 +1190,10 @@ function _histChartHtml(regs, regsB) {
   const fmtLbl = v => useHoras ? (fmtN(v) + 'h') : ('R$' + fmtN(v));
   const hasB = regsB.length > 0;
   const maxV = Math.max(...regs.map(getVal), ...(hasB ? regsB.map(getVal) : []), 1);
-  const W = 580, BAR_H = 110, LBL_TOP = 20, MES_H = 14, H = LBL_TOP + BAR_H + MES_H;
+  const W = 580, BAR_H = 100, LBL_TOP = 22, MES_H = 16, H = LBL_TOP + BAR_H + MES_H;
   const n = regs.length || 1;
   const gap = 4;
-  const showValLbl = n <= 12; // rótulos de valor acima das barras até 12 meses
+  const showValLbl = n <= 12 && !hasB; // rótulos de valor acima das barras (modo simples, até 12 meses)
   const slotW = Math.floor((W - gap) / n);
   const barW = hasB ? Math.max(Math.floor(slotW / 2) - gap, 4) : Math.max(slotW - gap * 2, 6);
   const mapB = Object.fromEntries((regsB || []).map(r => [r.competencia, r]));
@@ -1205,14 +1205,13 @@ function _histChartHtml(regs, regsB) {
     const y = LBL_TOP + (BAR_H - bh);
     const cx = x + (hasB ? barW / 2 : barW / 2);
     const lbl = r.competencia ? _MESES_CURTOS[parseInt(r.competencia.substring(5, 7)) - 1] : '';
-    const valLblY = y - 4;
     const valTxt = fmtLbl(v);
 
-    let out = `<rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="3" fill="#3B82F6" fill-opacity="${v === Math.max(...regs.map(getVal)) ? '1' : '0.75'}">
+    let out = `<rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="3" fill="#3B82F6" fill-opacity="${v === maxV ? '1' : '0.72'}">
       <title>${fmtComp(r.competencia)}: ${useHoras ? fmtN(v) + 'h' : fmtBRL(v)}</title></rect>`;
 
     if (showValLbl && v > 0) {
-      out += `<text x="${cx}" y="${valLblY}" text-anchor="middle" font-size="8" font-weight="600" fill="#3B82F6" fill-opacity="0.9">${valTxt}</text>`;
+      out += `<text x="${cx}" y="${y - 5}" text-anchor="middle" font-size="9" font-weight="500" fill="rgba(15,23,42,0.75)">${valTxt}</text>`;
     }
 
     if (hasB && mapB[r.competencia]) {
@@ -1221,13 +1220,10 @@ function _histChartHtml(regs, regsB) {
       const xB = x + barW + 2;
       const yB = LBL_TOP + BAR_H - bhB;
       const cxB = xB + barW / 2;
-      out += `<rect x="${xB}" y="${yB}" width="${barW}" height="${bhB}" rx="3" fill="#7C3AED" fill-opacity="0.75">
+      out += `<rect x="${xB}" y="${yB}" width="${barW}" height="${bhB}" rx="3" fill="#7C3AED" fill-opacity="0.72">
         <title>B ${fmtComp(r.competencia)}: ${useHoras ? fmtN(vB) + 'h' : fmtBRL(vB)}</title></rect>`;
-      if (showValLbl && vB > 0) {
-        out += `<text x="${cxB}" y="${yB - 4}" text-anchor="middle" font-size="8" font-weight="600" fill="#7C3AED" fill-opacity="0.9">${fmtLbl(vB)}</text>`;
-      }
     }
-    out += `<text x="${cx + (hasB ? barW / 2 : 0)}" y="${LBL_TOP + BAR_H + 11}" text-anchor="middle" font-size="9" fill="var(--text-ter)">${lbl}</text>`;
+    out += `<text x="${cx + (hasB ? barW / 2 : 0)}" y="${LBL_TOP + BAR_H + 12}" text-anchor="middle" font-size="10" fill="var(--text-sec)">${lbl}</text>`;
     return out;
   }).join('');
 
@@ -1299,7 +1295,6 @@ function _histAccHtml(regs) {
     byYear[ano].push(r);
   }
   const anos = Object.keys(byYear).sort().reverse();
-  const autoOpen = anos.length === 1; // se só 1 ano, abre direto
 
   return anos.map((ano, ai) => {
     const regsAno = byYear[ano];
@@ -1307,9 +1302,9 @@ function _histAccHtml(regs) {
     const totalV = regsAno.reduce((s, r) => s + (r.total_valor||0), 0);
     const meses  = regsAno.map((r, mi) => _histMesHtml(r, `hm_${ai}_${mi}`, isGestor)).join('');
 
-    return `<div class="hist-year-block ${autoOpen ? 'open' : ''}" id="hyear_${ai}">
+    return `<div class="hist-year-block" id="hyear_${ai}">
       <button class="hist-year-btn" onclick="toggleHistYear('hyear_${ai}')">
-        <span class="hist-acc-chevron" style="font-size:9px;color:var(--text-ter);transition:transform .15s;width:10px;flex-shrink:0${autoOpen ? ';transform:rotate(90deg)' : ''}">▶</span>
+        <span class="hist-acc-chevron" style="font-size:9px;color:var(--text-ter);transition:transform .15s;width:10px;flex-shrink:0">▶</span>
         <span style="font-weight:700;font-size:14px;color:var(--text)">${ano}</span>
         <span style="margin-left:auto;font-size:11px;color:var(--text-sec)">${regsAno.length} ${regsAno.length===1?'mês':'meses'} · ${fmtN(totalH)}h</span>
         ${!isGestor ? `<span style="font-size:11px;color:#059669;font-weight:600;margin-left:8px">${fmtBRL(totalV)}</span>` : ''}
