@@ -90,17 +90,17 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .empty{text-align:center;padding:60px 24px;color:var(--text-ter);font-size:13px}
 .empty svg{width:40px;height:40px;stroke:var(--border);margin-bottom:12px}
 
-/* Drawer */
-.drawer-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.35);z-index:500;display:none}
-.drawer-overlay.open{display:block}
-.drawer{position:fixed;right:0;top:0;bottom:0;width:520px;max-width:96vw;background:var(--surface);box-shadow:-4px 0 32px rgba(0,0,0,0.14);z-index:501;transform:translateX(100%);transition:transform 0.25s ease;overflow-y:auto;display:flex;flex-direction:column}
-.drawer.open{transform:translateX(0)}
-.drawer-header{padding:24px 24px 16px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-shrink:0}
-.drawer-title{font-size:16px;font-weight:700;color:var(--text)}
-.drawer-sub{font-size:12px;color:var(--text-sec);margin-top:2px}
+/* Modal colaborador (antigo drawer lateral) */
+.drawer-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:500;display:none;align-items:center;justify-content:center;padding:16px}
+.drawer-overlay.open{display:flex}
+.drawer{position:relative;width:100%;max-width:680px;max-height:90vh;background:var(--surface);box-shadow:0 8px 48px rgba(0,0,0,0.22);border-radius:16px;z-index:501;opacity:0;transform:translateY(16px) scale(0.98);transition:opacity 0.22s ease,transform 0.22s ease;overflow:hidden;display:flex;flex-direction:column}
+.drawer.open{opacity:1;transform:none}
+.drawer-header{padding:24px 28px 16px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-shrink:0}
+.drawer-title{font-size:17px;font-weight:700;color:var(--text)}
+.drawer-sub{font-size:12px;color:var(--text-sec);margin-top:3px}
 .drawer-close{background:none;border:none;cursor:pointer;color:var(--text-ter);line-height:1;font-size:22px;padding:0;flex-shrink:0}
 .drawer-close:hover{color:var(--text)}
-.drawer-body{padding:24px;flex:1}
+.drawer-body{padding:24px 28px;flex:1;overflow-y:auto}
 
 /* Import area */
 /* Import cards */
@@ -248,7 +248,8 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 
 @media(max-width:768px){
   .kpi-row{grid-template-columns:1fr 1fr}
-  .drawer{width:100%;max-width:100%}
+  .drawer{max-width:100%;border-radius:12px}
+  .drawer-overlay{padding:12px}
   .container{padding:20px 16px}
   .ev-form-row{flex-direction:column}
 }
@@ -845,25 +846,39 @@ function renderDrawerRegs(colabId, importacaoId) {
 
   const impMap = Object.fromEntries(_allImportacoes.map(i => [i.id, i]));
 
-  // Gráfico SVG simples de evolução
+  // Gráfico SVG de evolução com rótulos
   const ultimas12 = regs.slice(0, 12).reverse();
   const maxValor = Math.max(...ultimas12.map(r => r.total_valor||0), 1);
-  const W = 420, H = 100, barW = Math.floor(W / ultimas12.length) - 4;
+  const W = 460, BAR_H = 110, LABEL_TOP = 32, H = BAR_H + LABEL_TOP;
+  const gap = 4;
+  const barW = Math.floor((W - gap) / ultimas12.length) - gap;
   const bars = ultimas12.map((r, i) => {
-    const h = Math.round((r.total_valor||0) / maxValor * H);
-    const x = i * (barW + 4) + 2;
-    return `<rect x="${x}" y="${H - h}" width="${barW}" height="${h}" rx="3" fill="#1849A9" fill-opacity="0.7">
-      <title>${fmtComp(r.competencia)}: ${fmtBRL(r.total_valor)}</title></rect>`;
+    const bh = Math.max(Math.round((r.total_valor||0) / maxValor * BAR_H), r.total_valor > 0 ? 4 : 0);
+    const x = i * (barW + gap) + gap;
+    const y = LABEL_TOP + (BAR_H - bh);
+    const cx = x + barW / 2;
+    const valLabel  = r.total_valor > 0 ? fmtBRL(r.total_valor) : '';
+    const horaLabel = r.total_quant  > 0 ? fmtN(r.total_quant) + 'h' : '';
+    // Rótulo de valor acima da barra
+    const lblValor = valLabel ? `<text x="${cx}" y="${y - 6}" text-anchor="middle" font-size="9" font-weight="600" fill="#1849A9">${valLabel}</text>` : '';
+    // Rótulo de horas dentro da barra (se couber) ou acima do valor
+    const lblHoras = horaLabel && bh >= 16
+      ? `<text x="${cx}" y="${y + bh - 5}" text-anchor="middle" font-size="8" fill="#fff" fill-opacity="0.9">${horaLabel}</text>`
+      : horaLabel
+        ? `<text x="${cx}" y="${y - 17}" text-anchor="middle" font-size="8" fill="var(--text-ter)">${horaLabel}</text>`
+        : '';
+    return `<rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="3" fill="#1849A9" fill-opacity="0.75">
+      <title>${fmtComp(r.competencia)}: ${fmtBRL(r.total_valor)} · ${fmtN(r.total_quant)}h</title></rect>${lblValor}${lblHoras}`;
   }).join('');
   const chart = `<div class="chart-wrap" style="margin-bottom:20px">
     <div class="chart-title">Evolução — valor total (últimos ${ultimas12.length} meses)</div>
-    <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}">${bars}</svg>
+    <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="overflow:visible">${bars}</svg>
   </div>`;
 
   // Tabela
   const rows = regs.map(r => {
     const emp = impMap[r.importacao_id]?.empresa?.nome_simplificado || r.empresa_codigo || '—';
-    const pcts = Object.entries(r.percentuais||{}).sort((a,b)=>parseInt(a[0])-parseInt(b[0]));
+    const pcts = Object.entries(r.percentuais||{}).sort((a,b)=>parseInt(a[0])-parseInt(b[0])).filter(([,v])=>(v.quant||0)>0||(v.valor||0)>0);
     const det = pcts.map(([k,v])=>`HE ${k}%: ${fmtN(v.quant)}h`).join(' · ');
     return `<tr>
       <td style="padding:10px 0;border-bottom:1px solid var(--border);font-weight:600">${fmtComp(r.competencia)}</td>
