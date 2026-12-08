@@ -567,9 +567,12 @@ function logout() {
 ════════════════════════════════════════════════════════════*/
 let _paramEmpresas = [];
 let _allImportacoes = [];   // he_importacoes ativas + empresa relacionada
-let _allRegistros = [];     // he_registros de importacoes ativas
-let _colabsMap = {};        // id → { nome, cargo, matricula, empresa_registro }
+let _colabsMap = {};        // id → { nome, cargo, matricula, empresa_registro, foto_url }
 let _dataLoaded = false;
+// Cache por aba — { comp, empId, regs } — invalida quando comp ou empId muda
+let _painelCache  = null;
+let _colabsCache  = null;
+let _analiseCache = null;
 let _colabsForImport = null;
 let _importPreviewData = []; // blocos parseados do PDF aguardando confirmação
 let _userName = '';
@@ -631,39 +634,48 @@ function showTab(id, btn) {
 ════════════════════════════════════════════════════════════*/
 async function loadData() {
   if (_dataLoaded) return;
+  console.time('[HE] loadData');
 
-  const [emps, importacoes, eventos, cfg] = await Promise.all([
+  const [emps, importacoes, eventos, cfg, colabs] = await Promise.all([
     sbGet('/rest/v1/param_empresa?select=*&ativo=eq.true&order=ordem'),
     sbGet('/rest/v1/he_importacoes?ativo=eq.true&select=*,empresa:param_empresa(nome_simplificado)&order=competencia.desc,importado_em.desc'),
-    // Sem filtro ativo: RLS retorna todos para rh/admin, apenas ativos+escopo para demais
     sbGet('/rest/v1/he_eventos?select=*,empresa:param_empresa(nome_simplificado)&order=data_inicio.desc'),
-    sbGet('/rest/v1/he_config?id=eq.1&select=dados&limit=1')
+    sbGet('/rest/v1/he_config?id=eq.1&select=dados&limit=1'),
+    sbGet('/rest/v1/colaboradores?select=id,nome,matricula,empresa_registro,cargo,ativo,foto_url&order=nome')
   ]);
 
-  _paramEmpresas = emps || [];
+  _paramEmpresas  = emps || [];
   _allImportacoes = importacoes || [];
-  _allEventos = eventos || [];
+  _allEventos     = eventos || [];
   _heConfig = cfg?.[0]?.dados || { tipos_evento: ['Campanha de vendas','Balanço / inventário','Ação comercial','Data comemorativa / evento','Demanda extraordinária','Reforço operacional','Outro'] };
-
-  if (_allImportacoes.length) {
-    const ids = _allImportacoes.map(i => i.id);
-    // Carrega em lotes de 50 para evitar URLs muito longas
-    const chunks = [];
-    for (let i = 0; i < ids.length; i += 50) chunks.push(ids.slice(i, i + 50));
-    const allReg = [];
-    for (const chunk of chunks) {
-      const reg = await sbGet(`/rest/v1/he_registros?importacao_id=in.(${chunk.join(',')})&select=*&order=total_valor.desc`);
-      if (reg) allReg.push(...reg);
-    }
-    _allRegistros = allReg;
-  }
-
-  // Carrega colaboradores (apenas campos necessários)
-  const colabs = await sbGet('/rest/v1/colaboradores?select=id,nome,matricula,empresa_registro,cargo,ativo,foto_url&order=nome');
   _colabsMap = {};
   for (const c of (colabs||[])) _colabsMap[c.id] = c;
 
   _dataLoaded = true;
+  console.timeEnd('[HE] loadData');
+}
+
+// Busca registros de uma competência com cache por aba
+async function _fetchRegs(comp, empId, cacheKey) {
+  const cache = { painel: '_painelCache', colabs: '_colabsCache', analise: '_analiseCache' }[cacheKey];
+  const cached = window[cache];
+  if (cached && cached.comp === comp && cached.empId === empId) return cached.regs;
+
+  console.time(`[HE] fetchRegs ${cacheKey} ${comp}`);
+  const imps = _allImportacoes.filter(i => i.competencia === comp && (!empId || String(i.param_empresa_id) === empId));
+  if (!imps.length) { window[cache] = { comp, empId, regs: [] }; return []; }
+
+  const ids = imps.map(i => i.id);
+  // Lotes de 50 em paralelo (não mais serial)
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += 50) chunks.push(ids.slice(i, i + 50));
+  const results = await Promise.all(
+    chunks.map(chunk => sbGet(`/rest/v1/he_registros?importacao_id=in.(${chunk.join(',')})&select=*&order=total_valor.desc`))
+  );
+  const regs = results.flatMap(r => r || []);
+  window[cache] = { comp, empId, regs };
+  console.timeEnd(`[HE] fetchRegs ${cacheKey} ${comp}`);
+  return regs;
 }
 
 function _getCompetencias() {
@@ -710,12 +722,12 @@ async function renderPainel() {
 
   if (!comp) { el.innerHTML = '<div class="empty">Nenhum dado disponível.</div>'; return; }
 
-  // Filtra importacoes da competência
+  el.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+  console.time('[HE] renderPainel');
+
   const imps = _allImportacoes.filter(i => i.competencia === comp && (!empId || String(i.param_empresa_id) === empId));
   const impIds = new Set(imps.map(i => i.id));
-
-  // Filtra registros
-  const regs = _allRegistros.filter(r => impIds.has(r.importacao_id));
+  const regs = await _fetchRegs(comp, empId, 'painel');
 
   if (!regs.length) {
     el.innerHTML = '<div class="empty">Nenhum registro para o período selecionado.</div>';
@@ -781,6 +793,7 @@ async function renderPainel() {
     }
   }
 
+  console.timeEnd('[HE] renderPainel');
   el.innerHTML = html;
 }
 
@@ -800,11 +813,14 @@ async function renderColabs() {
   const empId = document.getElementById('colabEmp').value;
   const busca = (document.getElementById('colabBusca').value||'').toLowerCase().trim();
 
+  el.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+  console.time('[HE] renderColabs');
+
   const imps = _allImportacoes.filter(i => i.competencia === comp && (!empId || String(i.param_empresa_id) === empId));
   const impIds = new Set(imps.map(i => i.id));
   const impMap = Object.fromEntries(imps.map(i => [i.id, i]));
 
-  let regs = _allRegistros.filter(r => impIds.has(r.importacao_id));
+  let regs = await _fetchRegs(comp, empId, 'colabs');
 
   if (busca) {
     regs = regs.filter(r => {
@@ -843,32 +859,31 @@ async function renderColabs() {
     }).join('')}
     </tbody>
   </table></div>`;
+  console.timeEnd('[HE] renderColabs');
 }
 
 /* ═══════════════════════════════════════════════════════════
    DRAWER COLABORADOR
 ════════════════════════════════════════════════════════════*/
-function abrirDrawer(colabId, importacaoId) {
+async function abrirDrawer(colabId, importacaoId) {
   if (colabId) { abrirHistoricoColab(colabId); return; }
   // Não vinculado — exibe dados pontuais do registro
   const overlay = document.getElementById('drawerOverlay');
-  const r = _allRegistros.find(r => r.importacao_id === importacaoId);
-  document.getElementById('drawerNome').textContent = `Mat. ${r?.matricula_pdf || '—'}`;
-  document.getElementById('drawerSub').textContent = 'Colaborador não vinculado';
-  document.getElementById('drawerBody').innerHTML = renderDrawerRegs(null, importacaoId);
   overlay.classList.add('open');
   requestAnimationFrame(() => overlay.classList.add('anim'));
+  document.getElementById('drawerNome').textContent = '—';
+  document.getElementById('drawerSub').textContent = 'Colaborador não vinculado';
+  document.getElementById('drawerBody').innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+
+  // Busca só os registros desta importação (sem _allRegistros)
+  const rawRegs = await sbGet(`/rest/v1/he_registros?importacao_id=eq.${importacaoId}&select=*&order=competencia.desc`) || [];
+  document.getElementById('drawerNome').textContent = `Mat. ${rawRegs[0]?.matricula_pdf || '—'}`;
+  document.getElementById('drawerBody').innerHTML = renderDrawerRegs(rawRegs, importacaoId);
 }
 
-function renderDrawerRegs(colabId, importacaoId) {
-  // Pega todos os registros do colaborador (histórico completo)
-  let regs;
-  if (colabId) {
-    regs = _allRegistros.filter(r => r.colaborador_id === colabId);
-  } else {
-    regs = _allRegistros.filter(r => r.importacao_id === importacaoId);
-  }
-  regs = regs.sort((a,b) => b.competencia.localeCompare(a.competencia));
+function renderDrawerRegs(regs, importacaoId) {
+  // regs já filtrados pelo chamador
+  regs = [...regs].sort((a,b) => b.competencia.localeCompare(a.competencia));
 
   if (!regs.length) return '<div class="empty">Sem registros.</div>';
 
@@ -1345,10 +1360,13 @@ async function renderAnalise() {
   const comp = document.getElementById('analiseComp').value;
   if (!comp) { el.innerHTML = '<div class="empty">Nenhum dado.</div>'; return; }
 
+  el.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+  console.time('[HE] renderAnalise');
+
   const imps = _allImportacoes.filter(i => i.competencia === comp);
   const impIds = new Set(imps.map(i => i.id));
   const impMap = Object.fromEntries(imps.map(i => [i.id, i]));
-  const regs = _allRegistros.filter(r => impIds.has(r.importacao_id));
+  const regs = await _fetchRegs(comp, '', 'analise');
 
   if (!regs.length) { el.innerHTML = '<div class="empty">Nenhum dado para o período.</div>'; return; }
 
@@ -1432,6 +1450,7 @@ async function renderAnalise() {
     </div>`;
   }
 
+  console.timeEnd('[HE] renderAnalise');
   el.innerHTML = html;
 }
 

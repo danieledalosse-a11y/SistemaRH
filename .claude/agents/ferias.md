@@ -3829,6 +3829,29 @@ _periosAlt[_perAltIdx] = { ..._periosAlt[_perAltIdx], inicio: _altMeta.novo_inic
 
 **Regra obrigatória:** nenhum fallback por slot ou posição de array em qualquer cenário. Se o período não for identificado de forma inequívoca, a aprovação é bloqueada e `periodos[]` permanece intacto.
 
+##### Sincronização de campos flat após identificação do período (commit `41f038b`, dez/2026)
+
+**Bug corrigido:** após identificar o período em `periodos[]`, o patch usava `_altMeta.slot` ('p1'/'p2') para decidir qual campo flat (`periodo1_*` ou `periodo2_*`) atualizar. Isso diverge quando uma edição manual do RH (`editado_rh`) move um período entre posições entre a solicitação e a aprovação — o `slot` fica desatualizado, o campo flat errado é atualizado.
+
+**Correção:** usa o `id` do período localizado (igual ao padrão de `salvarEditLanc`) para determinar o campo flat:
+
+```js
+_periosAlt[_perAltIdx] = { ..._periosAlt[_perAltIdx], inicio: _altMeta.novo_inicio, fim: _altMeta.novo_fim };
+const _pidAlt = _periosAlt[_perAltIdx].id;
+const _flatAlt = _pidAlt === 0
+  ? { periodo1_inicio: _altMeta.novo_inicio, periodo1_fim: _altMeta.novo_fim }
+  : _pidAlt === 1
+    ? { periodo2_inicio: _altMeta.novo_inicio, periodo2_fim: _altMeta.novo_fim }
+    : {};
+const patch = { ..._flatAlt, periodos: _periosAlt, status: 'Aprovado', obs_gestor: null };
+```
+
+**Regra:** sempre derivar o campo flat do `id` do período localizado, nunca do `slot` da solicitação.
+
+**Caso limite (id ≥ 2):** períodos com `id` ≥ 2 (3º período ou mais) não atualizam campos flat (`_flatAlt = {}`). Comportamento idêntico ao `salvarEditLanc`. Aceitável porque: (1) exibição usa `periodos[]`, não os campos flat; (2) esse cenário nunca ocorreu em dados reais. **Não corrigir por enquanto** — ver incidente Wagnei (dez/2026).
+
+**Incidente de referência — Wagnei Rosada (dez/2026):** PA 2026 apresentou dois períodos ativos após sequência `alteracao_aprovada` → `editado_rh` (manual) → nova `alteracao_aprovada`. O segundo `aprovarPendente` localizou o período com `id=1` pelo slot `'p1'`, atualizando `periodo1_flat` em vez de `periodo2_flat`. Dados corrigidos manualmente pelo RH via UI em 08/12/2026. 44 casos com 2+ períodos ativos auditados: apenas Wagnei era inconsistência real; os demais são fracionamentos legítimos.
+
 ##### Sincronização em memória após aprovação
 
 ```js

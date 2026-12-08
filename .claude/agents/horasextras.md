@@ -242,12 +242,17 @@ let bufferedLabelValor = [];   // valores de valor bufferizados junto com label 
 ## Regras do state machine
 
 ### Fix C — Quant antes do label
-Só aplica imediatamente se o tipo foi resolvido AGORA via `pendingLabelParts`. Se `currentType` já vinha de bloco anterior sem pending recém-resolvido: **sempre bufferiza**.
+Só aplica imediatamente se o tipo foi resolvido AGORA via `pendingLabelParts`. Se `currentType` já vinha de bloco anterior sem pending recém-resolvido: bufferiza (desde que haja itens válidos — ver Fix E).
 ```javascript
 const hadPending = pendingLabelParts.length > 0;
 if (hadPending) { currentType = detectType(...); pendingLabelParts = []; }
 if (currentType && hadPending) { expectQuant = true; }
-else { bufferedQuant = [...valueItems]; bufferedLabelValor = []; skipApply = true; }
+else {
+  // Fix E: só bufferiza se há itens válidos de colaborador
+  const validQuant = valueItems.filter(it => parseBR(it.str) > 0 && colIdxForX(Math.round(it.x)) >= 0);
+  if (validQuant.length > 0) { bufferedQuant = [...valueItems]; bufferedLabelValor = []; skipApply = true; }
+  else { expectQuant = true; }
+}
 ```
 
 ### Fix D — TOTAL EXTRA com CNPJ
@@ -255,6 +260,13 @@ Ambos os handlers de Quant (nV≥3 e nV<3) usam `/\btotal\b/i`:
 ```javascript
 } else if (/quant/i.test(labelStr) && !/\btotal\b/i.test(labelStr)) {
 ```
+
+### Fix E — Linha "Quant" com itens lixo (commit b185097)
+Contexto: na última página de empresa 2148 (CD), a linha standalone "Quant" (y=614.6) continha 3 itens extras além do label: dois separadores `====` e o valor da coluna TOTAL (x=305, fora do range de colaboradores). Com nV=3, entrava no branch de bufferização do Fix C, ativando incorretamente o Fix A na linha seguinte de DSR S/EXTRA — fazendo os 24 valores de DSR Quant serem aplicados como Valor.
+
+**Regra:** antes de bufferizar, verifica se há ao menos um item com `parseBR > 0` E `colIdxForX >= 0`. Separadores retornam `parseBR=0`; coluna TOTAL fica fora do range de colunas.
+
+⚠️ `parseBR()` retorna `0` para strings inválidas (não `NaN`) — a verificação DEVE ser `> 0`, nunca `!isNaN(parseBR(...))`.
 
 ---
 
@@ -271,11 +283,14 @@ Ambos os handlers de Quant (nV≥3 e nV<3) usam `/\btotal\b/i`:
 
 ---
 
-## Resultados de validação
+## Resultados de validação (Nov/2026, PDF 11_2026 Grupo Revest.pdf)
 | Relatório | Empresa | Resultado |
 |---|---|---|
-| Grupo Revest | 0148 | 147/147 ✓ |
+| Grupo Revest | 0148 | 53/53 ✓ |
+| CD | 2148 | 61/61 ✓ (Fix E — era 32/61) |
 | Paranavaí + Porto Rico | 4148 + 5148 | 24/24 ✓ (Fix C + Fix D) |
+
+Validado em produção (GitHub Pages) — 0 divergências para todas as empresas.
 
 Percentuais Grupo Revest: 50/70/80/85/100%
 Percentuais Paranavaí/Porto Rico: 50/60/80/85/100% (convenção sindical diferente — 60% em vez de 70%)
@@ -294,6 +309,30 @@ Percentuais Paranavaí/Porto Rico: 50/60/80/85/100% (convenção sindical difere
 .ev-abrang-badge, .ev-abrang-global, .ev-abrang-empresa, .ev-abrang-setor
 .ev-chip, .ev-chip-tipo, .ev-chip-titulo (chips na aba Análise)
 ```
+
+## Extração de competência — dois padrões (Fix F, dez/2026)
+
+PDFs da **Relação Cadastral** (série 2025) têm o mês no cabeçalho da página, não na linha
+"Inscrição". O parser tenta dois padrões na mesma varredura de linhas:
+
+```javascript
+// Padrão 1 (prioridade): "Inscrição MÊS/ANO" — formato CADCALC pivot (Nov/2026+)
+const m1 = txt.match(/Inscri[çc][ãa]o\s+([A-ZÁÉÍÓÚÂÊÔÃÕÇ]+)\s*\/\s*(\d{4})/i);
+// Padrão 2 (fallback): "MÊS/ANO" em qualquer posição — cabeçalho "DD/MM/YYYY HH:MM MÊS/YYYY Pag N"
+const m2 = txt.match(/\b([A-ZÁÉÍÓÚÂÊÔÃÕÇ]{4,})\s*\/\s*(\d{4})\b/i);
+```
+
+Filtro natural: `_MESES_PT` só mapeia nomes de meses válidos — palavras como "TOTAL" ou "EXTRA"
+não geram falso positivo.
+
+O `\s*\/\s*` em ambos os padrões tolera espaço ao redor da barra — pdf.js às vezes separa
+`"FEVEREIRO"` e `"/2025"` em itens distintos.
+
+**Fluxo completo validado (dez/2026):** PDF fev/2025 → competência `2025-02` → Excel com
+`_meta.empresas[n].competencia = "2025-02"` → reimportação do Excel preserva → Confirmar
+envia `"2025-02"` para `he_fn_importar` → sem erro [P0002].
+
+---
 
 ## Pitfalls conhecidos
 - `_MESES_PT` já existe como objeto na linha ~490 (parser). Para nomes de meses usar `_MESES_NOMES` (array).
@@ -455,3 +494,46 @@ const total_quant = tiposHE.reduce((s,t) => s + Number(row[colMap[`${t}%_Quant`]
 
 ## `confirmarImportacao()` — compatibilidade com Excel
 A RPC `he_fn_importar` recebe o mesmo formato de blocos independente da origem (PDF ou Excel). O campo `fonte` não é salvo no banco — serve apenas para o preview. Após confirmação, `_importPreviewData = []` e bridge some.
+
+---
+
+## Próxima feature aprovada — Histórico Individual do Colaborador (dez/2026)
+
+**Mockup aprovado conceitualmente** (artifact `6092c048-17a6-4833-b277-679f1e160822`, v2). Implementar na aba Colaboradores como substituição do drawer atual.
+
+### Conceito aprovado
+Ao clicar num colaborador na lista da aba Colaboradores, abre uma tela/modal de histórico individual com:
+1. **Header compacto**: avatar (iniciais), nome, cargo, unidade, badges dos tipos de HE que o colaborador possui
+2. **Filtros intuitivos** (sem navegação mês a mês):
+   - Modo **Ano** → seletor de ano direto (2025, 2026...)
+   - Modo **Intervalo** → dois dropdowns "De → Até" com todos os meses/anos disponíveis
+3. **Comparação de períodos**: toggle que abre dois seletores independentes (Período A e Período B), cada um com De/Até próprio — tanto horas quanto valores
+4. **Barra de resumo** do período selecionado (competências, total horas, total valor, pico, média/mês)
+5. **KPIs dinâmicos** por tipo de HE — gerados a partir das chaves de `percentuais` que têm dados no período; tipos sem dados não aparecem; total geral sempre presente
+6. **Gráfico de evolução mensal** limpo, alternando horas/valor, com suporte a duas séries na comparação
+7. **Lançamentos em accordion** — cada competência é uma linha colapsável que expande tabela detalhada (tipo → horas → valor unitário → total)
+
+### Regras de implementação obrigatórias
+
+**Dados:**
+- Fonte única: `_allRegistros` (já carregado em memória) — filtrar por `colaborador_id` do colaborador selecionado
+- **Nunca criar query ou cálculo paralelo** — reaproveitar `_allRegistros` e as funções existentes (`fmtBRL`, `fmtN`, etc.)
+- KPIs calculados somando `percentuais[key].quant` e `percentuais[key].valor` sobre os registros do período
+- DSR (`dsr_quant`, `dsr_valor`) existe como campo separado em `he_registros` — **não misturar nos KPIs de HE**; pode aparecer em seção própria se necessário, mas não como card de tipo HE
+
+**Perfis e permissões:**
+- O perfil é `_userPerfil` (já disponível globalmente) — **nunca toggle manual** na interface real
+- RH / admin / diretoria: visão completa com valores
+- Gestor: visão restrita à sua equipe — verificar via `_colabsMap` se o colaborador pertence à equipe do gestor (mesmo setor/empresa conforme RLS existente); ocultar valores monetários ou mostrar apenas totais conforme decisão futura
+- **Não implementar regras de permissão novas** — usar o que já existe no módulo
+
+**Visual:**
+- Manter identidade do módulo (mesmo CSS, mesma paleta navy/blue/green)
+- Pode usar Chart.js (já disponível no projeto? verificar) ou SVG nativo como no drawer atual
+- Modal centralizado (padrão já implementado no drawer atual — `.drawer-overlay` flex + `.anim`)
+
+### O que NÃO fazer
+- Não criar nova tabela ou RPC no Supabase para esta feature
+- Não duplicar variáveis de estado globais
+- Não criar seletor RH/Gestor na interface — perfil é automático
+- Não incluir DSR nos cards de tipo HE
