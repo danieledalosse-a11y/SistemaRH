@@ -14,7 +14,7 @@ tools:
 # Módulo Horas Extras — SistemaRH
 
 ## Arquivo principal
-`modulos/horasextras/index.html` — ~2500 linhas, tudo inline.
+`modulos/horasextras/index.html` — ~2600 linhas, tudo inline.
 
 ## Stack
 - **PDF.js (pdfjs-dist 3.11.174)** via CDN: `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js`
@@ -69,9 +69,12 @@ Importação transacional: advisory lock por empresa+competência, versão seque
 ```javascript
 let _paramEmpresas    = [];   // param_empresa ativas
 let _allImportacoes   = [];   // he_importacoes ativo=true + empresa relacionada
-let _allRegistros     = [];   // he_registros das importações ativas
-let _colabsMap        = {};   // colaborador_id → { nome, cargo, matricula, empresa_registro }
+let _colabsMap        = {};   // colaborador_id → { nome, cargo, matricula, empresa_registro, foto_url }
 let _dataLoaded       = false;
+// Cache por aba — { comp, empId, regs } — invalida quando comp ou empId muda
+let _painelCache      = null;
+let _colabsCache      = null;
+let _analiseCache     = null;
 let _colabsForImport  = null;
 let _importPreviewData = [];  // blocos parseados aguardando confirmação (somente 1 PDF por vez)
 let _userName         = '';
@@ -79,6 +82,8 @@ let _userPerfil       = '';
 let _allEventos       = [];   // he_eventos — RLS filtra por perfil automaticamente
 let _heConfig         = null; // he_config.dados — carregado em loadData()
 ```
+
+⚠️ **`_allRegistros` foi removido** (dez/2026, commit `36a97b4`). Nunca reintroduzir — ver seção Performance abaixo.
 
 **Atenção:** `_MESES_PT` já está declarado na linha ~490 como objeto para o parser (mapa nome→número). Não redeclarar. Para nomes de meses por extenso usar `_MESES_NOMES` (array, linha ~1075).
 
@@ -122,16 +127,18 @@ he_config (id=1, dados jsonb)
 ```
 RLS: SELECT para todos autenticados; UPDATE apenas rh/admin. GRANT SELECT,INSERT,UPDATE para `authenticated`.
 
-### loadData() — 4 itens em Promise.all
+### loadData() — 5 itens em Promise.all (desde dez/2026)
 ```javascript
-const [emps, importacoes, eventos, cfg] = await Promise.all([
+const [emps, importacoes, eventos, cfg, colabs] = await Promise.all([
   sbGet('/rest/v1/param_empresa?...'),
-  sbGet('/rest/v1/he_importacoes?...'),
+  sbGet('/rest/v1/he_importacoes?ativo=eq.true&select=*,empresa:param_empresa(nome_simplificado)&order=competencia.desc,importado_em.desc'),
   sbGet('/rest/v1/he_eventos?select=*,empresa:param_empresa(nome_simplificado)&order=data_inicio.desc'),
-  sbGet('/rest/v1/he_config?id=eq.1&select=dados&limit=1')
+  sbGet('/rest/v1/he_config?id=eq.1&select=dados&limit=1'),
+  sbGet('/rest/v1/colaboradores?select=id,nome,matricula,empresa_registro,cargo,ativo,foto_url&order=nome')
 ]);
 _allEventos = eventos || [];
 _heConfig = cfg?.[0]?.dados || { tipos_evento: ['Campanha de vendas', ...] };
+// he_registros NÃO é mais carregado aqui — ver _fetchRegs()
 ```
 
 ### Estrutura da aba Eventos
@@ -497,43 +504,96 @@ A RPC `he_fn_importar` recebe o mesmo formato de blocos independente da origem (
 
 ---
 
-## Próxima feature aprovada — Histórico Individual do Colaborador (dez/2026)
+## Performance — Lazy fetch por aba (dez/2026, commit `36a97b4`) ✅ em produção
 
-**Mockup aprovado conceitualmente** (artifact `6092c048-17a6-4833-b277-679f1e160822`, v2). Implementar na aba Colaboradores como substituição do drawer atual.
+### Motivação
+`_allRegistros` carregava todos os `he_registros` de todas as importações ativas na abertura do módulo. Com histórico crescendo, isso causava lentidão perceptível no carregamento inicial.
 
-### Conceito aprovado
-Ao clicar num colaborador na lista da aba Colaboradores, abre uma tela/modal de histórico individual com:
-1. **Header compacto**: avatar (iniciais), nome, cargo, unidade, badges dos tipos de HE que o colaborador possui
-2. **Filtros intuitivos** (sem navegação mês a mês):
-   - Modo **Ano** → seletor de ano direto (2025, 2026...)
-   - Modo **Intervalo** → dois dropdowns "De → Até" com todos os meses/anos disponíveis
-3. **Comparação de períodos**: toggle que abre dois seletores independentes (Período A e Período B), cada um com De/Até próprio — tanto horas quanto valores
-4. **Barra de resumo** do período selecionado (competências, total horas, total valor, pico, média/mês)
-5. **KPIs dinâmicos** por tipo de HE — gerados a partir das chaves de `percentuais` que têm dados no período; tipos sem dados não aparecem; total geral sempre presente
-6. **Gráfico de evolução mensal** limpo, alternando horas/valor, com suporte a duas séries na comparação
-7. **Lançamentos em accordion** — cada competência é uma linha colapsável que expande tabela detalhada (tipo → horas → valor unitário → total)
+### Solução implementada
+Cada aba busca `he_registros` sob demanda via `_fetchRegs(comp, empId, cacheKey)`, com cache por aba invalidado apenas quando competência ou empresa mudam.
 
-### Regras de implementação obrigatórias
+### `_fetchRegs(comp, empId, cacheKey)`
+```javascript
+async function _fetchRegs(comp, empId, cacheKey) {
+  const cache = { painel: '_painelCache', colabs: '_colabsCache', analise: '_analiseCache' }[cacheKey];
+  const cached = window[cache];
+  if (cached && cached.comp === comp && cached.empId === empId) return cached.regs;
 
-**Dados:**
-- Fonte única: `_allRegistros` (já carregado em memória) — filtrar por `colaborador_id` do colaborador selecionado
-- **Nunca criar query ou cálculo paralelo** — reaproveitar `_allRegistros` e as funções existentes (`fmtBRL`, `fmtN`, etc.)
-- KPIs calculados somando `percentuais[key].quant` e `percentuais[key].valor` sobre os registros do período
-- DSR (`dsr_quant`, `dsr_valor`) existe como campo separado em `he_registros` — **não misturar nos KPIs de HE**; pode aparecer em seção própria se necessário, mas não como card de tipo HE
+  const imps = _allImportacoes.filter(i => i.competencia === comp && (!empId || String(i.param_empresa_id) === empId));
+  if (!imps.length) { window[cache] = { comp, empId, regs: [] }; return []; }
 
-**Perfis e permissões:**
-- O perfil é `_userPerfil` (já disponível globalmente) — **nunca toggle manual** na interface real
-- RH / admin / diretoria: visão completa com valores
-- Gestor: visão restrita à sua equipe — verificar via `_colabsMap` se o colaborador pertence à equipe do gestor (mesmo setor/empresa conforme RLS existente); ocultar valores monetários ou mostrar apenas totais conforme decisão futura
-- **Não implementar regras de permissão novas** — usar o que já existe no módulo
+  const ids = imps.map(i => i.id);
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += 50) chunks.push(ids.slice(i, i + 50));
+  const results = await Promise.all(
+    chunks.map(chunk => sbGet(`/rest/v1/he_registros?importacao_id=in.(${chunk.join(',')})&select=*&order=total_valor.desc`))
+  );
+  const regs = results.flatMap(r => r || []);
+  window[cache] = { comp, empId, regs };
+  return regs;
+}
+```
 
-**Visual:**
-- Manter identidade do módulo (mesmo CSS, mesma paleta navy/blue/green)
-- Pode usar Chart.js (já disponível no projeto? verificar) ou SVG nativo como no drawer atual
-- Modal centralizado (padrão já implementado no drawer atual — `.drawer-overlay` flex + `.anim`)
+### Funções afetadas
+- `renderPainel()` — agora `async`, usa `_fetchRegs(comp, empId, 'painel')`
+- `renderColabs()` — agora `async`, usa `_fetchRegs(comp, empId, 'colabs')`
+- `renderAnalise()` — agora `async`, usa `_fetchRegs(comp, '', 'analise')` (sem filtro empresa)
+- `abrirDrawer(colabId, importacaoId)` — agora `async`; não-vinculado faz query direta por `importacao_id`
+- `renderDrawerRegs(regs, importacaoId)` — recebe `regs` pré-buscados (não busca internamente)
 
-### O que NÃO fazer
-- Não criar nova tabela ou RPC no Supabase para esta feature
-- Não duplicar variáveis de estado globais
-- Não criar seletor RH/Gestor na interface — perfil é automático
-- Não incluir DSR nos cards de tipo HE
+### Regra permanente
+Nunca reintroduzir `_allRegistros`. Qualquer nova função que precise de registros deve chamar `_fetchRegs()` ou fazer query direta ao banco.
+
+---
+
+## Histórico Individual do Colaborador (dez/2026) ✅ em produção
+
+Implementado na aba Colaboradores como substituição do drawer anterior. Clique num colaborador vinculado abre `abrirHistoricoColab(colabId)`.
+
+### Variáveis de estado
+```javascript
+let _histColab     = null;  // { colaborador_id, comps[], dados[], inicio, fim }
+let _histChartMode = 'valor'; // 'valor' | 'horas'
+```
+
+### Busca em duas fases (server-side)
+**Fase 1** — lista leve de competências disponíveis:
+```javascript
+sbGet(`/rest/v1/he_registros?select=competencia&colaborador_id=eq.${colabId}&importacao_id=in.(...)&order=competencia.desc`)
+```
+
+**Fase 2** — dados completos para o período selecionado (via `_histFetchDados`):
+```javascript
+sbGet(`/rest/v1/he_registros?select=competencia,percentuais,total_quant,total_valor,dsr_quant,dsr_valor,importacao:he_importacoes!inner(empresa:param_empresa(nome_simplificado))&colaborador_id=eq.${colabId}&competencia=gte.${inicio}&competencia=lte.${fim}&importacao_id=in.(...)&order=competencia.desc`)
+```
+
+Nunca filtrar competências no cliente — usar `competencia=gte/lte` no banco.
+
+### Funções principais
+| Função | Descrição |
+|---|---|
+| `abrirHistoricoColab(colabId)` | Abre drawer; two-phase fetch; default: ano mais recente |
+| `_histFetchDados(colabId, inicio, fim)` | Busca dados JSONB para intervalo |
+| `_histComputeRange()` | Calcula `{ inicio, fim }` a partir dos selects de filtro |
+| `_histOnFilterChange()` | Re-busca apenas se intervalo mudou; preserva dados se igual |
+| `_renderHistoricoBody()` | Renderiza foto, KPIs, gráfico SVG, accordion ano>mês |
+| `toggleHistYear(id)` | Expande/recolhe bloco de ano (todos fechados por padrão) |
+| `toggleHistAcc(id)` | Expande/recolhe item de mês |
+
+### Visual
+- **Header:** foto do colaborador (ou avatar com iniciais), nome, cargo, empresa
+- **KPIs:** cards premium `hist-kpi-card` — Total Horas, Total Valor, Mês de Pico; cards secundários por tipo HE (50%, 70%, etc.)
+- **Gráfico SVG:** evolução mensal; toggle Valor/Horas; rótulos em `rgba(15,23,42,0.75)` (quase preto)
+- **Accordion:** agrupado por ano → mês; todos os anos fechados por padrão; tabela com `overflow-x:auto`
+- **Comparação:** checkbox ativa dois seletores De/Até independentes; gráfico com duas séries
+
+### Classes CSS principais
+```
+.hist-kpi-strip, .hist-kpi-card, .hist-kpi-card.destaque, .hist-kpi-h
+.hist-year-block, .hist-year-btn, .hist-year-body, .hist-year-block.open .hist-year-body
+```
+
+### Regras permanentes
+- Perfil `_userPerfil` controla visibilidade de valores monetários (gestor vê horas, não R$)
+- DSR não aparece nos cards de tipo HE — campo separado `dsr_quant`/`dsr_valor`
+- Não criar tabela ou RPC no banco para esta feature
