@@ -17,6 +17,7 @@ Backend: Supabase REST API (`https://rujtbxwssiofiialnbbg.supabase.co`).
 2. **Nunca usar a chave secreta no browser** — chave publicável apenas no index.html.
 3. **Sempre apresentar proposta antes de implementar** — aguardar aprovação da usuária.
 4. **`guardModulo('cadastro')` obrigatório** — primeira linha do bloco de auth; ver [[permissoes]].
+5. **`matricula` nunca como chave de relacionamento** — matrículas se repetem entre empresas do grupo (ex: dois colaboradores ativos com matricula=229 em empresas distintas). Usar sempre `colaboradores.id` (`c._sbId` no frontend) para relacionar dados entre tabelas. `matricula` (`c.codigo`) é permitida apenas em: exibição na tela, busca textual/filtro visual, exportação CSV. Nunca como filtro em `dev_historico`, `historico_remuneracao`, `historico_eventos`, `processos_rh` ou qualquer tabela que armazene registros por colaborador. Ver [[feedback-matricula-vs-id]].
 
 ## Tabela `colaboradores`
 
