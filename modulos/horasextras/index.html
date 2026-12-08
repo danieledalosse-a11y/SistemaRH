@@ -2024,10 +2024,17 @@ function _parsePDFPages(allPages, fileName) {
             if (currentType && hadPending) {
               expectQuant = true;
             } else {
-              // Tipo não resolvido agora: armazena em buffer para aplicar quando o tipo aparecer
-              bufferedQuant = [...valueItems];
-              bufferedLabelValor = [];
-              skipApply = true;
+              // Tipo não resolvido agora: bufferiza se houver valores válidos de colaborador.
+              // Fix E: itens inválidos (separadores ===, coluna TOTAL fora do range) são descartados
+              // para evitar que ativem o Fix A incorretamente na linha seguinte de tipo+valores.
+              const validQuant = valueItems.filter(it => !isNaN(parseBR(it.str)) && colIdxForX(Math.round(it.x)) >= 0);
+              if (validQuant.length > 0) {
+                bufferedQuant = [...valueItems];
+                bufferedLabelValor = [];
+                skipApply = true;
+              } else {
+                expectQuant = true;
+              }
             }
           } else {
             // Label de seção com valores inline
