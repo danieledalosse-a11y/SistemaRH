@@ -569,7 +569,7 @@ let _userName = '';
 let _userPerfil = '';
 let _allEventos = [];       // he_eventos — RLS filtra por perfil automaticamente
 let _heConfig   = null;     // he_config.dados — carregado em loadData()
-let _histColab  = null;     // { colaborador_id, dados } — cache histórico individual
+let _histColab  = null;     // { colaborador_id, comps[], dados[], inicio, fim } — cache histórico individual
 let _histChartMode = 'valor'; // 'valor' | 'horas'
 
 /* ═══════════════════════════════════════════════════════════
@@ -949,15 +949,72 @@ async function abrirHistoricoColab(colabId) {
   requestAnimationFrame(() => overlay.classList.add('anim'));
 
   if (!_histColab || _histColab.colaborador_id !== colabId) {
-    const dados = await sbGet(
-      `/rest/v1/he_registros?select=competencia,percentuais,total_quant,total_valor,dsr_quant,dsr_valor,` +
-      `importacao:he_importacoes!inner(empresa:param_empresa(nome_simplificado))` +
-      `&colaborador_id=eq.${colabId}&importacao.ativo=eq.true&order=competencia.desc`
+    // Fase 1: lista leve de competências — sem JSONB, só para popular dropdowns e definir range default
+    const compsRaw = await sbGet(
+      `/rest/v1/he_registros?select=competencia` +
+      `&colaborador_id=eq.${colabId}` +
+      `&importacao_id=in.(${_allImportacoes.map(i=>i.id).join(',') || '00000000-0000-0000-0000-000000000000'})` +
+      `&order=competencia.desc`
     );
-    _histColab = { colaborador_id: colabId, dados: dados || [] };
+    const comps = [...new Set((compsRaw||[]).map(r=>r.competencia).filter(Boolean))].sort().reverse();
+    const anoAtual = String(new Date().getFullYear());
+    const anosDisp = [...new Set(comps.map(c=>c.substring(0,4)))].sort().reverse();
+    const defAno = anosDisp.includes(anoAtual) ? anoAtual : (anosDisp[0] || anoAtual);
+    const inicio = `${defAno}-01`, fim = `${defAno}-12`;
+
+    // Fase 2: dados completos para o range default (com JSONB percentuais)
+    const dados = await _histFetchDados(colabId, inicio, fim);
+    _histColab = { colaborador_id: colabId, comps, dados, inicio, fim };
     _histChartMode = 'valor';
   }
 
+  _renderHistoricoBody();
+}
+
+function _histComputeRange() {
+  const modo     = document.getElementById('histFiltroModo')?.value || 'ano';
+  const comparar = document.getElementById('histComparar')?.checked || false;
+  const comps    = _histColab?.comps || [];
+  const anoAtual = String(new Date().getFullYear());
+  const anos     = [...new Set(comps.map(c => c.substring(0,4)))].sort().reverse();
+  const defAno   = anos.includes(anoAtual) ? anoAtual : (anos[0] || anoAtual);
+
+  if (comparar) {
+    const aIni = document.getElementById('histAIni')?.value || (comps[comps.length-1] || `${defAno}-01`);
+    const aFim = document.getElementById('histAFim')?.value || (comps[0] || `${defAno}-12`);
+    const bIni = document.getElementById('histBIni')?.value || (comps[comps.length-1] || `${defAno}-01`);
+    const bFim = document.getElementById('histBFim')?.value || (comps[0] || `${defAno}-12`);
+    return { inicio: [aIni, bIni].sort()[0], fim: [aFim, bFim].sort().reverse()[0] };
+  } else if (modo === 'ano') {
+    const anoSel = document.getElementById('histAnoSel')?.value || defAno;
+    return { inicio: `${anoSel}-01`, fim: `${anoSel}-12` };
+  } else {
+    const deSel  = document.getElementById('histDeSel')?.value  || (comps[comps.length-1] || `${defAno}-01`);
+    const ateSel = document.getElementById('histAteSel')?.value || (comps[0] || `${defAno}-12`);
+    return { inicio: deSel, fim: ateSel };
+  }
+}
+
+async function _histFetchDados(colabId, inicio, fim) {
+  const importIds = _allImportacoes.map(i => i.id);
+  if (!importIds.length) return [];
+  return await sbGet(
+    `/rest/v1/he_registros?select=competencia,percentuais,total_quant,total_valor,dsr_quant,dsr_valor,` +
+    `importacao:he_importacoes!inner(empresa:param_empresa(nome_simplificado))` +
+    `&colaborador_id=eq.${colabId}` +
+    `&competencia=gte.${inicio}&competencia=lte.${fim}` +
+    `&importacao_id=in.(${importIds.join(',')})` +
+    `&order=competencia.desc`
+  ) || [];
+}
+
+async function _histOnFilterChange() {
+  if (!_histColab) return;
+  const { inicio, fim } = _histComputeRange();
+  if (inicio !== _histColab.inicio || fim !== _histColab.fim) {
+    const dados = await _histFetchDados(_histColab.colaborador_id, inicio, fim);
+    _histColab = { ..._histColab, dados, inicio, fim };
+  }
   _renderHistoricoBody();
 }
 
@@ -966,11 +1023,11 @@ function _renderHistoricoBody() {
   const all = _histColab.dados;
   const isGestor = _userPerfil === 'gestor';
 
-  // Anos e competências disponíveis
-  const anos = [...new Set(all.map(r => r.competencia?.substring(0, 4)).filter(Boolean))].sort().reverse();
-  const comps = all.map(r => r.competencia).filter(Boolean).sort().reverse();
+  // Anos e competências disponíveis — usa a lista completa do cache (fase 1), não só os dados carregados
+  const comps = _histColab.comps || [];
+  const anos  = [...new Set(comps.map(c => c.substring(0, 4)))].sort().reverse();
   const anoAtual = String(new Date().getFullYear());
-  const defAno = anos.includes(anoAtual) ? anoAtual : (anos[0] || anoAtual);
+  const defAno   = anos.includes(anoAtual) ? anoAtual : (anos[0] || anoAtual);
 
   // Lê estado atual dos filtros (ou defaults na primeira renderização)
   const modo = document.getElementById('histFiltroModo')?.value || 'ano';
@@ -1014,19 +1071,19 @@ function _renderHistoricoBody() {
     ${badgesHdr ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:14px">${badgesHdr}</div>` : ''}
 
     <div class="hist-filters">
-      <select id="histFiltroModo" class="hist-fsel" onchange="_renderHistoricoBody()">
+      <select id="histFiltroModo" class="hist-fsel" onchange="_histOnFilterChange()">
         <option value="ano" ${modo === 'ano' ? 'selected' : ''}>Por ano</option>
         <option value="intervalo" ${modo === 'intervalo' ? 'selected' : ''}>Intervalo</option>
       </select>
       ${modo === 'ano'
-        ? `<select id="histAnoSel" class="hist-fsel" onchange="_renderHistoricoBody()">${anoOpts}</select>`
+        ? `<select id="histAnoSel" class="hist-fsel" onchange="_histOnFilterChange()">${anoOpts}</select>`
         : `<span style="font-size:12px;color:var(--text-sec)">De</span>
-           <select id="histDeSel" class="hist-fsel" onchange="_renderHistoricoBody()">${compOpts(deSel)}</select>
+           <select id="histDeSel" class="hist-fsel" onchange="_histOnFilterChange()">${compOpts(deSel)}</select>
            <span style="font-size:12px;color:var(--text-sec)">até</span>
-           <select id="histAteSel" class="hist-fsel" onchange="_renderHistoricoBody()">${compOpts(ateSel)}</select>`
+           <select id="histAteSel" class="hist-fsel" onchange="_histOnFilterChange()">${compOpts(ateSel)}</select>`
       }
       <label style="display:flex;align-items:center;gap:5px;margin-left:auto;font-size:12px;color:var(--text-sec);cursor:pointer;white-space:nowrap">
-        <input type="checkbox" id="histComparar" ${comparar ? 'checked' : ''} onchange="_renderHistoricoBody()"> Comparar
+        <input type="checkbox" id="histComparar" ${comparar ? 'checked' : ''} onchange="_histOnFilterChange()"> Comparar
       </label>
     </div>
 
@@ -1036,18 +1093,18 @@ function _renderHistoricoBody() {
           <div class="hist-cmp-label" style="color:var(--blue)">Período A</div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             <span style="font-size:12px">De</span>
-            <select id="histAIni" class="hist-fsel" onchange="_renderHistoricoBody()">${compOpts(aIni)}</select>
+            <select id="histAIni" class="hist-fsel" onchange="_histOnFilterChange()">${compOpts(aIni)}</select>
             <span style="font-size:12px">até</span>
-            <select id="histAFim" class="hist-fsel" onchange="_renderHistoricoBody()">${compOpts(aFim)}</select>
+            <select id="histAFim" class="hist-fsel" onchange="_histOnFilterChange()">${compOpts(aFim)}</select>
           </div>
         </div>
         <div class="hist-cmp-col">
           <div class="hist-cmp-label" style="color:var(--purple)">Período B</div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             <span style="font-size:12px">De</span>
-            <select id="histBIni" class="hist-fsel" onchange="_renderHistoricoBody()">${compOpts(bIni)}</select>
+            <select id="histBIni" class="hist-fsel" onchange="_histOnFilterChange()">${compOpts(bIni)}</select>
             <span style="font-size:12px">até</span>
-            <select id="histBFim" class="hist-fsel" onchange="_renderHistoricoBody()">${compOpts(bFim)}</select>
+            <select id="histBFim" class="hist-fsel" onchange="_histOnFilterChange()">${compOpts(bFim)}</select>
           </div>
         </div>
       </div>
