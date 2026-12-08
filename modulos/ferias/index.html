@@ -6344,9 +6344,15 @@ async function aprovarPendente() {
         _perAltIdx = _matchesAlt[0].i;
       }
       _periosAlt[_perAltIdx] = { ..._periosAlt[_perAltIdx], inicio: _altMeta.novo_inicio, fim: _altMeta.novo_fim };
-      const patch = _altMeta.slot === 'p1'
-        ? { periodo1_inicio: _altMeta.novo_inicio, periodo1_fim: _altMeta.novo_fim, periodos: _periosAlt, status: 'Aprovado', obs_gestor: null }
-        : { periodo2_inicio: _altMeta.novo_inicio, periodo2_fim: _altMeta.novo_fim, periodos: _periosAlt, status: 'Aprovado', obs_gestor: null };
+      // Usa o id do período localizado (igual a salvarEditLanc) em vez do slot da solicitação,
+      // garantindo sincronia entre periodos[] e os campos flat mesmo após edição manual intermediária.
+      const _pidAlt = _periosAlt[_perAltIdx].id;
+      const _flatAlt = _pidAlt === 0
+        ? { periodo1_inicio: _altMeta.novo_inicio, periodo1_fim: _altMeta.novo_fim }
+        : _pidAlt === 1
+          ? { periodo2_inicio: _altMeta.novo_inicio, periodo2_fim: _altMeta.novo_fim }
+          : {};
+      const patch = { ..._flatAlt, periodos: _periosAlt, status: 'Aprovado', obs_gestor: null };
       await sbPatch('ferias', `id=eq.${reg._sbId}`, patch);
       reg._periodos = _periosAlt;
       // Atualizar local
