@@ -1920,13 +1920,21 @@ function _parsePDFPages(allPages, fileName) {
       col._mapKey = mapKey; // referência rápida para applyValueItems
     }
 
-    // Competência: busca "Inscrição MÊS/ANO" em qualquer linha
+    // Competência: busca em qualquer linha da página
     if (!competencia) {
       for (const line of pageLines) {
-        const m = (line.text || '').match(/Inscri[çc][ãa]o\s+([A-ZÁÉÍÓÚÂÊÔÃÕÇ]+)\s*\/\s*(\d{4})/i);
-        if (m) {
-          const mes = _MESES_PT[(m[1].toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, ''))];
-          if (mes) { competencia = `${m[2]}-${mes}`; break; }
+        const txt = line.text || '';
+        // Padrão 1: "Inscrição MÊS/ANO" (formato CADCALC pivot)
+        const m1 = txt.match(/Inscri[çc][ãa]o\s+([A-ZÁÉÍÓÚÂÊÔÃÕÇ]+)\s*\/\s*(\d{4})/i);
+        if (m1) {
+          const mes = _MESES_PT[m1[1].toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '')];
+          if (mes) { competencia = `${m1[2]}-${mes}`; break; }
+        }
+        // Padrão 2 (fallback): "MÊS/ANO" em cabeçalho de página (ex: "10/02/2025 10:27 JANEIRO/2025 Pag 1")
+        const m2 = txt.match(/\b([A-ZÁÉÍÓÚÂÊÔÃÕÇ]{4,})\s*\/\s*(\d{4})\b/i);
+        if (m2) {
+          const mes = _MESES_PT[m2[1].toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '')];
+          if (mes) { competencia = `${m2[2]}-${mes}`; break; }
         }
       }
     }
