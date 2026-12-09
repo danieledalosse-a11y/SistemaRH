@@ -334,6 +334,14 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .pnl-kpi-l{font-size:12px;font-weight:600;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pnl-kpi-v{font-size:22px;font-weight:700;color:#0B1B3F;letter-spacing:-0.02em;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pnl-kpi-row{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:3px}
+.pnl-kpi-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.pnl-kpi-tag{font-size:10.5px;font-weight:700;color:#1D4ED8;background:rgba(255,255,255,0.75);border:1px solid #D3E0FA;border-radius:6px;padding:1px 6px;margin-left:7px;vertical-align:4px;letter-spacing:0}
+.pnl-kpi-cmp{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:4px;font-size:12px;color:#64748B;font-variant-numeric:tabular-nums}
+.pnl-kpi-cmp .yr{font-weight:700;color:#8A94A6}
+.pnl-kpi-cmp .mm{font-size:10.5px;color:#A0AEC0}
+.pnl-pill{font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 8px}
+.pnl-pill.up{background:#DCF5E7;color:#047857}.pnl-pill.dn{background:#FDE3E3;color:#B91C1C}
+.pnl-kpi-sub{font-size:11.5px;color:#8A94A6;margin-top:4px}
 .pnl-kpi-d{font-size:11.5px;font-weight:700;white-space:nowrap;line-height:1.35}
 .pnl-kpi-d .vs{display:block;color:#8A94A6;font-weight:500;font-size:11px}
 .pnl-up{color:#059669}.pnl-dn{color:#DC2626}.pnl-neu{color:#8A94A6;font-weight:500}
@@ -959,7 +967,7 @@ function _pnlInit() {
   const comps = _getCompetencias(), anos = _pnlAnos();
   _pnl.ano = anos[0] || null;
   _pnl.cmpAno = anos[1] || null;
-  _pnl.cmp = !!_pnl.cmpAno;
+  _pnl.cmp = false; // comparação é escolha do usuário (+ Comparar)
   _pnl.mes = _pnl.fim = comps[0] || null;
   _pnl.ini = comps.filter(c => c.substring(0, 4) === _pnl.ano).slice(-1)[0] || comps[0] || null;
 }
@@ -1130,12 +1138,6 @@ function _pnlSpark(vals, cor) {
     <circle cx="${last[0]}" cy="${last[1]}" r="2.8" fill="${cor}" stroke="#fff" stroke-width="1.4"/></svg>`;
 }
 
-function _pnlDelta(a, b, semCmp) {
-  if (b == null || !b) return `<div class="pnl-kpi-d pnl-neu">${semCmp}</div>`;
-  const d = (a / b - 1) * 100;
-  return `<div class="pnl-kpi-d ${d >= 0 ? 'pnl-up' : 'pnl-dn'}">${d >= 0 ? '↑ +' : '↓ −'}${fmtN(Math.abs(d), 1)}%<span class="vs">vs. ${_pnlRotulo(true)}</span></div>`;
-}
-
 async function renderPainel() {
   const el = document.getElementById('painelContent');
   if (!_dataLoaded) {
@@ -1206,7 +1208,7 @@ function _pnlIco(t) {
 
 function _pnlDesenhar() {
   const el = document.getElementById('painelContent');
-  const { A, Bk, EvA, EvB, mesesEv, EmpA, EmpBk } = _pnl._view;
+  const { A, Bk, EvA, EvB, mesesEv, EmpA, EmpBk, mesesA } = _pnl._view;
   _pnl._tips = [];
   _pnlChips();
   // Sparklines: série mensal do contexto (ano / período) nos meses com dados
@@ -1218,19 +1220,34 @@ function _pnlDesenhar() {
     m: '<path d="M12 3v18M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/>',
     c: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'
   };
-  const kpi = (cls, ic, l, v, delta, spark) => `<div class="pnl-kpi ${cls}">
+  // Rótulo curto do período (etiqueta no KPI): ano, mês ou "período"
+  const curto = cmp => _pnl.modo === 'ano' ? _pnlRotulo(cmp) : _pnl.modo === 'mes' ? _pnlRotulo(cmp) : (cmp ? _pnlRotulo(true) : 'período');
+  const parcial = mesesA.length > 1 && A.comDados.length < mesesA.length;
+  const kpi = (cls, ic, l, v, vB, fmt, spark, semCmp) => {
+    let rodape;
+    if (Bk && vB) {
+      const d = (v / vB - 1) * 100;
+      rodape = `<div class="pnl-kpi-cmp"><span><span class="yr">${_pnlRotulo(true)}:</span> ${fmt(vB)}</span><span class="pnl-pill ${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '↑ +' : '↓ −'}${fmtN(Math.abs(d), 1)}%</span>${parcial ? `<span class="mm">mesmos ${A.comDados.length} meses</span>` : ''}</div>`;
+    } else rodape = `<div class="pnl-kpi-sub">${Bk ? `sem dados em ${_pnlRotulo(true)}` : semCmp}</div>`;
+    return `<div class="pnl-kpi ${cls}">
     <div class="pnl-kpi-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${ic}</svg></div>
-    <div class="pnl-kpi-txt"><div class="pnl-kpi-l">${l}</div><div class="pnl-kpi-v">${v}</div><div class="pnl-kpi-row">${delta}${spark}</div></div></div>`;
+    <div class="pnl-kpi-txt"><div class="pnl-kpi-top"><div class="pnl-kpi-l">${l}</div>${spark}</div>
+      <div class="pnl-kpi-v">${fmt(v)}${Bk ? `<span class="pnl-kpi-tag">${curto(false)}</span>` : ''}</div>${rodape}</div></div>`;
+  };
   const media = A.h ? A.v / A.h : 0, mediaB = Bk && Bk.h ? Bk.v / Bk.h : null;
+  const nM = A.comDados.length;
+  const desc = mesesA.length === 1 ? 'no mês' : parcial ? `${_MESES_CURTOS[_pnlM(A.comDados[0]) - 1]} a ${_MESES_CURTOS[_pnlM(A.comDados[nM - 1]) - 1]} · ${nM} ${nM === 1 ? 'mês' : 'meses'} com dados` : `${nM} meses com dados`;
+  const fB = v => fmtBRL(v), fH = v => fmtN(v) + 'h', fC = v => String(v);
   const kpis = `<div class="pnl-kpis">
-    ${kpi('green', ico.v, 'Total de HE (R$)', fmtBRL(A.v), _pnlDelta(A.v, Bk?.v, 'sem comparação'), _pnlSpark(serV, '#059669'))}
-    ${kpi('blue', ico.h, 'Total de horas', fmtN(A.h) + 'h', _pnlDelta(A.h, Bk?.h, 'sem comparação'), _pnlSpark(serH, '#2563EB'))}
-    ${kpi('purple', ico.m, 'Valor médio por hora', fmtBRL(media), _pnlDelta(media, mediaB, 'R$ ÷ horas'), _pnlSpark(serV.map((v, i) => serH[i] ? v / serH[i] : 0), '#7C3AED'))}
-    ${kpi('amber', ico.c, 'Colaboradores', String(A.colabs), _pnlDelta(A.colabs, Bk?.colabs, 'com HE no período'), _pnlSpark(serH, '#D97706'))}
+    ${kpi('green', ico.v, 'Total de HE (R$)', A.v, Bk?.v, fB, _pnlSpark(serV, '#059669'), desc)}
+    ${kpi('blue', ico.h, 'Total de horas', A.h, Bk?.h, fH, _pnlSpark(serH, '#2563EB'), desc)}
+    ${kpi('purple', ico.m, 'Valor médio por hora', media, mediaB, fB, _pnlSpark(serV.map((v, i) => serH[i] ? v / serH[i] : 0), '#7C3AED'), 'R$ ÷ horas')}
+    ${kpi('amber', ico.c, 'Colaboradores', A.colabs, Bk?.colabs, fC, _pnlSpark(serH, '#D97706'), 'com HE no período')}
   </div>`;
 
   const seg = (campo, atual, ops) => `<div class="pnl-seg sm">${ops.map(([k, l]) => `<button class="${atual === k ? 'on' : ''}" onclick="pnlSet('${campo}','${k}')">${l}</button>`).join('')}</div>`;
-  const leg = (a, b, extra = '') => `<div class="pnl-leg"><span><i style="background:${_PNL_C.A}"></i>${a}</span>${b ? `<span><i style="background:${_PNL_C.B}"></i>${b}</span>` : ''}${extra}</div>`;
+  const legL = (a, b, extra = '') => `<div class="pnl-leg"><span><svg width="22" height="8"><path d="M1 4h20" stroke="${_PNL_C.A}" stroke-width="2.6" stroke-linecap="round"/></svg>${a}</span>${b ? `<span><svg width="22" height="8"><path d="M1 4h20" stroke="#A9BCD9" stroke-width="2" stroke-dasharray="4 3"/></svg>${b}</span>` : ''}${extra}</div>`;
+  const legB = (a, b) => !b ? '' : `<div class="pnl-leg"><span><svg width="12" height="12"><rect x="1" y="1" width="10" height="10" rx="2.5" fill="${_PNL_C.A}"/></svg>${a}</span><span><svg width="12" height="12"><rect x="1" y="1" width="10" height="10" rx="2.5" fill="#E3ECFA" stroke="#9DB6DD" stroke-dasharray="2.5 1.8"/></svg>${b}</span></div>`;
   const temEv = mesesEv.some(c => (_pnl.modo !== 'mes' || c === _pnl.mes) && _pnlEventos(c).length);
   const evLeg = temEv ? `<span><svg width="10" height="12" viewBox="0 0 10 12"><path d="M1.5 0v12" stroke="#D97706" stroke-width="1.6"/><path d="M1.5 1h7l-2 2.6 2 2.6h-7z" fill="#F59E0B"/></svg>evento</span>` : '';
   const evA = _pnl.modo === 'mes' ? String(_pnlY(_pnl.mes)) : _pnlRotulo();
@@ -1240,13 +1257,13 @@ function _pnlDesenhar() {
     <div class="pnl-strip">${_pnlInsights(A, Bk)}</div>
     <div class="pnl-card pnl-full">
       <div class="pnl-card-h"><span class="pnl-card-t">${_pnlIco('cal')}Horas extras mês a mês<span class="pnl-hint">clique em um mês para abri-lo</span></span>${seg('mEv', _pnl.mEv, [['valor', 'Valor (R$)'], ['horas', 'Horas']])}</div>
-      ${leg(evA, evB, evLeg)}
+      ${(evB || evLeg) ? legL(evA, evB, evLeg) : ''}
       <div class="pnl-ev-wrap" id="pnlEvWrap">${_pnlEvChart()}</div>
     </div>
     <div class="pnl-grid">
       <div class="pnl-card">
         <div class="pnl-card-h"><span class="pnl-card-t">${_pnlIco('bar')}Horas extras por empresa<span class="pnl-hint">clique para filtrar</span></span>${seg('mEmp', _pnl.mEmp, [['valor', 'Valor (R$)'], ['horas', 'Horas'], ['media', 'Média/h']])}</div>
-        ${leg(_pnlRotulo(), EmpBk ? _pnlRotulo(true) : '')}${_pnlEmpChart(EmpA, EmpBk)}
+        ${legB(_pnlRotulo(), EmpBk ? _pnlRotulo(true) : '')}${_pnlEmpChart(EmpA, EmpBk)}
       </div>
       <div class="pnl-card">
         <div class="pnl-card-h"><span class="pnl-card-t">${_pnlIco('pie')}Tipo de HE<span class="pnl-hint">clique para ranquear</span></span><span class="pnl-card-s">% das horas</span></div>
@@ -1268,14 +1285,11 @@ function _pnlEmpChart(A, Bk) {
   const emps = Object.keys(A.porEmp).sort((a, b) => med(A.porEmp[b]) - med(A.porEmp[a]));
   const vals = emps.flatMap(e => [med(A.porEmp[e]), Bk ? med(Bk.porEmp[e]) : 0]);
   const { max, passo } = _histNiceMax(Math.max(...vals, 1) * 1.08);
-  const W = 760, L = m === 'horas' ? 54 : 78, T = 30, BH = 150, H = T + BH + 30, base = T + BH;
+  const W = 760, L = 8, T = 30, BH = 150, H = T + BH + 30, base = T + BH;
   const slot = (W - L) / emps.length, y = v => base - v / max * BH;
-  const eixo = v => m === 'horas' ? fmtN(v, 0) + 'h' : fmtBRL(v).replace(',00', '');
   let s = `<defs><linearGradient id="pnlBarA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3B82F6"/><stop offset="1" stop-color="#1D4ED8"/></linearGradient></defs>`;
-  for (let v = 0; v <= max + 1e-9; v += passo) {
-    s += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? '#E2E8F0' : '#F0F3F8'}" ${v ? 'stroke-dasharray="2 5"' : ''}/>`;
-    s += `<text x="${L - 12}" y="${y(v) + 4}" text-anchor="end" font-size="10.5" fill="#A0AEC0">${eixo(v)}</text>`;
-  }
+  // Sem escala numérica (os valores estão nos rótulos) — só grade discreta
+  [0, max / 2, max].forEach(v => { s += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? '#E6EBF2' : '#F2F5F9'}" ${v ? 'stroke-dasharray="2 6"' : ''}/>`; });
   emps.forEach((e, i) => {
     const cx = L + slot * i + slot / 2, a = med(A.porEmp[e]), b = Bk ? med(Bk.porEmp[e]) : null;
     const bw = Math.min(Bk ? slot * 0.3 : slot * 0.44, Bk ? 28 : 40);
@@ -1284,7 +1298,7 @@ function _pnlEmpChart(A, Bk) {
     const tip = `<div class="h">${e} · ${sel ? 'clique para remover o filtro' : 'clique para filtrar'}</div>` + _pnlTr('Valor', fmtBRL(o.v)) + _pnlTr('Horas', fmtN(o.h) + 'h')
       + (Bk ? _pnlTr(`vs. ${_pnlRotulo(true)}`, _pnlTd(med(o), med(Bk.porEmp[e])) || 'sem HE') : '') + _pnlTr('Participação', `${fmtN(A.v ? o.v / A.v * 100 : 0, 1)}% do valor`);
     s += `<g class="pnl-clk${_pnl.emp && !sel ? ' pnl-dim' : ''}" data-act="emp" data-v="${e}"${_pnlT(tip)}><rect x="${cx - slot / 2}" y="${T - 20}" width="${slot}" height="${BH + 44}" fill="transparent"/><rect x="${xa}" y="${y(a)}" width="${bw}" height="${Math.max(base - y(a), 0)}" rx="5" fill="url(#pnlBarA)"/>`;
-    if (Bk) s += `<rect x="${xb}" y="${y(b)}" width="${bw}" height="${Math.max(base - y(b), 0)}" rx="5" fill="${_PNL_C.B}"/>`;
+    if (Bk) s += `<rect x="${xb + 0.6}" y="${y(b) + 0.6}" width="${bw - 1.2}" height="${Math.max(base - y(b) - 1.2, 0)}" rx="4.5" fill="#E3ECFA" stroke="#9DB6DD" stroke-width="1.2" stroke-dasharray="3 2"/>`;
     const dimO = _pnl.emp && !sel ? ' opacity=".35"' : '';
     if (slot >= 64) {
       const two = Bk && slot >= 120, top = Math.min(y(a), Bk ? y(b) : y(a));
@@ -1327,21 +1341,19 @@ function _pnlEvChart() {
   const sA = mesesEv.map(c => EvA.comDados.includes(c) ? EvA.porMes[c][k] : null);
   const sB = EvB ? mesesEvB.map(c => EvB.comDados.includes(c) ? EvB.porMes[c][k] : null) : [];
   const { max, passo } = _histNiceMax(Math.max(...sA.filter(x => x != null), ...sB.filter(x => x != null), 1) * 1.1);
-  const W = 1200, L = isV ? 84 : 60, T = 44, BH = 200, base = T + BH, H = base + 46;
-  const n = mesesEv.length, st = (W - L - 24) / Math.max(n - 1, 1), X = i => L + 12 + st * i, Y = v => base - v / max * BH;
+  const W = 1200, L = EvB ? 58 : 16, T = 44, BH = 200, base = T + BH, H = base + (EvB ? 70 : 46);
+  const n = mesesEv.length, st = (W - L - 70) / Math.max(n - 1, 1), X = i => L + 12 + st * i, Y = v => base - v / max * BH;
   const fmt = v => isV ? fmtBRL(v) : `${fmtN(v)}h`;
   const selIdx = _pnl.modo === 'mes' ? mesesEv.indexOf(_pnl.mes) : -1;
   let s = `<defs><linearGradient id="pnlArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2563EB" stop-opacity=".14"/><stop offset="1" stop-color="#2563EB" stop-opacity="0"/></linearGradient></defs>`;
   if (selIdx >= 0) s += `<rect x="${X(selIdx) - Math.min(st / 2, 26)}" y="${T - 14}" width="${Math.min(st, 52)}" height="${BH + 14}" rx="10" fill="#2563EB" opacity=".06"/>`;
-  for (let v = 0; v <= max + 1e-9; v += passo) {
-    s += `<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v === 0 ? '#E2E8F0' : '#F0F3F8'}" ${v ? 'stroke-dasharray="2 5"' : ''}/>`;
-    s += `<text x="${L - 12}" y="${Y(v) + 4}" text-anchor="end" font-size="10.5" fill="#A0AEC0">${isV ? fmtBRL(v).replace(',00', '') : fmtN(v, 0) + 'h'}</text>`;
-  }
+  // Sem escala numérica (os valores estão nos rótulos) — só grade discreta
+  [0, max / 2, max].forEach(v => { s += `<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v === 0 ? '#E6EBF2' : '#F2F5F9'}" ${v ? 'stroke-dasharray="2 6"' : ''}/>`; });
   // Segmentos contínuos (quebra onde não há dados)
   const segs = ser => { const out = []; let cur = []; ser.forEach((v, i) => { if (v == null) { if (cur.length) out.push(cur); cur = []; } else cur.push([X(i), Y(v)]); }); if (cur.length) out.push(cur); return out; };
   if (EvB) {
-    segs(sB.slice(0, n)).forEach(p => s += `<path d="${_pnlCurva(p)}" fill="none" stroke="${_PNL_C.B}" stroke-width="2.2" stroke-linecap="round"/>`);
-    sB.forEach((v, i) => { if (v != null && i < n) s += `<circle cx="${X(i)}" cy="${Y(v)}" r="3" fill="#fff" stroke="#9DBCEB" stroke-width="1.8"/>`; });
+    segs(sB.slice(0, n)).forEach(p => s += `<path d="${_pnlCurva(p)}" fill="none" stroke="#A9BCD9" stroke-width="2" stroke-dasharray="6 5" stroke-linecap="round"/>`);
+    sB.forEach((v, i) => { if (v != null && i < n) s += `<circle cx="${X(i)}" cy="${Y(v)}" r="2.8" fill="#fff" stroke="#A9BCD9" stroke-width="1.6"/>`; });
   }
   segs(sA).forEach(p => {
     if (p.length > 1) s += `<path d="${_pnlCurva(p)} L${p[p.length - 1][0]},${base} L${p[0][0]},${base} Z" fill="url(#pnlArea)"/>`;
@@ -1366,6 +1378,24 @@ function _pnlEvChart() {
     } else if (a != null) s += lbl(X(i), Y(a) - 12, fmt(a), true, i === iPk);
     else if (b != null) s += lbl(X(i), Y(b) - 10, fmt(b), false, false);
   });
+  // Selos com o ano no fim de cada linha (identificação sem depender da cor)
+  const fimA = sA.reduce((u, v, i) => v != null ? i : u, -1), fimB = EvB ? sB.slice(0, n).reduce((u, v, i) => v != null ? i : u, -1) : -1;
+  const anoA = String(_pnlY(mesesEv[n - 1])), anoB = EvB ? String(_pnlY(mesesEvB[mesesEvB.length - 1])) : '';
+  let yA = fimA >= 0 ? Y(sA[fimA]) : 0, yB = fimB >= 0 ? Y(sB[fimB]) : 0;
+  if (fimA >= 0 && fimB >= 0 && fimA === fimB && Math.abs(yA - yB) < 24) { const m = (yA + yB) / 2, up = yA <= yB; yA = m + (up ? -12 : 12); yB = m + (up ? 12 : -12); }
+  const selo = (x, y, t, main) => `<rect x="${x + 12}" y="${y - 10}" width="42" height="20" rx="10" fill="${main ? _PNL_C.A : '#EEF2F8'}"${main ? '' : ' stroke="#C9D5E6"'}/><text x="${x + 33}" y="${y + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${main ? '#fff' : '#64748B'}">${t}</text>`;
+  if (fimB >= 0) s += selo(X(fimB), yB, anoB, false);
+  if (fimA >= 0) s += selo(X(fimA), yA, anoA, true);
+  // Linha de variação sob os meses (só com comparação)
+  if (EvB) {
+    s += `<text x="${L - 6}" y="${base + 39}" text-anchor="end" font-size="9.5" fill="#A0AEC0">vs. ${anoB}</text>`;
+    mesesEv.forEach((c, i) => {
+      const a = sA[i], b = sB[i];
+      if (a == null || !b) return;
+      const d = (a / b - 1) * 100;
+      s += `<text x="${X(i)}" y="${base + 39}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${d >= 0 ? '#059669' : '#DC2626'}">${d >= 0 ? '↑' : '↓'} ${fmtN(Math.abs(d), 0)}%</text>`;
+    });
+  }
   const passoLbl = Math.ceil(n / 12), anual = _pnl.modo !== 'periodo';
   mesesEv.forEach((c, i) => {
     if (i % passoLbl) return;
@@ -1389,7 +1419,7 @@ function _pnlEvChart() {
     if (_pnl.modo === 'mes' && i !== selIdx) return;
     const evs = _pnlEventos(c);
     if (!evs.length) return;
-    const fx = X(i) - 3, fy = base + 27;
+    const fx = X(i) - 3, fy = base + (EvB ? 49 : 27);
     const tipEv = `<div class="h">${fmtComp(c)} · ${evs.length} ${evs.length === 1 ? 'evento' : 'eventos'}</div>` +
       evs.map(e => `<div>${e.titulo} <span style="color:#A9BEE6">· ${_pnlEvLocal(e)} · ${_pnlData(e.data_inicio)}${e.data_fim && e.data_fim !== e.data_inicio ? ' a ' + _pnlData(e.data_fim) : ''}</span></div>`).join('');
     s += `<g class="pnl-flag"${_pnlT(tipEv)}>
