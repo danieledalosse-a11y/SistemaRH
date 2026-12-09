@@ -65,12 +65,19 @@ Limpeza (migration 155, 09/12/2026): 2.048 entradas `he_importacao` removidas de
 | Tabela | SELECT | INSERT | UPDATE | DELETE |
 |---|---|---|---|---|
 | `he_registros` | rh/admin e diretoria: tudo (inclui demitidos); gestor: só `colaborador_id IN auth_gestor_equipe_ids()` (equipe ATUAL ativa) | rh/admin | — | ninguém |
-| `he_importacoes` | todo authenticated (fechar na Etapa 2) | rh/admin | rh/admin | ninguém |
+| `he_importacoes` | authenticated só colunas sem totais (privilégio de coluna, migration 156); totais só via `he_fn_historico_importacoes` (rh/admin/diretoria) | rh/admin | rh/admin | ninguém |
 | `he_config` | authenticated (não anon) | — | rh/admin | — |
 
 - Decisão: gestor vê só a equipe atual — NÃO reconstruir histórico de vínculos gestor×colaborador.
-- Gestor PODE e DEVE ver R$ da própria equipe (custo). Liberação na tela = **Etapa 2** (pendente).
-- **Etapa 2 pendente:** migration nova com view `he_importacoes_resumo` (id, competencia, param_empresa_id, versao, ativo, importado_em — sem totais) + fechar SELECT de `he_importacoes` a rh/admin/diretoria, NO MESMO deploy em que `ficha-data.js loadHE` e o módulo passam a ler a view; remover os checks `isGestor` que escondem R$ e mostrar o seletor Horas|Valor ao gestor.
+- Gestor vê R$ da própria equipe atual (Etapa 2 ✅ 09/12/2026, commit 278ece9, validada pela Dani como admin).
+
+### Acesso ao módulo (Etapa 2)
+- `guardModulo('horasextras')` no topo (permissoes.js): entra admin sempre; demais só com `horasextras` em `usuarios_perfil.acesso_modulos`.
+- Liberação é **individual pelo RH em Parâmetros** (`MODULOS_SISTEMA` inclui `horasextras`). Nunca liberar perfis no código nem automaticamente.
+- Abas: Painel/Colaboradores/Análise = todos autorizados; Eventos = rh/admin/diretoria; Importação = rh/admin (ambas `hidden` por padrão).
+- **Status (09/12/2026): módulo em construção — só admin acessa.** Dani libera RH/diretoria/gestores quando o módulo estiver validado; o primeiro gestor liberado serve de teste visual (R$ + restrição à equipe).
+- `he_importacoes`: nunca usar `select=*` (quebra pelo privilégio de coluna). Coluna nova só fica legível se entrar no GRANT. Histórico de Importações usa `GET /rest/v1/rpc/he_fn_historico_importacoes?p_limite=100`.
+- Sem checks `isGestor` escondendo valores — a restrição é do banco (RLS 150).
 
 **Chave:** a desativação (`ativo=false`) é por `(competencia, param_empresa_id)` — empresas diferentes COEXISTEM na mesma competência. Reimportar a mesma empresa substitui apenas ela.
 
@@ -619,7 +626,7 @@ Aprovado pela Dani após mockups. Objetivo: tudo em uma vista, lançamentos vis�
 - KPIs grandes com decorações; composição em barra única com legendas em colunas iguais.
 
 ### Regras permanentes
-- Gestor vê R$ da própria equipe (regra de negócio). Hoje a tela ainda esconde R$ via `isGestor` — remover na Etapa 2
+- Gestor vê R$ da própria equipe atual; restrição garantida pelo banco, não pela tela
 - DSR não aparece nos cards de tipo HE — campo separado `dsr_quant`/`dsr_valor`
 - Não criar tabela ou RPC no banco para esta feature
 - Mês por extenso sem o ano nas linhas da tabela
