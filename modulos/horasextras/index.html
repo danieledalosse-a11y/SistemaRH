@@ -334,6 +334,7 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 /* Tabela de lançamentos */
 .hist-tab{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
 .hist-tab th{font-size:10.5px;font-weight:600;color:#8A94A6;text-transform:uppercase;letter-spacing:0.04em;text-align:right;padding:9px 18px;border-bottom:1px solid #E6ECF5;white-space:nowrap}
+.hist-tab th:not(:first-child),.hist-tab td:not(:first-child){width:118px}
 .hist-tab td{padding:9px 18px;text-align:right;border-bottom:1px solid #F1F5F9;color:#334155;white-space:nowrap}
 .hist-tab th:first-child,.hist-tab td:first-child{text-align:left}
 .hist-tab tbody tr:nth-child(even){background:#FAFBFD}
@@ -342,7 +343,8 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .hist-tab td.tot{font-weight:700;color:#0F172A}
 .hist-tab td.val{font-weight:600;color:#047857}
 .hist-tab tr.pico{background:#EEF4FE !important}
-.hist-pico-tag{font-size:10px;font-weight:600;color:#1D4ED8;background:#DBE8FD;border-radius:999px;padding:2px 8px;margin-left:8px}
+.hist-tab tr.pico .hist-pico-tag{display:inline}
+.hist-pico-tag{display:none;font-size:10px;font-weight:600;color:#1D4ED8;background:#DBE8FD;border-radius:999px;padding:2px 8px;margin-left:8px}
 .hist-unid{font-size:10px;font-weight:600;color:#64748B;background:#E8EEF6;border-radius:6px;padding:2px 7px;margin-left:8px}
 @media(max-width:860px){.hist-mid{grid-template-columns:1fr}}
 @media(max-width:720px){.hist-kpi-strip{grid-template-columns:1fr}.hist-header-filters{margin:12px 0 0;justify-content:flex-start}}
@@ -1319,8 +1321,8 @@ function _histKpisHtml(regs, tipos, totalH, totalV, pico, media) {
   const kpiValor = card('hist-kpi-card-green','hist-kpi-icon-green',icoCifrao,
     'Total de Valor', fmtBRL(totalV), `Média: ${fmtBRL(media)}/mês`);
   const kpiPicoCard = pico ? card('hist-kpi-card-purple','hist-kpi-icon-purple',icoAlerta,
-    'Mês de Pico', fmtComp(pico.competencia),
-    `${fmtBRL(pico.total_valor)} · ${fmtN(pico.total_quant)}h`) : '';
+    'Mês de Pico', '<span id="histPicoMes">—</span>',
+    '<span id="histPicoSub"></span>') : '';
 
   return `<div class="hist-kpi-strip" >
     ${kpiHoras}
@@ -1391,6 +1393,27 @@ function _histDesenharGrafico() {
   document.getElementById('histSegValor')?.classList.toggle('on', modo === 'valor');
   document.getElementById('histSegHoras')?.classList.toggle('on', modo === 'horas');
   box.innerHTML = _histChartHtml(_histColab._view.regs, _histColab._view.regsB, modo);
+  _histAtualizarPico(modo);
+}
+
+// Pico segue o modo do gráfico: Horas → mais horas; Valor → maior valor.
+// Mesmo critério no KPI, na barra destacada e na etiqueta da tabela.
+function _histPico(regs, modo) {
+  if (!regs.length) return null;
+  const med = r => modo === 'valor' ? (r.total_valor || 0) : (r.total_quant || 0);
+  return regs.reduce((mx, r) => med(r) > med(mx) ? r : mx, regs[0]);
+}
+
+function _histAtualizarPico(modo) {
+  const pico = _histPico(_histColab?._view?.regs || [], modo);
+  const mesEl = document.getElementById('histPicoMes');
+  const subEl = document.getElementById('histPicoSub');
+  if (pico && mesEl) mesEl.textContent = fmtComp(pico.competencia);
+  if (pico && subEl) subEl.textContent = modo === 'valor'
+    ? `${fmtBRL(pico.total_valor)} · ${fmtN(pico.total_quant)}h`
+    : `${fmtN(pico.total_quant)}h · ${fmtBRL(pico.total_valor)}`;
+  document.querySelectorAll('.hist-tab tr[data-comp]').forEach(tr =>
+    tr.classList.toggle('pico', !!pico && tr.dataset.comp === pico.competencia));
 }
 
 function histSetChartMode(mode) {
@@ -1471,16 +1494,14 @@ function _histAccHtml(regs) {
     const temDsr = lista.some(r => (r.dsr_quant || 0) > 0);
     const unidades = [...new Set(lista.map(r => r.importacao?.empresa?.nome_simplificado).filter(Boolean))];
     const unicaUnid = unidades.length === 1;
-    const medPico = r => r.total_valor || 0;
-    const iPico = lista.reduce((mi, r, i) => medPico(r) > medPico(lista[mi]) ? i : mi, 0);
 
     const linhas = lista.map((r, i) => {
       const mes = _MESES_EXTENSO[parseInt(r.competencia.substring(5, 7)) - 1];
       const unid = !unicaUnid && r.importacao?.empresa?.nome_simplificado
         ? `<span class="hist-unid">${r.importacao.empresa.nome_simplificado}</span>` : '';
-      const pico = i === iPico ? '<span class="hist-pico-tag">pico</span>' : '';
+      const pico = '<span class="hist-pico-tag">pico</span>';
       const cel = k => { const q = r.percentuais?.[k]?.quant || 0; return `<td>${q ? fmtN(q) + 'h' : '<span style="color:#CBD5E1">—</span>'}</td>`; };
-      return `<tr class="${i === iPico ? 'pico' : ''}">
+      return `<tr data-comp="${r.competencia}">
         <td class="mes">${mes}${pico}${unid}</td>
         ${tiposAno.map(cel).join('')}
         ${temDsr ? `<td>${(r.dsr_quant || 0) ? fmtN(r.dsr_quant) + 'h' : '<span style="color:#CBD5E1">—</span>'}</td>` : ''}
