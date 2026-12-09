@@ -649,4 +649,11 @@ Código: bloco `// ─── Estado do Painel` até o comentário `ABA COLABORAD
 - Dicas "clique para…" (`.pnl-hint`) só aparecem ao passar sobre o card. Rótulos fixos continuam obrigatórios.
 - Insights clicáveis: mês de pico (mes), empresa (emp), colaborador líder (colab).
 
+**Comparação clara (09/12, commit 12b18ff) ✅ — regras permanentes:**
+- Painel ABRE SEM comparação (`_pnlInit` → `cmp=false`), no último ano com dados; "+ Comparar" ativa (sugere ano anterior).
+- KPI: valor principal + etiqueta `.pnl-kpi-tag` do período; abaixo `.pnl-kpi-cmp` = "‹período comparado›: valor" + selo `.pnl-pill` up/dn + "mesmos N meses" se parcial. Sem comparação: `.pnl-kpi-sub` com meses cobertos. Sparkline no topo do card. (`_pnlDelta` removido.)
+- Sem escala numérica nos gráficos (valores estão nos rótulos); só 3 linhas de grade discretas (0, metade, máximo).
+- Ano comparado SEMPRE diferenciado sem depender de cor: linha tracejada `#A9BCD9` (rótulos menores/claros), barras claras com contorno tracejado; selos com o ano no fim de cada linha (afastam-se se coincidirem); legendas desenham a série (`legL` linha sólida/tracejada, `legB` barra cheia/contornada).
+- Linha de variação "vs. ‹ano›" sob os meses (↑/↓ % verde/vermelho) quando há comparação; bandeirinhas de eventos descem (fy = base+49) e o SVG cresce (H = base+70).
+
 **Próxima etapa:** (3) alertas de concentração de horas (limite configurável pelo RH) — regras a definir. Pendentes: agrupamento por 7 "empresas de atuação" (regra do Férias), Exportar.
