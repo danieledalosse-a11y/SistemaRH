@@ -623,6 +623,14 @@ Aprovado pela Dani após mockups. Objetivo: tudo em uma vista, lançamentos vis�
 - **Composição:** rodapé "Xh em HE · sem DSR (Yh)" — DSR entra no Total de Horas mas não é tipo de HE. Espaço vazio quando há poucos tipos: aceito pela Dani, não mexer.
 - **Footer** `#drawerFooterHist`: info à esquerda; "Exportar Relatório" (ainda `toast('Em breve')`) e "Fechar".
 
+### Histórico de Importações — cascata (09/12/2026, commit 3299ef6) ✅ em produção
+Aba Importação, `renderHistoricoImportacoes()`. Hierarquia **Ano → Mês → Empresa** (3 níveis; detalhes ficam na linha da empresa — 4º nível foi descartado por excesso de cliques).
+- Dados: `GET rpc/he_fn_historico_importacoes?p_limite=500` (todas as versões; função limita a 500 — se atingir, `console.warn`; ampliar a função via migration).
+- **Ano:** reaproveita `.hist-year-block/.hist-year-btn/.hist-year-ano/.hist-year-lbl/.hist-year-h/.hist-year-v` + `toggleHistYear`. Mais recente aberto mostrando só os meses. Totais = só versões ativas (batem com o Painel).
+- **Mês** `.imp-mes`/`.imp-mes-btn` (recolhido): nome, "X de Y empresas" (Y = empresas que já tiveram alguma importação), indicador `.imp-tag-ok` "todas ativas" / `.imp-tag-re` "N reimportadas" / `.imp-tag-wa` "faltam: …", totais.
+- **Empresas** `.imp-tab`: Empresa, Colabs, Horas, Valor, Versão, Importado em/por — só versão ativa; se houver substituídas, botão `.imp-vbtn` "vN ▸" → `toggleImpVersoes(id, btn)` mostra `tr.imp-old` em cinza.
+- CSS: chevron do ano usa seletor filho (`.hist-year-block.open > .hist-year-btn .hist-year-chev`) para não girar os chevrons dos meses.
+
 ### Rejeitado pela Dani (não repetir)
 - Linha de valores abaixo dos meses / tooltip como solução principal ("poluiu").
 - KPIs grandes com decorações; composição em barra única com legendas em colunas iguais.
