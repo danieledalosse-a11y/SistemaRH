@@ -639,4 +639,14 @@ Código: bloco `// ─── Estado do Painel` até o comentário `ABA COLABORAD
 
 **Ranking:** top 10 + "Ver todos", Horas|Valor, foto/iniciais, cargo · empresa, barra proporcional, variação vs. comparado ("novo" se não tinha HE), clique → `abrirHistoricoColab(id)`. Rodapé: % dos 10 primeiros.
 
-**Próximas etapas aprovadas:** (2) gráficos clicáveis filtrando o painel + etiquetas de filtros ativos removíveis + tooltips; (3) alertas de concentração de horas (limite configurável pelo RH) — regras a definir. Pendentes: agrupamento por 7 "empresas de atuação" (regra do Férias), Exportar.
+**Etapa 2 — Painel explorável (09/12, commit 713ea82) ✅:**
+- Estado extra: `_pnl.tipo` (chave '50'|'100'|'DSR'…; só reordena o ranking, NUNCA altera totais) e `_pnl.voltar` (modo anterior quando o mês foi aberto por clique; `pnlSet('modo')` zera).
+- Ações: `_pnlAct(a,v)` — `emp` (por nome → id; clicar de novo remove), `mes` → `pnlMes(c)` (abre modo Mês; mesmo mês de novo volta), `tipo`, `colab` → `abrirHistoricoColab`. `pnlLimpar('mes'|'emp'|'tipo'|'all')`.
+- Delegação única `_pnlLigar(el)`: elementos com `data-act`/`data-v` (clique) e `data-tip` (índice em `_pnl._tips`, preenchido por `_pnlT(html)`; zera a cada `_pnlDesenhar`). Um só `#pnlTip` dentro de `#painelContent` (position:relative). Não usar `<title>` nem `onmouseenter` inline no painel.
+- Empresa filtrada: KPIs/mensal/ranking usam só ela, mas o gráfico de empresas recebe `EmpA/EmpBk` (todas, via `_pnlFetch(r, '')`) com as demais esmaecidas (`.pnl-dim`). Barra superior sincroniza (fonte única `_pnl.emp`).
+- `_pnlAgg.porColab[ck].t` = horas por tipo (+ DSR) para o ranking por tipo.
+- `#pnlCtx`: sem filtro = linha de contexto; com filtro = etiquetas `.pnl-chip` removíveis + "Limpar tudo" (≥2) via `_pnlChips()`.
+- Dicas "clique para…" (`.pnl-hint`) só aparecem ao passar sobre o card. Rótulos fixos continuam obrigatórios.
+- Insights clicáveis: mês de pico (mes), empresa (emp), colaborador líder (colab).
+
+**Próxima etapa:** (3) alertas de concentração de horas (limite configurável pelo RH) — regras a definir. Pendentes: agrupamento por 7 "empresas de atuação" (regra do Férias), Exportar.
