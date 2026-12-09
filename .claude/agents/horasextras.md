@@ -580,20 +580,68 @@ Nunca filtrar competências no cliente — usar `competencia=gte/lte` no banco.
 | `toggleHistYear(id)` | Expande/recolhe bloco de ano (todos fechados por padrão) |
 | `toggleHistAcc(id)` | Expande/recolhe item de mês |
 
-### Visual
-- **Header:** foto do colaborador (ou avatar com iniciais), nome, cargo, empresa
-- **KPIs:** cards premium `hist-kpi-card` — Total Horas, Total Valor, Mês de Pico; cards secundários por tipo HE (50%, 70%, etc.)
-- **Gráfico SVG:** evolução mensal; toggle Valor/Horas; rótulos em `rgba(15,23,42,0.75)` (quase preto)
-- **Accordion:** agrupado por ano → mês; todos os anos fechados por padrão; tabela com `overflow-x:auto`
-- **Comparação:** checkbox ativa dois seletores De/Até independentes; gráfico com duas séries
+### Visual premium (redesign dez/2026, commits 28fbd8c→35d9d37) ✅ em produção
+
+**Modal:** `max-width:860px`, `border-radius:16px`. Drawer body `padding:0`.
+
+**Header** (`.hist-header`):
+- Fundo: `linear-gradient(160deg,#EBF0FB 0%,#DBEAFE 100%)`, `border-bottom:1px solid #c7d7f5`
+- Foto/avatar 72px, borda branca 3px, sombra suave
+- Layout `space-between`: coluna esquerda (foto+nome/cargo), coluna direita (filtros Por Ano / Ano / Comparar)
+- Cargo: ícone SVG de briefcase antes do texto (`stroke="#64748B"`)
+- Botão fechar: círculo `rgba(255,255,255,0.7)`, `top:14px right:14px`
+
+**KPI cards** (`.hist-kpi-strip` grid `repeat(3,1fr)`):
+- Layout interno: `flex-direction:row`, ícone à esquerda, texto à direita
+- Fundo colorido por card:
+  - Total Horas: `.hist-kpi-card-blue` → `linear-gradient(135deg,#EFF6FF,#DBEAFE)`
+  - Total Valor: `.hist-kpi-card-green` → `linear-gradient(135deg,#F0FDF4,#DCFCE7)`
+  - Mês de Pico: `.hist-kpi-card-amber` → `linear-gradient(135deg,#FFF7ED,#FEF3C7)`
+- Ícone: círculo 44px, cores `#BFDBFE`/`#BBF7D0`/`#FDE68A`
+- Label: `font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; color:#64748B`
+- Número: `.hist-kpi-h` `font-size:22px; font-weight:700`
+- Subtexto: `.hist-kpi-sub` `font-size:11px`
+
+**Tipos de HE** (`.hist-tipos-row`): prefixo `"Tipos de HE:"` antes das bolinhas coloridas
+
+**Gráfico SVG** (função `_histChartHtml`):
+- Dimensões: `LBL_VAL_H=20`, `BAR_H=100`, `MES_H=16`, `H=136`
+- Barras: `fill="#60A5FA"`, pico `fill="#2563EB"`, `rx="4"`
+- Horas DENTRO das barras: `fill="#fff"`, `font-weight:600`, `y = yBarBot - 6`, só se `bh >= 18`
+- Valor R$ SÓ NA BARRA DO PICO: `fill="#059669"`, `y = LBL_VAL_H - 5`
+- Linha de valor: `lineY = LBL_VAL_H + (BAR_H - barHeight)` — segue topo exato de cada barra
+- Pontos da linha: `r=3`, `fill="#fff"`, `stroke="#1E40AF"`, `stroke-width:1.8`
+- Meses abaixo: `fill="#94A3B8"`, `font-size:10`
+- Título "Evolução Mensal" com ícone SVG de barras crescentes; legenda à direita
+
+**Accordion Lançamentos:**
+- Título com ícone de documento; resumo do período à direita
+- Bloco de ano: `.hist-year-block`, cabeçalho `.hist-year-btn`, fundo `var(--bg)`
+- Linhas de mês: nome por extenso SEM o ano (ex: "Dezembro", não "Dez 2025")
+- Indentação `padding-left:28px` nas linhas de mês
+- Badge de empresa/unidade: pill cinza `background:#F1F5F9; border-radius:4px; padding:2px 6px`
+
+**Footer fixo** (`#drawerFooterHist`, fora do `drawerBody`):
+- Info "ⓘ Dados referentes às importações de Horas Extras" à esquerda
+- Botão "Exportar Relatório" (outline) + botão "Fechar" (azul `#1849A9`) à direita
+- `display:flex` ativado em `abrirHistoricoColab`, ocultado em `fecharDrawer`
+
+**Fundo do conteúdo:** `background:#F8FAFF` no div interno de padding
 
 ### Classes CSS principais
 ```
-.hist-kpi-strip, .hist-kpi-card, .hist-kpi-card.destaque, .hist-kpi-h
+.hist-header, .hist-header-close, .hist-header-top, .hist-header-foto, .hist-header-avatar
+.hist-header-nome, .hist-header-sub, .hist-header-filters, .hist-fsel
+.hist-kpi-strip, .hist-kpi-card, .hist-kpi-card-blue/green/amber
+.hist-kpi-icon, .hist-kpi-icon-blue/green/amber, .hist-kpi-text, .hist-kpi-h, .hist-kpi-label, .hist-kpi-sub
+.hist-tipos-row, .hist-chart-wrap, .hist-chart-legenda, .hist-chart-leg-item
 .hist-year-block, .hist-year-btn, .hist-year-body, .hist-year-block.open .hist-year-body
+.hist-acc-row, .hist-acc-btn, .hist-acc-chevron, .hist-acc-body
 ```
 
 ### Regras permanentes
 - Perfil `_userPerfil` controla visibilidade de valores monetários (gestor vê horas, não R$)
 - DSR não aparece nos cards de tipo HE — campo separado `dsr_quant`/`dsr_valor`
 - Não criar tabela ou RPC no banco para esta feature
+- Rótulo R$ só no pico; horas dentro das barras (branco); linha segue topo das barras
+- Mês por extenso sem o ano nas linhas do accordion
