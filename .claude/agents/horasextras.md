@@ -199,8 +199,8 @@ const evsComp = _allEventos.filter(e => e.ativo && _eventoCobreComp(e, comp));
 Checkbox "Exibir eventos e ocorrências" com estado em localStorage(`he_exibir_eventos`).
 
 ### Integração com aba Painel
-Eventos aparecem no Painel via `_pnlEventos(comp)` (ver seção "Painel — dashboard"). Comparação por TEXTO (`data_inicio <= 'AAAA-MM-31' && data_fim >= 'AAAA-MM-01'`), não `_eventoCobreComp`.
-⚠️ `_eventoCobreComp` (usado na Análise) tem bug de fuso: `new Date('AAAA-MM-DD')` é UTC e em UTC-3 um evento do dia 1º escorrega para o mês anterior. Correção pendente de aprovação da Dani.
+Eventos aparecem no Painel via `_pnlEventos(comp)`, que reutiliza `_eventoCobreComp` (fonte única para Painel e Análise).
+`_eventoCobreComp` compara datas como TEXTO: `data_inicio <= 'AAAA-MM-31' && (data_fim||data_inicio) >= 'AAAA-MM-01'`. Corrigido em 09/12 (commit 69ca8c5): a versão antiga usava `new Date('AAAA-MM-01')` (UTC) e em UTC-3 calculava o mês ANTERIOR — eventos sumiam da Análise. Regra: nunca usar `new Date('AAAA-MM-DD')` para comparar datas puras no módulo.
 
 ## Parser PDF — `_parsePDFPages`
 
