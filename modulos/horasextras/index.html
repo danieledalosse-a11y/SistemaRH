@@ -6,6 +6,8 @@
 <title>Horas Extras — Sistema RH</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="../../permissoes.js"></script>
+<script>guardModulo('horasextras');</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
 <style>
@@ -370,7 +372,7 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
     <button class="tab active" onclick="showTab('painel',this)">Painel</button>
     <button class="tab" onclick="showTab('colaboradores',this)">Colaboradores</button>
     <button class="tab" onclick="showTab('analise',this)">Análise</button>
-    <button class="tab" id="tabEventos" onclick="showTab('eventos',this)">Eventos</button>
+    <button class="tab hidden" id="tabEventos" onclick="showTab('eventos',this)">Eventos</button>
     <button class="tab hidden" id="tabImportacao" onclick="showTab('importacao',this)">Importação</button>
   </div>
 </div>
@@ -710,7 +712,7 @@ async function loadData() {
 
   const [emps, importacoes, eventos, cfg, colabs] = await Promise.all([
     sbGet('/rest/v1/param_empresa?select=*&ativo=eq.true&order=ordem'),
-    sbGet('/rest/v1/he_importacoes?ativo=eq.true&select=*,empresa:param_empresa(nome_simplificado)&order=competencia.desc,importado_em.desc'),
+    sbGet('/rest/v1/he_importacoes?ativo=eq.true&select=id,competencia,param_empresa_id,versao,ativo,importado_em,empresa:param_empresa(nome_simplificado)&order=competencia.desc,importado_em.desc'),
     sbGet('/rest/v1/he_eventos?select=*,empresa:param_empresa(nome_simplificado)&order=data_inicio.desc'),
     sbGet('/rest/v1/he_config?id=eq.1&select=dados&limit=1'),
     sbGet('/rest/v1/colaboradores?select=id,nome,matricula,empresa_registro,cargo,ativo,foto_url&order=nome')
@@ -1123,7 +1125,6 @@ async function _histOnFilterChange() {
 function _renderHistoricoBody() {
   if (!_histColab) return;
   const all = _histColab.dados;
-  const isGestor = _userPerfil === 'gestor';
 
   // Anos e competências disponíveis — usa a lista completa do cache (fase 1), não só os dados carregados
   const comps = _histColab.comps || [];
@@ -1196,7 +1197,7 @@ function _renderHistoricoBody() {
   const resumoPeriodo = regs.length
     ? `<span style="margin-left:auto;display:flex;gap:8px;align-items:center">
         <span class="hist-pill-gray">${regs.length} ${regs.length===1?'mês':'meses'} · ${fmtN(totalH)}h</span>
-        ${!isGestor ? `<span class="hist-pill-green"><span class="hist-pill-green-ico"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>${fmtBRL(totalV)}</span>` : ''}
+        <span class="hist-pill-green"><span class="hist-pill-green-ico"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>${fmtBRL(totalV)}</span>
       </span>`
     : '';
 
@@ -1249,10 +1250,10 @@ function _renderHistoricoBody() {
           <svg width="16" height="16" viewBox="0 0 24 24" fill="#2563EB"><rect x="3" y="13" width="4" height="8" rx="1"/><rect x="10" y="8" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>
           Evolução Mensal
         </span>
-        ${!isGestor ? `<div class="hist-seg" role="group" aria-label="Medida do gráfico">
+        <div class="hist-seg" role="group" aria-label="Medida do gráfico">
           <button id="histSegHoras" onclick="histSetChartMode('horas')">Horas</button>
           <button id="histSegValor" onclick="histSetChartMode('valor')">Valor</button>
-        </div>` : ''}
+        </div>
       </div>
       <div id="histChartBox"></div>
     </div>
@@ -1280,7 +1281,6 @@ const _fmtCompExtenso = comp => comp ? `${_MESES_EXTENSO[parseInt(comp.substring
 
 function _histKpisHtml(regs, tipos, totalH, totalV, pico, media) {
   if (!regs.length) return `<div class="hist-kpi-strip"><div class="hist-kpi-card hist-kpi-card-blue" style="grid-column:1/-1;justify-content:center;color:var(--text-ter);font-size:13px;padding:24px">Nenhum lançamento no período</div></div>`;
-  const isGestor = _userPerfil === 'gestor';
 
   const totTipos = {};
   for (const t of tipos) totTipos[t] = { quant: 0, valor: 0 };
@@ -1312,11 +1312,11 @@ function _histKpisHtml(regs, tipos, totalH, totalV, pico, media) {
     'Total de Valor', fmtBRL(totalV), `Média: ${fmtBRL(media)}/mês`);
   const kpiPicoCard = pico ? card('hist-kpi-card-purple','hist-kpi-icon-purple',icoAlerta,
     'Mês de Pico', fmtComp(pico.competencia),
-    isGestor ? `${fmtN(pico.total_quant)}h` : `${fmtBRL(pico.total_valor)} · ${fmtN(pico.total_quant)}h`) : '';
+    `${fmtBRL(pico.total_valor)} · ${fmtN(pico.total_quant)}h`) : '';
 
-  return `<div class="hist-kpi-strip" style="${isGestor ? 'grid-template-columns:repeat(2,1fr)' : ''}">
+  return `<div class="hist-kpi-strip" >
     ${kpiHoras}
-    ${!isGestor ? kpiValor : ''}
+    ${kpiValor}
     ${kpiPicoCard}
   </div>`;
 }
@@ -1339,7 +1339,6 @@ function _histTemComp(regs, tipos) {
 }
 
 function _histComposicaoHtml(regs, tipos) {
-  const isGestor = _userPerfil === 'gestor';
   const tot = _histTotTipos(regs);
   const ativos = tipos.filter(t => (tot[t]?.quant || 0) > 0);
   if (!ativos.length) return '';
@@ -1355,7 +1354,7 @@ function _histComposicaoHtml(regs, tipos) {
       ${ativos.map((t, i) => `<div>
         <div class="hist-comp-row"><span class="hist-comp-tipo"><span class="hist-tipo-dot" style="background:${cor(i)}"></span>HE ${t}%</span><span class="hist-comp-sub">${Math.round(pct(t))}%</span></div>
         <div class="hist-comp-track"><span style="width:${pct(t)}%;background:${cor(i)}"></span></div>
-        <div class="hist-comp-row"><span class="hist-comp-h">${fmtN(tot[t].quant)}h</span>${!isGestor ? `<span class="hist-comp-sub">${fmtBRL(tot[t].valor)}</span>` : ''}</div>
+        <div class="hist-comp-row"><span class="hist-comp-h">${fmtN(tot[t].quant)}h</span><span class="hist-comp-sub">${fmtBRL(tot[t].valor)}</span></div>
       </div>`).join('')}
     </div>
     <div class="hist-comp-foot">${fmtN(somaH)}h em horas extras</div>
@@ -1379,8 +1378,7 @@ function _histRangeLbl(lista) {
 function _histDesenharGrafico() {
   const box = document.getElementById('histChartBox');
   if (!box || !_histColab?._view) return;
-  const isGestor = _userPerfil === 'gestor';
-  const modo = isGestor ? 'horas' : _histChartMode;
+  const modo = _histChartMode;
   document.getElementById('histSegValor')?.classList.toggle('on', modo === 'valor');
   document.getElementById('histSegHoras')?.classList.toggle('on', modo === 'horas');
   box.innerHTML = _histChartHtml(_histColab._view.regs, _histColab._view.regsB, modo);
@@ -1451,7 +1449,6 @@ function _histChartHtml(regs, regsB, modo) {
 
 function _histAccHtml(regs) {
   if (!regs.length) return '<div class="empty">Nenhum lançamento no período.</div>';
-  const isGestor = _userPerfil === 'gestor';
   const byYear = {};
   for (const r of regs) (byYear[r.competencia.substring(0, 4)] ||= []).push(r);
   const anos = Object.keys(byYear).sort().reverse();
@@ -1465,7 +1462,7 @@ function _histAccHtml(regs) {
     const temDsr = lista.some(r => (r.dsr_quant || 0) > 0);
     const unidades = [...new Set(lista.map(r => r.importacao?.empresa?.nome_simplificado).filter(Boolean))];
     const unicaUnid = unidades.length === 1;
-    const medPico = r => isGestor ? (r.total_quant || 0) : (r.total_valor || 0);
+    const medPico = r => r.total_valor || 0;
     const iPico = lista.reduce((mi, r, i) => medPico(r) > medPico(lista[mi]) ? i : mi, 0);
 
     const linhas = lista.map((r, i) => {
@@ -1479,7 +1476,7 @@ function _histAccHtml(regs) {
         ${tiposAno.map(cel).join('')}
         ${temDsr ? `<td>${(r.dsr_quant || 0) ? fmtN(r.dsr_quant) + 'h' : '<span style="color:#CBD5E1">—</span>'}</td>` : ''}
         <td class="tot">${fmtN(r.total_quant)}h</td>
-        ${!isGestor ? `<td class="val">${fmtBRL(r.total_valor)}</td>` : ''}
+        <td class="val">${fmtBRL(r.total_valor)}</td>
       </tr>`;
     }).join('');
 
@@ -1488,7 +1485,7 @@ function _histAccHtml(regs) {
         <span class="hist-year-chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0F172A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></span>
         <span style="font-weight:700;font-size:14px;color:#0F172A">${ano}</span>
         <span style="margin-left:auto;font-size:13px;font-weight:700;color:#0F172A">${fmtN(totalH)}h</span>
-        ${!isGestor ? `<span style="font-size:13px;color:#047857;font-weight:700;margin-left:16px;min-width:92px;text-align:right">${fmtBRL(totalV)}</span>` : ''}
+        <span style="font-size:13px;color:#047857;font-weight:700;margin-left:16px;min-width:92px;text-align:right">${fmtBRL(totalV)}</span>
       </button>
       <div class="hist-year-body">
         <div style="overflow-x:auto">
@@ -1498,7 +1495,7 @@ function _histAccHtml(regs) {
               ${tiposAno.map(k => `<th>HE ${k}%</th>`).join('')}
               ${temDsr ? '<th>DSR</th>' : ''}
               <th>Total</th>
-              ${!isGestor ? '<th>Valor</th>' : ''}
+              <th>Valor</th>
             </tr></thead>
             <tbody>${linhas}</tbody>
           </table>
@@ -3281,7 +3278,9 @@ function renderValidacaoPanel(validResult, totalColabs, compLabel) {
 ════════════════════════════════════════════════════════════*/
 async function renderHistoricoImportacoes() {
   const el = document.getElementById('histImportacoesContent');
-  const todas = await sbGet('/rest/v1/he_importacoes?select=*,empresa:param_empresa(nome_simplificado)&order=importado_em.desc&limit=100');
+  // Totais por empresa só via função (rh/admin/diretoria) — migration 156
+  const todas = (await sbGet('/rest/v1/rpc/he_fn_historico_importacoes?p_limite=100') || [])
+    .map(i => ({ ...i, empresa: { nome_simplificado: i.empresa } }));
   if (!todas || !todas.length) {
     el.innerHTML = '<div class="empty">Nenhuma importação registrada.</div>';
     return;
@@ -3330,6 +3329,10 @@ async function renderHistoricoImportacoes() {
     // Mostra aba de importação apenas para RH/admin
     if (['rh','admin'].includes(_userPerfil)) {
       document.getElementById('tabImportacao').classList.remove('hidden');
+    }
+    // Eventos: RH/admin editam, diretoria consulta; gestor não vê
+    if (['rh','admin','diretoria'].includes(_userPerfil)) {
+      document.getElementById('tabEventos').classList.remove('hidden');
     }
   } catch(_) { localStorage.removeItem('sb_session'); localStorage.removeItem('sb_perfil'); localStorage.removeItem('sb_permissoes'); window.location.href = '../../login.html'; }
 })();
