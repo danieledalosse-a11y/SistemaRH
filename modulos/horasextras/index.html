@@ -324,7 +324,7 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .hist-year-block.open .tog-on{display:inline}
 .hist-year-block.open .tog-off{display:none}
 .hist-year-chev{display:flex;transition:transform .15s}
-.hist-year-block.open .hist-year-chev{transform:rotate(90deg)}
+.hist-year-block.open > .hist-year-btn .hist-year-chev{transform:rotate(90deg)}
 .hist-year-body{display:none;background:#fff;padding:0;border-left:3px solid #93B4EC;margin-left:18px}
 .hist-year-block.open .hist-year-body{display:block}
 /* Seletor Valor | Horas */
@@ -344,6 +344,37 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .hist-tab td.val{font-weight:600;color:#047857}
 .hist-tab tr.pico{background:#EEF4FE !important}
 .hist-tab tr.pico .hist-pico-tag{display:inline}
+.imp-year-body{margin-left:0;border-left:none}
+.imp-mes{border-bottom:1px solid #EEF2F7}
+.imp-mes:last-child{border-bottom:none}
+.imp-mes-btn{width:100%;display:flex;align-items:center;gap:12px;padding:10px 18px 10px 30px;background:#fff;border:none;cursor:pointer;font-family:inherit;text-align:left}
+.imp-mes-btn:hover{background:#F5F8FD}
+.imp-mes.open .hist-year-chev{transform:rotate(90deg)}
+.imp-mes-nome{font-size:14px;font-weight:700;color:#0F172A;min-width:96px}
+.imp-mes-sub{font-size:12px;color:#64748B}
+.imp-tag{font-size:11px;font-weight:600;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.imp-tag-ok{background:#E9F8EF;color:#047857}
+.imp-tag-re{background:#E8F0FE;color:#1D4ED8}
+.imp-tag-wa{background:#FEF3DC;color:#B45309}
+.imp-num{font-size:13px;font-weight:700;color:#0F172A;min-width:96px;text-align:right;font-variant-numeric:tabular-nums}
+.imp-mes-btn .imp-num:nth-last-child(2){margin-left:auto}
+.imp-num.val,.imp-tab td.val{color:#047857}
+.imp-mes-body{display:none;padding:4px 18px 12px 52px;background:#FAFBFD}
+.imp-mes.open .imp-mes-body{display:block}
+.imp-tab{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+.imp-tab th{font-size:10.5px;font-weight:600;color:#8A94A6;text-transform:uppercase;letter-spacing:0.04em;text-align:right;padding:8px 10px;border-bottom:1px solid #E6ECF5;white-space:nowrap}
+.imp-tab td{padding:8px 10px;text-align:right;border-bottom:1px solid #F1F5F9;color:#334155;white-space:nowrap}
+.imp-tab tbody tr:last-child td{border-bottom:none}
+.imp-tab th:first-child,.imp-tab td.emp{text-align:left}
+.imp-tab td.emp{font-weight:600;color:#0F172A}
+.imp-tab .ver{text-align:center}
+.imp-tab .por{text-align:left;color:#64748B;font-size:12px}
+.imp-vbtn{border:none;background:#E8F0FE;color:#1D4ED8;border-radius:6px;padding:2px 8px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit}
+.imp-tab tr.imp-old{display:none}
+.imp-tab tr.imp-old.show{display:table-row}
+.imp-tab tr.imp-old td{color:#94A3B8;font-size:11.5px;background:#F8FAFC}
+.imp-tab tr.imp-old td.emp{font-weight:500;padding-left:22px}
+
 .hist-pico-tag{display:none;font-size:10px;font-weight:600;color:#1D4ED8;background:#DBE8FD;border-radius:999px;padding:2px 8px;margin-left:8px}
 .hist-unid{font-size:10px;font-weight:600;color:#64748B;background:#E8EEF6;border-radius:6px;padding:2px 7px;margin-left:8px}
 @media(max-width:860px){.hist-mid{grid-template-columns:1fr}}
@@ -3310,34 +3341,109 @@ function renderValidacaoPanel(validResult, totalColabs, compLabel) {
 ════════════════════════════════════════════════════════════*/
 async function renderHistoricoImportacoes() {
   const el = document.getElementById('histImportacoesContent');
-  // Totais por empresa só via função (rh/admin/diretoria) — migration 156
-  const todas = (await sbGet('/rest/v1/rpc/he_fn_historico_importacoes?p_limite=100') || [])
-    .map(i => ({ ...i, empresa: { nome_simplificado: i.empresa } }));
-  if (!todas || !todas.length) {
+  // Totais por empresa só via função (rh/admin/diretoria) — migration 156.
+  // Busca todas (inclui substituídas) para a cascata Ano → Mês → Empresa.
+  const todas = await sbGet('/rest/v1/rpc/he_fn_historico_importacoes?p_limite=500') || [];
+  if (!todas.length) {
     el.innerHTML = '<div class="empty">Nenhuma importação registrada.</div>';
     return;
   }
+  if (todas.length >= 500) console.warn('Histórico de importações: limite de 500 atingido — ampliar he_fn_historico_importacoes');
 
-  el.innerHTML = `<div class="table-wrap"><table class="data-table">
-    <thead><tr>
-      <th>Competência</th><th>Empresa</th><th>Versão</th><th>Data</th>
-      <th>Usuário</th><th class="text-right">Colabs</th>
-      <th class="text-right">Horas</th><th class="text-right">Valor</th><th>Status</th>
-    </tr></thead>
-    <tbody>
-    ${todas.map(i => `<tr>
-      <td><strong>${fmtComp(i.competencia)}</strong></td>
-      <td>${i.empresa?.nome_simplificado||'—'}</td>
-      <td style="color:var(--text-ter)">v${i.versao}</td>
-      <td style="color:var(--text-sec);font-size:12px">${new Date(i.importado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}</td>
-      <td style="color:var(--text-sec);font-size:12px">${i.importado_por||'—'}</td>
-      <td class="text-right">${i.total_colabs||0}</td>
-      <td class="text-right text-num">${fmtN(i.total_horas)}h</td>
-      <td class="text-right text-num">${fmtBRL(i.total_valor)}</td>
-      <td>${i.ativo ? '<span class="badge badge-green">Ativa</span>' : '<span class="badge badge-muted">Substituída</span>'}</td>
-    </tr>`).join('')}
-    </tbody>
-  </table></div>`;
+  const fmtDt = d => new Date(d).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
+  const empresasTodas = [...new Set(todas.map(i => i.empresa).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+  // ano → competência → empresa → versões (desc)
+  const arv = {};
+  for (const i of todas) {
+    const ano = i.competencia.substring(0, 4);
+    ((arv[ano] ||= {})[i.competencia] ||= {});
+    (arv[ano][i.competencia][i.empresa || '—'] ||= []).push(i);
+  }
+  for (const a of Object.values(arv)) for (const c of Object.values(a)) for (const v of Object.values(c)) v.sort((x, y) => y.versao - x.versao);
+
+  const soma = lista => lista.reduce((s, i) => ({ h: s.h + Number(i.total_horas || 0), v: s.v + Number(i.total_valor || 0) }), { h: 0, v: 0 });
+  const anos = Object.keys(arv).sort().reverse();
+
+  el.innerHTML = anos.map((ano, ai) => {
+    const comps = Object.keys(arv[ano]).sort().reverse();
+    const ativasAno = comps.flatMap(c => Object.values(arv[ano][c]).map(v => v.find(x => x.ativo)).filter(Boolean));
+    const tA = soma(ativasAno);
+
+    const meses = comps.map((comp, mi) => {
+      const porEmp = arv[ano][comp];
+      const emps = Object.keys(porEmp).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+      const ativas = emps.map(e => porEmp[e].find(x => x.ativo)).filter(Boolean);
+      const tM = soma(ativas);
+      const nReimp = emps.filter(e => porEmp[e].length > 1).length;
+      const faltam = empresasTodas.filter(e => !porEmp[e]);
+      const tag = faltam.length
+        ? `<span class="imp-tag imp-tag-wa">faltam: ${faltam.join(', ')}</span>`
+        : nReimp ? `<span class="imp-tag imp-tag-re">${nReimp} reimportada${nReimp > 1 ? 's' : ''}</span>`
+        : '<span class="imp-tag imp-tag-ok">todas ativas</span>';
+      const mesNome = _MESES_EXTENSO[parseInt(comp.substring(5, 7)) - 1];
+      const idM = `impm_${ai}_${mi}`;
+
+      const linhas = emps.map((e, ei) => {
+        const vers = porEmp[e];
+        const atv = vers.find(x => x.ativo) || vers[0];
+        const antigas = vers.filter(x => x !== atv);
+        const idV = `${idM}_${ei}`;
+        const verCel = antigas.length
+          ? `<button class="imp-vbtn" onclick="toggleImpVersoes('${idV}', this)">v${atv.versao} ▸</button>`
+          : `v${atv.versao}`;
+        return `<tr>
+            <td class="emp">${e}</td>
+            <td>${atv.total_colabs || 0}</td>
+            <td>${fmtN(atv.total_horas)}h</td>
+            <td class="val">${fmtBRL(atv.total_valor)}</td>
+            <td class="ver">${verCel}</td>
+            <td class="por">${fmtDt(atv.importado_em)} · ${atv.importado_por || '—'}</td>
+          </tr>` + antigas.map(o => `<tr class="imp-old" data-v="${idV}">
+            <td class="emp">└ v${o.versao} substituída</td>
+            <td>${o.total_colabs || 0}</td>
+            <td>${fmtN(o.total_horas)}h</td>
+            <td>${fmtBRL(o.total_valor)}</td>
+            <td class="ver">v${o.versao}</td>
+            <td class="por">${fmtDt(o.importado_em)} · ${o.importado_por || '—'}</td>
+          </tr>`).join('');
+      }).join('');
+
+      return `<div class="imp-mes" id="${idM}">
+        <button class="imp-mes-btn" onclick="toggleHistYear('${idM}')">
+          <span class="hist-year-chev"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></span>
+          <span class="imp-mes-nome">${mesNome}</span>
+          <span class="imp-mes-sub">${emps.length} de ${empresasTodas.length} empresas</span>
+          ${tag}
+          <span class="imp-num">${fmtN(tM.h)}h</span>
+          <span class="imp-num val">${fmtBRL(tM.v)}</span>
+        </button>
+        <div class="imp-mes-body"><div style="overflow-x:auto"><table class="imp-tab">
+          <thead><tr><th>Empresa</th><th>Colabs</th><th>Horas</th><th>Valor</th><th class="ver">Versão</th><th class="por">Importado em / por</th></tr></thead>
+          <tbody>${linhas}</tbody>
+        </table></div></div>
+      </div>`;
+    }).join('');
+
+    return `<div class="hist-year-block${ai === 0 ? ' open' : ''}" id="impy_${ano}">
+      <button class="hist-year-btn" onclick="toggleHistYear('impy_${ano}')">
+        <span class="hist-year-chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></span>
+        <span class="hist-year-ano">${ano}</span>
+        <span class="imp-mes-sub">${comps.length} ${comps.length === 1 ? 'mês' : 'meses'} · ${ativasAno.length} importações ativas</span>
+        <span class="hist-year-lbl">Total do ano</span>
+        <span class="hist-year-h">${fmtN(tA.h)}h</span>
+        <span class="hist-year-v">${fmtBRL(tA.v)}</span>
+      </button>
+      <div class="hist-year-body imp-year-body">${meses}</div>
+    </div>`;
+  }).join('');
+}
+
+function toggleImpVersoes(id, btn) {
+  const linhas = document.querySelectorAll(`tr.imp-old[data-v="${id}"]`);
+  const abrir = !linhas[0]?.classList.contains('show');
+  linhas.forEach(t => t.classList.toggle('show', abrir));
+  btn.textContent = btn.textContent.replace(abrir ? '▸' : '▾', abrir ? '▾' : '▸');
 }
 
 /* ═══════════════════════════════════════════════════════════
