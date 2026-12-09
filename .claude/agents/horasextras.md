@@ -55,7 +55,22 @@ Após login: `SB_HEADERS.Authorization = 'Bearer <JWT do usuário>'`. **Todo PAT
 As chaves são o percentual como string. Nunca fixas — lidas do próprio PDF. Grupo Revest usa 50/70/80/85/100%; Paranavaí e Porto Rico usam 50/60/80/85/100% (convenção sindical diferente).
 
 ### RPC `he_fn_importar` (migration 146)
-Importação transacional: advisory lock por empresa+competência, versão sequencial, desativa importação anterior da mesma empresa+competência, insere registros em lote, atualiza `colaboradores.historico` em lote.
+Importação transacional: SECURITY DEFINER (owner postgres), valida `auth_perfil() IN ('rh','admin')`, advisory lock por empresa+competência, versão sequencial, desativa importação anterior da mesma empresa+competência, insere registros em lote.
+
+**NÃO grava mais em `colaboradores.historico`** (migration 154, 09/12/2026). Decisão da Dani: histórico do colaborador = só movimentações funcionais (admissão, cargo, transferência, reajuste, desligamento). HE é dado mensal; rastreabilidade fica em `he_registros` (valores) e `he_importacoes` (quem/quando/versão). Nunca reintroduzir o registro `he_importacao` no histórico. O campo `detalhe_historico` que a tela ainda envia é ignorado (remover da tela quando mexer na importação).
+
+Limpeza (migration 155, 09/12/2026): 2.048 entradas `he_importacao` removidas de 248 colaboradores; backup em `public.bkp_historico_he_20261209` (sem acesso pela API; restauração comentada no fim do arquivo da 155).
+
+### Segurança / RLS (migrations 150 e 153, 09/12/2026)
+| Tabela | SELECT | INSERT | UPDATE | DELETE |
+|---|---|---|---|---|
+| `he_registros` | rh/admin e diretoria: tudo (inclui demitidos); gestor: só `colaborador_id IN auth_gestor_equipe_ids()` (equipe ATUAL ativa) | rh/admin | — | ninguém |
+| `he_importacoes` | todo authenticated (fechar na Etapa 2) | rh/admin | rh/admin | ninguém |
+| `he_config` | authenticated (não anon) | — | rh/admin | — |
+
+- Decisão: gestor vê só a equipe atual — NÃO reconstruir histórico de vínculos gestor×colaborador.
+- Gestor PODE e DEVE ver R$ da própria equipe (custo). Liberação na tela = **Etapa 2** (pendente).
+- **Etapa 2 pendente:** migration nova com view `he_importacoes_resumo` (id, competencia, param_empresa_id, versao, ativo, importado_em — sem totais) + fechar SELECT de `he_importacoes` a rh/admin/diretoria, NO MESMO deploy em que `ficha-data.js loadHE` e o módulo passam a ler a view; remover os checks `isGestor` que escondem R$ e mostrar o seletor Horas|Valor ao gestor.
 
 **Chave:** a desativação (`ativo=false`) é por `(competencia, param_empresa_id)` — empresas diferentes COEXISTEM na mesma competência. Reimportar a mesma empresa substitui apenas ela.
 
@@ -577,71 +592,34 @@ Nunca filtrar competências no cliente — usar `competencia=gte/lte` no banco.
 | `_histComputeRange()` | Calcula `{ inicio, fim }` a partir dos selects de filtro |
 | `_histOnFilterChange()` | Re-busca apenas se intervalo mudou; preserva dados se igual |
 | `_renderHistoricoBody()` | Renderiza foto, KPIs, gráfico SVG, accordion ano>mês |
-| `toggleHistYear(id)` | Expande/recolhe bloco de ano (todos fechados por padrão) |
-| `toggleHistAcc(id)` | Expande/recolhe item de mês |
+| `_histKpisHtml(...)` | 3 KPIs compactos (Horas, Valor, Pico) |
+| `_histTotTipos(regs)` / `_histTemComp` | Soma por tipo de HE / se há composição |
+| `_histComposicaoHtml(regs, tipos)` | Card "Composição por tipo": uma linha por tipo |
+| `_histDesenharGrafico()` / `histSetChartMode(mode)` | Redesenha só o gráfico (Horas/Valor) |
+| `_histChartHtml(regs, regsB, modo)` | SVG de barras; modo Comparar pareia B por MÊS |
+| `_histAccHtml(regs)` | Lançamentos: tabela por ano (ano mais recente aberto) |
+| `toggleHistYear(id)` | Alterna classe `open` do bloco de ano |
 
-### Visual premium (redesign dez/2026, commits 28fbd8c→35d9d37) ✅ em produção
+### Layout atual (dez/2026, commits bd88341, 9a76326, eabf306) ✅ em produção
+Aprovado pela Dani após mockups. Objetivo: tudo em uma vista, lançamentos visíveis sem rolar.
 
-**Modal:** `max-width:860px`, `border-radius:16px`. Drawer body `padding:0`.
+- **Drawer:** `.drawer.hist-mode{max-width:min(1280px,94vw)}` (retangular, espaço para o Comparar). Não passar de ~1300px.
+- **Header** `.hist-header`: gradiente azul, foto, nome, cargo·empresa; filtros Por ano / Ano / Comparar à direita.
+- **KPIs** `.hist-kpi-strip` (3 colunas, gap 10px), cards baixos: padding 10px 14px, ícone 36px (svg 18px), label 12px, número `.hist-kpi-h` 20px, sub 11px. Sem decorações (seta/estrela removidas).
+  - Horas: azul (`-blue`). Valor: verde (`-green`). **Pico: âmbar** (classe ainda chama `-purple`, mas cores `#FFFBF2→#FEF3DC`, ícone fundo `#FDE7B8`, stroke `#B45309`) — roxo foi rejeitado (não comunica atenção e colide com HE 70%).
+  - Pico exibido curto: `fmtComp` → "Dez/2025" (extenso cortava).
+- **Linha do meio** `.hist-mid`: grid `2fr 1fr` → gráfico (`.hist-chart-wrap`) + composição (`.hist-comp`); `.solo` quando não há composição; empilha abaixo de 860px.
+- **Gráfico:** abre em **Horas** (`_histChartMode='horas'`), seletor `.hist-seg` na ordem Horas | Valor. viewBox W=860, BH=165. Horas azul `#B5D4F4`/pico `#185FA5`; Valor verde `#A7E3CB`/pico `#0F6E56`. Rótulo completo acima de cada barra; pico em negrito; SEM legenda "Mês de pico". Comparar: B em cinza `#D3D1C7` pareado por mês; rótulos ocultos se `slot < 70` (valor) / `< 44` (horas) — aparecem no `<title>` (hover).
+- **Composição:** uma linha por tipo: bolinha+“HE x%” e % à direita; barrinha própria (`.hist-comp-track`) na cor do tipo; horas (negrito) e R$ embaixo; rodapé "Xh em horas extras". Cores `_HIST_TIPO_CORES`. (Barra única segmentada foi rejeitada: cores não se ligavam aos valores.)
+- **Lançamentos:** título + pills (meses·horas, R$ verde). Bloco por ano `.hist-year-block` (mais recente aberto), tabela `.hist-tab`: Mês, HE x% dinâmicas, DSR (se houver), Total, Valor; linha do pico destacada. **Sem etiqueta de empresa no cabeçalho do ano** (redundante com o header); empresa só aparece por mês se o colaborador mudou de empresa no período.
+- **Footer** `#drawerFooterHist`: info à esquerda; "Exportar Relatório" (ainda `toast('Em breve')`) e "Fechar".
 
-**Header** (`.hist-header`):
-- Fundo: `linear-gradient(160deg,#EBF0FB 0%,#DBEAFE 100%)`, `border-bottom:1px solid #c7d7f5`
-- Foto/avatar 72px, borda branca 3px, sombra suave
-- Layout `space-between`: coluna esquerda (foto+nome/cargo), coluna direita (filtros Por Ano / Ano / Comparar)
-- Cargo: ícone SVG de briefcase antes do texto (`stroke="#64748B"`)
-- Botão fechar: círculo `rgba(255,255,255,0.7)`, `top:14px right:14px`
-
-**KPI cards** (`.hist-kpi-strip` grid `repeat(3,1fr)`):
-- Layout interno: `flex-direction:row`, ícone à esquerda, texto à direita
-- Fundo colorido por card:
-  - Total Horas: `.hist-kpi-card-blue` → `linear-gradient(135deg,#EFF6FF,#DBEAFE)`
-  - Total Valor: `.hist-kpi-card-green` → `linear-gradient(135deg,#F0FDF4,#DCFCE7)`
-  - Mês de Pico: `.hist-kpi-card-amber` → `linear-gradient(135deg,#FFF7ED,#FEF3C7)`
-- Ícone: círculo 44px, cores `#BFDBFE`/`#BBF7D0`/`#FDE68A`
-- Label: `font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; color:#64748B`
-- Número: `.hist-kpi-h` `font-size:22px; font-weight:700`
-- Subtexto: `.hist-kpi-sub` `font-size:11px`
-
-**Tipos de HE** (`.hist-tipos-row`): prefixo `"Tipos de HE:"` antes das bolinhas coloridas
-
-**Gráfico SVG** (função `_histChartHtml`):
-- Dimensões: `LBL_VAL_H=20`, `BAR_H=100`, `MES_H=16`, `H=136`
-- Barras: `fill="#60A5FA"`, pico `fill="#2563EB"`, `rx="4"`
-- Horas DENTRO das barras: `fill="#fff"`, `font-weight:600`, `y = yBarBot - 6`, só se `bh >= 18`
-- Valor R$ SÓ NA BARRA DO PICO: `fill="#059669"`, `y = LBL_VAL_H - 5`
-- Linha de valor: `lineY = LBL_VAL_H + (BAR_H - barHeight)` — segue topo exato de cada barra
-- Pontos da linha: `r=3`, `fill="#fff"`, `stroke="#1E40AF"`, `stroke-width:1.8`
-- Meses abaixo: `fill="#94A3B8"`, `font-size:10`
-- Título "Evolução Mensal" com ícone SVG de barras crescentes; legenda à direita
-
-**Accordion Lançamentos:**
-- Título com ícone de documento; resumo do período à direita
-- Bloco de ano: `.hist-year-block`, cabeçalho `.hist-year-btn`, fundo `var(--bg)`
-- Linhas de mês: nome por extenso SEM o ano (ex: "Dezembro", não "Dez 2025")
-- Indentação `padding-left:28px` nas linhas de mês
-- Badge de empresa/unidade: pill cinza `background:#F1F5F9; border-radius:4px; padding:2px 6px`
-
-**Footer fixo** (`#drawerFooterHist`, fora do `drawerBody`):
-- Info "ⓘ Dados referentes às importações de Horas Extras" à esquerda
-- Botão "Exportar Relatório" (outline) + botão "Fechar" (azul `#1849A9`) à direita
-- `display:flex` ativado em `abrirHistoricoColab`, ocultado em `fecharDrawer`
-
-**Fundo do conteúdo:** `background:#F8FAFF` no div interno de padding
-
-### Classes CSS principais
-```
-.hist-header, .hist-header-close, .hist-header-top, .hist-header-foto, .hist-header-avatar
-.hist-header-nome, .hist-header-sub, .hist-header-filters, .hist-fsel
-.hist-kpi-strip, .hist-kpi-card, .hist-kpi-card-blue/green/amber
-.hist-kpi-icon, .hist-kpi-icon-blue/green/amber, .hist-kpi-text, .hist-kpi-h, .hist-kpi-label, .hist-kpi-sub
-.hist-tipos-row, .hist-chart-wrap, .hist-chart-legenda, .hist-chart-leg-item
-.hist-year-block, .hist-year-btn, .hist-year-body, .hist-year-block.open .hist-year-body
-.hist-acc-row, .hist-acc-btn, .hist-acc-chevron, .hist-acc-body
-```
+### Rejeitado pela Dani (não repetir)
+- Linha de valores abaixo dos meses / tooltip como solução principal ("poluiu").
+- KPIs grandes com decorações; composição em barra única com legendas em colunas iguais.
 
 ### Regras permanentes
-- Perfil `_userPerfil` controla visibilidade de valores monetários (gestor vê horas, não R$)
+- Gestor vê R$ da própria equipe (regra de negócio). Hoje a tela ainda esconde R$ via `isGestor` — remover na Etapa 2
 - DSR não aparece nos cards de tipo HE — campo separado `dsr_quant`/`dsr_valor`
 - Não criar tabela ou RPC no banco para esta feature
-- Rótulo R$ só no pico; horas dentro das barras (branco); linha segue topo das barras
-- Mês por extenso sem o ano nas linhas do accordion
+- Mês por extenso sem o ano nas linhas da tabela

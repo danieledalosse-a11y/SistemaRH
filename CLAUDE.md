@@ -92,6 +92,8 @@ No módulo Férias: `IS_RH = true` (não é gestor), mas provavelmente acesso so
 - Qualquer alteração relevante gera registro em `colaboradores.historico` (coluna JSONB)
 - Cada entrada: `{ tipo, detalhe, data (ISO), usuario (nome de quem fez) }`
 - Exibido na aba "Histórico" da ficha do colaborador no módulo Cadastro
+- **Só movimentações funcionais** (admissão, cargo, setor, gestor, transferência, reajuste, desligamento). Dados recorrentes/mensais NÃO entram no histórico.
+- **Exceção — Horas Extras (09/12/2026):** HE é dado mensal; não grava em `colaboradores.historico`. Rastreabilidade em `he_registros` (valores) e `he_importacoes` (quem importou, quando, versão). Migrations 154 (função) e 155 (limpeza com backup `bkp_historico_he_20261209`).
 
 ## Padrões de código
 
