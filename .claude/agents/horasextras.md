@@ -199,31 +199,8 @@ const evsComp = _allEventos.filter(e => e.ativo && _eventoCobreComp(e, comp));
 Checkbox "Exibir eventos e ocorrências" com estado em localStorage(`he_exibir_eventos`).
 
 ### Integração com aba Painel
-Linha de contexto no rodapé do período:
-```javascript
-const evsPainel = _allEventos.filter(e => e.ativo && _eventoCobreComp(e, comp));
-// Exibe badges com títulos dos eventos se evsPainel.length > 0
-```
-
-### Funções principais
-| Função | Descrição |
-|---|---|
-| `renderEventos()` | Render completo da aba; chama `renderEventosList()` |
-| `renderEventosList()` | Constrói acordeão ano→mês com `_allEventos` filtrado |
-| `abrirFormEvento(id)` | Abre formulário no `evFormArea`; `id=null` → novo, `id=uuid` → editar |
-| `fecharFormEvento()` | Limpa `evFormArea` |
-| `salvarEvento()` | POST (novo) ou PATCH (editar); atualiza `_allEventos` em memória |
-| `inativarEvento(id)` | PATCH `ativo=false` + `inativado_em/por` |
-| `reativarEvento(id)` | PATCH `ativo=true` + `inativado_em/por=null` |
-| `toggleEvAno(key)` | Expande/recolhe bloco de ano |
-| `toggleEvMes(key)` | Expande/recolhe bloco de mês |
-| `toggleEvTiposCard()` | Expande/recolhe card de Tipos de Evento |
-| `_evCardHtml(ev,canEdit,hoje)` | HTML de um card de evento; recebe `hoje` para badge "Em andamento" |
-| `_eventoCobreComp(ev,comp)` | Retorna true se evento cobre a competência YYYY-MM |
-| `_evAbrangBadge(ev)` | Badge de abrangência (Global/Empresa/Setor) |
-| `_fmtDateRange(ini,fim)` | Formata dd/mm/aaaa ou dd/mm/aaaa até dd/mm/aaaa |
-
----
+Eventos aparecem no Painel via `_pnlEventos(comp)` (ver seção "Painel — dashboard"). Comparação por TEXTO (`data_inicio <= 'AAAA-MM-31' && data_fim >= 'AAAA-MM-01'`), não `_eventoCobreComp`.
+⚠️ `_eventoCobreComp` (usado na Análise) tem bug de fuso: `new Date('AAAA-MM-DD')` é UTC e em UTC-3 um evento do dia 1º escorrega para o mês anterior. Correção pendente de aprovação da Dani.
 
 ## Parser PDF — `_parsePDFPages`
 
@@ -640,3 +617,26 @@ Aba Importação, `renderHistoricoImportacoes()`. Hierarquia **Ano → Mês → 
 - DSR não aparece nos cards de tipo HE — campo separado `dsr_quant`/`dsr_valor`
 - Não criar tabela ou RPC no banco para esta feature
 - Mês por extenso sem o ano nas linhas da tabela
+
+
+## Painel — dashboard (dez/2026, commits 6f0d93e → 54069df → 7420f9b) ✅ em produção
+
+Código: bloco `// ─── Estado do Painel` até o comentário `ABA COLABORADORES`. CSS: `/* ═══ Painel (dashboard) ═══ */` (classes `pnl-*`).
+
+**Estado `_pnl`:** `modo` ano|mes|periodo · `ano` · `mes` · `ini/fim` · `cmp` (bool) · `cmpAno` · `cmpMes` 'ano'(mesmo mês ano anterior)|'ant'(mês anterior) · `emp` · `mEmp` valor|horas|media · `mEv` valor|horas · `mRk` horas|valor · `rkTodos` · `cache` por `ini|fim|emp`. Tudo muda via `pnlSet(campo, valor)`; seletores de visualização só redesenham (`_pnlDesenhar`), os demais refazem fetch (`renderPainel`).
+
+**Intervalos (fonte única — todos os blocos obedecem):** `_pnlRange` (KPIs, empresas, tipos, insights, ranking) · `_pnlRangeCmp` · `_pnlRangeEv`/`_pnlRangeEvCmp` (gráfico mensal; no modo Mês mostra o ano inteiro com o mês destacado). Comparação justa: `Bk` = agregado do comparado só nos MESMOS meses que têm dados no principal. Linha `#pnlCtx` sob os filtros declara período, comparação e empresa (uma vez só).
+
+**Dados:** `_pnlFetch` lê `he_registros` em lotes de 50 importações (select explícito, nunca `*`); `_pnlAgg` → `{v,h,dsr,colabs,porMes,porEmp,porColab,tipos,comDados}`. RLS garante gestor = equipe atual (inclui ranking).
+
+**Ordem da página (decisão Dani 09/12):** título + filtros → contexto → 4 KPIs (R$, horas, média/h, colaboradores; variação + sparkline suave) → faixa de Insights (até 4 cartões, `.pnl-strip`) → **Horas extras mês a mês** (largura total) → **Horas extras por empresa** | Tipo de HE → Ranking.
+
+**Nomenclatura (regra permanente):** nunca "Desempenho" nem "Evolução" — HE maior não é desempenho melhor. Usar "Horas extras por empresa" e "Horas extras mês a mês".
+
+**Gráfico mensal:** W=1200, curvas suaves (`_pnlCurva`), rótulos FIXOS nas duas séries (Diretoria quer ler sem passar o mouse): principal azul-escuro negrito (pico/mês selecionado em selo azul), comparado cinza menor. Em cada mês o ponto mais alto leva rótulo acima e o mais baixo abaixo (não se cruzam); >12 meses → alternados. Eventos: bandeirinha laranja sob o mês com tooltip (`_pnlTip`); modo Mês mostra só a do mês.
+
+**Insights (máx. 4, prioridade):** eventos do período → variação vs. comparação → mês de maior valor (ou colaborador líder no modo Mês) → empresa de maior crescimento (base ≥ R$ 500) ou maior participação.
+
+**Ranking:** top 10 + "Ver todos", Horas|Valor, foto/iniciais, cargo · empresa, barra proporcional, variação vs. comparado ("novo" se não tinha HE), clique → `abrirHistoricoColab(id)`. Rodapé: % dos 10 primeiros.
+
+**Próximas etapas aprovadas:** (2) gráficos clicáveis filtrando o painel + etiquetas de filtros ativos removíveis + tooltips; (3) alertas de concentração de horas (limite configurável pelo RH) — regras a definir. Pendentes: agrupamento por 7 "empresas de atuação" (regra do Férias), Exportar.
