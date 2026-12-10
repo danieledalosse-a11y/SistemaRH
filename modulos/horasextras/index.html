@@ -470,6 +470,8 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .he-ms input{flex:1 1 120px;min-width:100px;height:26px;border:none;outline:none;font-family:inherit;font-size:13px;background:transparent}
 .he-ms-c{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 10px;border-radius:999px;background:#E8F0FE;color:#1D4ED8;font-size:12px;font-weight:600}
 .he-ms-c button{border:none;background:#C7DAFB;color:#1D4ED8;width:16px;height:16px;border-radius:50%;cursor:pointer;font-size:12px;line-height:1;padding:0}
+.he-vinc{font-size:12px;line-height:1.55;color:#334155;background:#F1F5F9;border-left:3px solid #94A3B8;border-radius:6px;padding:8px 10px}
+.he-vinc.pend{background:#FFF7ED;border-left-color:#F59E0B;color:#7C2D12}
 .pnl-rk-nl{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;min-width:0}.pnl-rk-nl .pnl-rk-nm{flex:0 0 auto;max-width:100%}
 .pnl-al{flex:none;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;white-space:nowrap;line-height:17px}
 .pnl-al.lim{background:#FEF3DC;color:#B45309}.pnl-al.crit{background:#FEECEC;color:#B91C1C}.pnl-al.rec{background:#fff;color:#B91C1C;box-shadow:inset 0 0 0 1px #F7C1C1}.pnl-al.h100{background:#F1ECFE;color:#6D28D9}
@@ -3861,7 +3863,7 @@ async function processarArquivos(files) {
   if (!suportados.length) { toast('Nenhum arquivo PDF ou Excel selecionado.', 'error'); return; }
 
   if (!_colabsForImport) {
-    const c = await sbGet('/rest/v1/colaboradores?select=id,nome,matricula,empresa_registro,ativo&order=nome');
+    const c = await sbGet('/rest/v1/colaboradores?select=id,nome,matricula,empresa_registro,setor,ativo,data_admissao,data_demissao&order=nome');
     _colabsForImport = c || [];
   }
 
@@ -3913,29 +3915,8 @@ async function processarArquivos(files) {
         continue;
       }
 
-      const matNorm = String(parseInt(reg.matricula_pdf, 10));
-      const empNome = block.param_empresa.nome_simplificado;
-
-      // Busca por empresa_registro (nome) + matrícula — respeita empresas com mesma matrícula
-      let matches = _colabsForImport.filter(c => c.empresa_registro === empNome && c.matricula === matNorm);
-
-      if (!matches.length) {
-        reg.status_vinculo = 'nao_encontrado'; // matrícula não cadastrada nesta empresa
-      } else if (matches.length === 1) {
-        reg.colaborador_id = matches[0].id;
-        reg.status_vinculo = matches[0].ativo ? 'vinculado' : 'inativo';
-      } else {
-        // Múltiplos — verifica se todos têm o mesmo nome
-        const nomes = [...new Set(matches.map(c => c.nome))];
-        if (nomes.length === 1) {
-          // Mesmo nome — vincula ao de maior id
-          const best = matches.sort((a,b) => b.id - a.id)[0];
-          reg.colaborador_id = best.id;
-          reg.status_vinculo = best.ativo ? 'vinculado' : 'inativo';
-        } else {
-          reg.status_vinculo = 'ambiguo';
-        }
-      }
+      const v = _heIdentificar(reg, block.param_empresa.nome_simplificado, block.competencia);
+      reg.colaborador_id = v.id; reg.status_vinculo = v.status; reg._candidatos = v.cands; reg._obs = v.obs;
     }
   }
 
@@ -3969,6 +3950,35 @@ async function processarArquivos(files) {
 
   btnExcel.onclick = () => gerarExcelHE(allBlocks, pdfFile?.name || suportados[0]?.name || '');
   excelArea.classList.add('visible');
+}
+
+/* ── Identificação do colaborador na importação ──────────────────────────
+   Identidade = colaboradores.id. A matrícula só localiza candidatos; nunca força vínculo.
+   1) matrícula + empresa de registro  2) estava na empresa no mês (admissão/demissão)
+   3) nome do arquivo = início do nome do cadastro (Senior corta o nome)
+   4) nenhum na empresa → mesma matrícula + nome em outra empresa (transferência)
+   Vincula só com exatamente 1 candidato; senão 'ambiguo' / 'nao_encontrado' com os candidatos. */
+const _heNorm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim();
+function _heIdentificar(reg, empNome, comp) {
+  const mat = String(parseInt(reg.matricula_pdf, 10));
+  const ini = `${comp}-01`, fim = `${comp}-31`, nomeArq = _heNorm(reg.nome_pdf);
+  const noPeriodo = c => (!c.data_admissao || c.data_admissao <= fim) && (!c.data_demissao || c.data_demissao >= ini);
+  const nomeOk = c => nomeArq.length >= 5 && _heNorm(c.nome).startsWith(nomeArq);
+  const ok = c => ({ id: c.id, status: c.ativo ? 'vinculado' : 'inativo', cands: [], obs: '' });
+  const daMat = _colabsForImport.filter(c => String(c.matricula || '') === mat);
+  const naEmp = daMat.filter(c => c.empresa_registro === empNome);
+  if (naEmp.length === 1) return ok(naEmp[0]);
+  if (naEmp.length > 1) {
+    let r = naEmp.filter(noPeriodo);
+    if (r.length > 1 && nomeArq) { const n = r.filter(nomeOk); if (n.length) r = n; }
+    if (r.length === 1 && (!nomeArq || nomeOk(r[0]))) return { ...ok(r[0]), obs: 'Matrícula repetida na empresa: identificado por período e nome.' };
+    return { id: null, status: 'ambiguo', cands: naEmp, obs: `Mais de um colaborador com a matrícula ${mat} em ${empNome}.` };
+  }
+  // Ninguém na empresa de registro: transferência (mesma matrícula + mesmo nome em outra empresa)
+  const tr = nomeArq ? daMat.filter(c => nomeOk(c) && noPeriodo(c)) : [];
+  if (tr.length === 1) return { ...ok(tr[0]), obs: `Vinculado por transferência: cadastro está em ${tr[0].empresa_registro || '—'}. Atualize a empresa de registro.` };
+  if (tr.length > 1) return { id: null, status: 'ambiguo', cands: tr, obs: `Matrícula ${mat} com o mesmo nome em mais de uma empresa.` };
+  return { id: null, status: 'nao_encontrado', cands: daMat, obs: `Nenhum colaborador com a matrícula ${mat} em ${empNome}.` };
 }
 
 function _statusBadge(s) {
@@ -4129,6 +4139,17 @@ function renderImportPreview(allBlocks) {
           <td class="text-right text-num">${fmtN(r.total_quant)}h</td>
           <td class="text-right text-num">${fmtBRL(r.total_valor)}</td>
         </tr>`;
+        if (r._obs) {
+          const pend = r.status_vinculo === 'ambiguo' || r.status_vinculo === 'nao_encontrado';
+          const cands = (r._candidatos || []).map(x => `ID ${x.id} ${titleCase(x.nome)} · ${x.empresa_registro || '—'} · Mat. ${x.matricula || '—'} · ${x.setor || 'Sem setor'}${x.ativo ? '' : ' (inativo)'}`).join('<br>');
+          html += `<tr><td colspan="${temOrigem ? 6 : 5}" style="padding:2px 12px 10px;border-top:none">
+            <div class="he-vinc ${pend ? 'pend' : ''}">
+              <b>${r.status_vinculo === 'ambiguo' ? '⚠ Ambiguidade no vínculo' : r.status_vinculo === 'nao_encontrado' ? '✗ Colaborador não encontrado' : 'ℹ Atenção'}</b>
+              · Mat. ${r.matricula_pdf || '—'} · nome no arquivo: <b>${r.nome_pdf || '—'}</b><br>${r._obs}
+              ${cands ? `<div style="margin-top:4px"><span style="color:#6C7589">Candidatos:</span><br>${cands}</div>` : ''}
+              ${pend ? `<div style="margin-top:4px;font-weight:600">${r.status_vinculo === 'ambiguo' ? 'Corrija o cadastro (matrícula/empresa) e importe o arquivo novamente.' : 'Cadastre o colaborador ou corrija a matrícula e importe o arquivo novamente.'}</div>` : ''}
+            </div></td></tr>`;
+        }
       }
       html += `</tbody></table></div>
           </div>
