@@ -454,6 +454,16 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .cl-sit{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
 .cl-sv{font-size:10.5px;font-weight:600;color:#4B5565;background:#EEF2F8;border-radius:999px;padding:1px 7px;margin-left:4px}
 @media(max-width:800px){.cl-hd{display:none}.cl-r{grid-template-columns:minmax(0,1fr) auto;padding:10px 14px;row-gap:4px}.cl-r>div:nth-child(2),.cl-r>div:nth-child(3){display:none}.cl-sit{grid-column:1/-1;justify-content:flex-start}.cl-busca{margin-left:0;flex:1 1 100%}}
+.he-fs{position:relative;display:inline-flex;align-items:center}
+.he-fs.on .pnl-sel{padding-right:52px;border-color:#93C5FD;background-color:#F5F9FF;color:#1D4ED8;font-weight:600}
+.he-x{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border:none;border-radius:50%;background:#E2E8F0;color:#334155;font-size:14px;line-height:1;cursor:pointer;flex:none;padding:0}
+.he-x:hover{background:#CBD5E1;color:#0B1B3F}
+.he-fs .he-x{position:absolute;right:28px}
+.he-ms{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:36px;padding:4px 6px 4px 8px;border:1px solid #DCE3EE;border-radius:10px;background:#fff}
+.he-ms:focus-within{border-color:#93C5FD;box-shadow:0 0 0 3px #E8F0FE}
+.he-ms input{flex:1 1 120px;min-width:100px;height:26px;border:none;outline:none;font-family:inherit;font-size:13px;background:transparent}
+.he-ms-c{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 10px;border-radius:999px;background:#E8F0FE;color:#1D4ED8;font-size:12px;font-weight:600}
+.he-ms-c button{border:none;background:#C7DAFB;color:#1D4ED8;width:16px;height:16px;border-radius:50%;cursor:pointer;font-size:12px;line-height:1;padding:0}
 .pnl-rk-nl{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;min-width:0}.pnl-rk-nl .pnl-rk-nm{flex:0 0 auto;max-width:100%}
 .pnl-al{flex:none;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;white-space:nowrap;line-height:17px}
 .pnl-al.lim{background:#FEF3DC;color:#B45309}.pnl-al.crit{background:#FEECEC;color:#B91C1C}.pnl-al.rec{background:#fff;color:#B91C1C;box-shadow:inset 0 0 0 1px #F7C1C1}.pnl-al.h100{background:#F1ECFE;color:#6D28D9}
@@ -997,7 +1007,7 @@ function _populateEmpresaSelect(selId) {
 ════════════════════════════════════════════════════════════*/
 // ─── Estado do Painel ───────────────────────────────────────
 // modo: ano | mes | periodo · cmpMes: 'ano' (mesmo mês do ano anterior) | 'ant' (mês anterior)
-const _pnl = { modo: 'ano', ano: null, mes: null, ini: null, fim: null, cmp: true, cmpAno: null, cmpMes: 'ano', emp: '', set: '', cargo: '', ag: 'atu', dim: 'emp', mf: false, mEmp: 'horas', mEv: 'horas', mRk: 'horas', rkTodos: false, rkAlerta: false, tipo: null, voltar: null, cache: {} };
+const _pnl = { modo: 'ano', ano: null, mes: null, ini: null, fim: null, cmp: true, cmpAno: null, cmpMes: 'ano', emp: '', set: '', cargo: [], ag: 'atu', dim: 'emp', mf: false, mEmp: 'horas', mEv: 'horas', mRk: 'horas', rkTodos: false, rkAlerta: false, tipo: null, voltar: null, cache: {} };
 // tipo: chave do tipo de HE ('50', '100', 'DSR') — só reordena o ranking, não altera totais
 // voltar: modo anterior quando o mês foi aberto por clique no gráfico (a etiqueta × volta para ele)
 const _PNL_TIPO_CORES = ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#06B6D4', '#EC4899'];
@@ -1079,7 +1089,7 @@ function _pnlFiltrar(regs, sem, st = _pnl) {
   if (!regs) return regs;
   const reg = _pnlAg(st) === 'reg';
   return regs.map(x => ({ ...x, _emp: reg ? x._reg : x._atu })).filter(x =>
-    (sem === 'emp' || !st.emp || x._emp === st.emp) && (sem === 'set' || !st.set || x._set === st.set) && (sem === 'cargo' || !st.cargo || x._cargo === st.cargo));
+    (sem === 'emp' || !st.emp || x._emp === st.emp) && (sem === 'set' || !st.set || x._set === st.set) && (sem === 'cargo' || !st.cargo.length || st.cargo.includes(x._cargo)));
 }
 
 function _pnlAgg(regs, meses) {
@@ -1182,10 +1192,11 @@ function pnlMes(c) {
   renderPainel();
 }
 function pnlLimpar(c) {
+  if (String(c).startsWith('cargo:')) return pnlCargoRm(+c.slice(6));
   if ((c === 'mes' || c === 'all') && _pnl.modo === 'mes') { _pnl.modo = _pnl.voltar || 'ano'; _pnl.voltar = null; }
   if (c === 'emp' || c === 'all') _pnl.emp = '';
   if (c === 'set' || c === 'all') _pnl.set = '';
-  if (c === 'cargo' || c === 'all') _pnl.cargo = '';
+  if (c === 'cargo' || c === 'all') _pnl.cargo = [];
   if (c === 'ag' || c === 'all') { if (_pnl.ag !== 'atu') _pnl.emp = ''; _pnl.ag = 'atu'; }
   if (c === 'tipo' || c === 'all') _pnl.tipo = null;
   if (c === 'alerta' || c === 'all') _pnl.rkAlerta = false;
@@ -1217,8 +1228,8 @@ function _pnlFiltrosHtml() {
   const lista = (arr, sel) => [...new Set([...arr, ...(sel ? [sel] : [])])].sort((a, b) => (a === 'Sem setor') - (b === 'Sem setor') || a.localeCompare(b, 'pt-BR'));
   const empOpts = `<option value="">Todas as empresas</option>` + lista(L.emp, _pnl.emp).map(e => `<option${e === _pnl.emp ? ' selected' : ''}>${e}</option>`).join('');
   const sets = lista(L.set, _pnl.set);
-  const setSel = sets.length > 1 || _pnl.set ? `<select class="pnl-sel" onchange="pnlSet('set',this.value)"><option value="">${_pnl.emp ? 'Todos os setores de ' + _pnl.emp : 'Todos os setores'}</option>${sets.map(e => `<option${e === _pnl.set ? ' selected' : ''}>${e}</option>`).join('')}</select>` : '';
-  const nMais = (_pnl.cargo ? 1 : 0) + (_pnlAg() === 'reg' ? 1 : 0);
+  const setSel = sets.length > 1 || _pnl.set ? _heSelX(`<select class="pnl-sel" onchange="pnlSet('set',this.value)"><option value="">${_pnl.emp ? 'Todos os setores de ' + _pnl.emp : 'Todos os setores'}</option>${sets.map(e => `<option${e === _pnl.set ? ' selected' : ''}>${e}</option>`).join('')}</select>`, _pnl.set, "pnlLimpar('set')") : '';
+  const nMais = _pnl.cargo.length + (_pnlAg() === 'reg' ? 1 : 0);
   const per = _pnl.modo === 'ano' ? `<select class="pnl-sel" onchange="pnlSet('ano',this.value)">${optA(_pnl.ano)}</select>`
     : _pnl.modo === 'mes' ? `<select class="pnl-sel" onchange="pnlSet('mes',this.value)">${optC(_pnl.mes, [...comps].reverse())}</select>`
     : `<span class="pnl-flbl">De</span><select class="pnl-sel" onchange="pnlSet('ini',this.value)">${optC(_pnl.ini, comps)}</select>
@@ -1235,18 +1246,35 @@ function _pnlFiltrosHtml() {
   }
   const seg = [['ano', 'Ano'], ['mes', 'Mês'], ['periodo', 'Período']].map(([k, l]) => `<button class="${_pnl.modo === k ? 'on' : ''}" onclick="pnlSet('modo','${k}')">${l}</button>`).join('');
   return `<div class="pnl-seg">${seg}</div>${per}${cmp}
-    <select class="pnl-sel" style="margin-left:auto" onchange="pnlSet('emp',this.value)">${empOpts}</select>${setSel}
+    <span style="margin-left:auto"></span>${_heSelX(`<select class="pnl-sel" onchange="pnlSet('emp',this.value)">${empOpts}</select>`, _pnl.emp, "pnlLimpar('emp')")}${setSel}
     <button class="pnl-mf${_pnl.mf || nMais ? ' on' : ''}" onclick="pnlSet('mf',${!_pnl.mf})" title="Cargo e empresa considerada"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Mais filtros${nMais ? ` (${nMais})` : ''}</button>
     <div class="pnl-mais" id="pnlMais"></div>`;
 }
 
-function pnlCargo(v) {
+/* ── Filtros compartilhados do módulo (Painel e Colaboradores) ── */
+// Cargo com seleção múltipla: adiciona um cargo (aceita trecho único) à lista do estado
+function _heCargoAdd(st, v) {
   v = String(v || '').trim();
-  if (!v) return pnlSet('cargo', '');
-  const ops = _pnl._ops?.cargo || [], q = v.toLowerCase(), parc = ops.filter(x => x.toLowerCase().includes(q));
+  if (!v) return false;
+  const ops = (st._ops?.cargo || []).filter(x => !st.cargo.includes(x)), q = v.toLowerCase(), parc = ops.filter(x => x.toLowerCase().includes(q));
   const c = ops.find(x => x.toLowerCase() === q) || (parc.length === 1 ? parc[0] : null);
-  if (c) pnlSet('cargo', c); else toast(parc.length ? 'Escolha um dos cargos da lista.' : 'Cargo não encontrado no período.', 'error');
+  if (!c) { toast(st.cargo.some(x => x.toLowerCase() === q) ? 'Cargo já selecionado.' : parc.length ? 'Escolha um dos cargos da lista.' : 'Cargo não encontrado no período.', 'error'); return false; }
+  st.cargo = [...st.cargo, c];
+  return true;
 }
+// Campo de cargos: etiquetas com ×, busca e × para limpar tudo. fn = prefixo das funções ('pnl' | 'cl')
+function _heCargoHtml(st, fn) {
+  const ops = (st._ops?.cargo || []).filter(x => !st.cargo.includes(x)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  return `<div class="he-ms">${st.cargo.map((c, i) => `<span class="he-ms-c">${c}<button title="Remover" onclick="${fn}CargoRm(${i})">×</button></span>`).join('')}
+    <input list="${fn}Cargos" placeholder="${st.cargo.length ? 'Adicionar cargo…' : 'Buscar cargo…'}" onchange="${fn}Cargo(this.value)">
+    <datalist id="${fn}Cargos">${ops.map(c => `<option value="${c}">`).join('')}</datalist>
+    ${st.cargo.length ? `<button class="he-x" title="Limpar cargos" onclick="${fn}CargoRm(-1)">×</button>` : ''}</div>`;
+}
+// Select com × para limpar quando há valor (padrão do módulo)
+const _heSelX = (sel, ativo, limpar) => `<span class="he-fs${ativo ? ' on' : ''}">${sel}${ativo ? `<button class="he-x" title="Limpar filtro" onclick="${limpar}">×</button>` : ''}</span>`;
+
+function pnlCargo(v) { if (_heCargoAdd(_pnl, v)) renderPainel(); }
+function pnlCargoRm(i) { _pnl.cargo = i < 0 ? [] : _pnl.cargo.filter((_, k) => k !== i); renderPainel(); }
 // Painel "Mais filtros": cargo (busca) e empresa considerada (não aparece para gestor)
 function _pnlMaisHtml() {
   const f = document.getElementById('pnlFilters');
@@ -1254,12 +1282,10 @@ function _pnlMaisHtml() {
   const el = document.getElementById('pnlMais');
   if (!el) return;
   if (!_pnl.mf) { el.style.display = 'none'; return; }
-  const cargos = (_pnl._ops?.cargo || []).slice().sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const op = (v, t, sub) => `<label class="pnl-mf-op${_pnl.ag === v ? ' on' : ''}"><input type="radio" name="pnlAg"${_pnl.ag === v ? ' checked' : ''} onchange="_pnl.emp='';pnlSet('ag','${v}')"><span>${t}<small>${sub}</small></span></label>`;
   el.style.display = 'grid';
   el.innerHTML = `<div><div class="pnl-mf-l">Cargo</div>
-      <input class="pnl-mf-in" list="pnlCargos" placeholder="Buscar cargo…" value="${_pnl.cargo}" onchange="pnlCargo(this.value)">
-      <datalist id="pnlCargos">${cargos.map(c => `<option value="${c}">`).join('')}</datalist></div>
+      ${_heCargoHtml(_pnl, 'pnl')}</div>
     ${_userPerfil === 'gestor' ? '' : `<div><div class="pnl-mf-l">Empresa considerada</div>
       ${op('atu', 'Onde o colaborador trabalha', 'Visão de gestão (padrão)')}${op('reg', 'Onde é registrado (folha)', 'Visão contábil: confere com os PDFs')}</div>`}`;
 }
@@ -1352,7 +1378,7 @@ function _pnlChips() {
   if (_pnl.voltar && _pnl.modo === 'mes') ch.push(['Mês', fmtComp(_pnl.mes), 'mes']);
   if (_pnl.emp) ch.push(['Empresa', _pnl.emp, 'emp']);
   if (_pnl.set) ch.push(['Setor', _pnl.set, 'set']);
-  if (_pnl.cargo) ch.push(['Cargo', _pnl.cargo, 'cargo']);
+  _pnl.cargo.forEach((c, i) => ch.push(['Cargo', c, 'cargo:' + i]));
   if (_pnlAg() === 'reg') ch.push(['Empresa', 'por registro (folha)', 'ag']);
   if (_pnl.tipo) ch.push(['Ranking por', _pnlTipoNome(_pnl.tipo), 'tipo']);
   if (_pnl.rkAlerta) ch.push(['Ranking', 'só alertas', 'alerta']);
@@ -1768,7 +1794,7 @@ function _pnlRanking(A, Bk) {
    ABA COLABORADORES
 ════════════════════════════════════════════════════════════*/
 // Estado da aba Colaboradores (mesmos filtros e cálculos do Painel: _pnlFetch, _pnlFiltrar, _pnlAgg, _pnlAlertas)
-const _cl = { ano: null, mes: null, emp: '', set: '', cargo: '', ag: 'atu', mf: false, q: '', ord: 'v', asc: false };
+const _cl = { ano: null, mes: null, emp: '', set: '', cargo: [], ag: 'atu', mf: false, q: '', ord: 'v', asc: false };
 
 function clSet(campo, valor) {
   _cl[campo] = valor;
@@ -1778,19 +1804,15 @@ function clSet(campo, valor) {
   renderColabs();
 }
 function clLimpar(c) {
+  if (String(c).startsWith('cargo:')) return clCargoRm(+c.slice(6));
   if (c === 'emp' || c === 'all') _cl.emp = '';
   if (c === 'set' || c === 'all') _cl.set = '';
-  if (c === 'cargo' || c === 'all') _cl.cargo = '';
+  if (c === 'cargo' || c === 'all') _cl.cargo = [];
   if (c === 'ag' || c === 'all') { if (_cl.ag !== 'atu') _cl.emp = ''; _cl.ag = 'atu'; }
   renderColabs();
 }
-function clCargo(v) {
-  v = String(v || '').trim();
-  if (!v) return clSet('cargo', '');
-  const ops = _cl._ops?.cargo || [], q = v.toLowerCase(), parc = ops.filter(x => x.toLowerCase().includes(q));
-  const c = ops.find(x => x.toLowerCase() === q) || (parc.length === 1 ? parc[0] : null);
-  if (c) clSet('cargo', c); else toast(parc.length ? 'Escolha um dos cargos da lista.' : 'Cargo não encontrado no período.', 'error');
-}
+function clCargo(v) { if (_heCargoAdd(_cl, v)) renderColabs(); }
+function clCargoRm(i) { _cl.cargo = i < 0 ? [] : _cl.cargo.filter((_, k) => k !== i); renderColabs(); }
 function clBusca(v) {
   _cl.q = v;
   const x = document.getElementById('clBuscaX'); if (x) x.style.display = v ? 'flex' : 'none';
@@ -1809,8 +1831,8 @@ function _clFiltrosHtml() {
     const mm = String(i + 1).padStart(2, '0'), ok = comps.has(`${_cl.ano}-${mm}`);
     return `<button class="${_cl.mes === mm ? 'on' : ''}"${ok ? ` onclick="clSet('mes','${mm}')"` : ' disabled title="Sem importação"'}>${m}</button>`;
   }).join('');
-  const sets = lista(L.set, _cl.set), cargos = lista(L.cargo, _cl.cargo);
-  const nMais = (_cl.cargo ? 1 : 0) + (_pnlAg(_cl) === 'reg' ? 1 : 0);
+  const sets = lista(L.set, _cl.set);
+  const nMais = _cl.cargo.length + (_pnlAg(_cl) === 'reg' ? 1 : 0);
   const op = (v, t, sub) => `<label class="pnl-mf-op${_cl.ag === v ? ' on' : ''}"><input type="radio" name="clAg"${_cl.ag === v ? ' checked' : ''} onchange="clSet('ag','${v}')"><span>${t}<small>${sub}</small></span></label>`;
   document.getElementById('clFilters').innerHTML = `
     <div class="cl-row">
@@ -1818,21 +1840,20 @@ function _clFiltrosHtml() {
       <div class="pnl-seg cl-meses"><button class="${_cl.mes === 'ano' ? 'on' : ''}" onclick="clSet('mes','ano')">Ano inteiro</button>${meses}</div>
     </div>
     <div class="cl-row">
-      <select class="pnl-sel" onchange="clSet('emp',this.value)"><option value="">Todas as empresas</option>${lista(L.emp, _cl.emp).map(e => `<option${e === _cl.emp ? ' selected' : ''}>${e}</option>`).join('')}</select>
-      ${sets.length > 1 || _cl.set ? `<select class="pnl-sel" onchange="clSet('set',this.value)"><option value="">${_cl.emp ? 'Todos os setores de ' + _cl.emp : 'Todos os setores'}</option>${sets.map(e => `<option${e === _cl.set ? ' selected' : ''}>${e}</option>`).join('')}</select>` : ''}
+      ${_heSelX(`<select class="pnl-sel" onchange="clSet('emp',this.value)"><option value="">Todas as empresas</option>${lista(L.emp, _cl.emp).map(e => `<option${e === _cl.emp ? ' selected' : ''}>${e}</option>`).join('')}</select>`, _cl.emp, "clLimpar('emp')")}
+      ${sets.length > 1 || _cl.set ? _heSelX(`<select class="pnl-sel" onchange="clSet('set',this.value)"><option value="">${_cl.emp ? 'Todos os setores de ' + _cl.emp : 'Todos os setores'}</option>${sets.map(e => `<option${e === _cl.set ? ' selected' : ''}>${e}</option>`).join('')}</select>`, _cl.set, "clLimpar('set')") : ''}
       <button class="pnl-mf${_cl.mf || nMais ? ' on' : ''}" onclick="clSet('mf',${!_cl.mf})"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Mais filtros${nMais ? ` (${nMais})` : ''}</button>
       <div class="cl-busca"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
         <input id="clBusca" type="text" placeholder="Buscar nome ou matrícula" value="${_cl.q.replace(/"/g, '&quot;')}" oninput="clBusca(this.value)">
         <button id="clBuscaX" title="Limpar busca" style="display:${_cl.q ? 'flex' : 'none'}" onclick="const i=document.getElementById('clBusca');i.value='';clBusca('');i.focus()">×</button></div>
     </div>
     <div class="pnl-mais" style="display:${_cl.mf ? 'grid' : 'none'}"><div><div class="pnl-mf-l">Cargo</div>
-      <input class="pnl-mf-in" list="clCargos" placeholder="Buscar cargo…" value="${_cl.cargo}" onchange="clCargo(this.value)">
-      <datalist id="clCargos">${cargos.map(c => `<option value="${c}">`).join('')}</datalist></div>
+      ${_heCargoHtml(_cl, 'cl')}</div>
       ${_userPerfil === 'gestor' ? '' : `<div><div class="pnl-mf-l">Empresa considerada</div>${op('atu', 'Onde o colaborador trabalha', 'Visão de gestão (padrão)')}${op('reg', 'Onde é registrado (folha)', 'Visão contábil: confere com os PDFs')}</div>`}</div>`;
   const ch = [];
   if (_cl.emp) ch.push(['Empresa', _cl.emp, 'emp']);
   if (_cl.set) ch.push(['Setor', _cl.set, 'set']);
-  if (_cl.cargo) ch.push(['Cargo', _cl.cargo, 'cargo']);
+  _cl.cargo.forEach((c, i) => ch.push(['Cargo', c, 'cargo:' + i]));
   if (_pnlAg(_cl) === 'reg') ch.push(['Empresa', 'por registro (folha)', 'ag']);
   document.getElementById('clChips').innerHTML = ch.length ? `<div class="pnl-chips">${ch.map(([l, v, c]) => `<span class="pnl-chip"><small>${l}</small>${v}<button title="Remover filtro" onclick="clLimpar('${c}')">×</button></span>`).join('')}${ch.length > 1 ? '<button class="pnl-clr" onclick="clLimpar(\'all\')">Limpar tudo</button>' : ''}</div>` : '';
 }

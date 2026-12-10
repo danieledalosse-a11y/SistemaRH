@@ -686,3 +686,7 @@ Pendentes: agrupamento por 7 "empresas de atuação" (regra do Férias), Exporta
 - Resumo: N colaboradores · horas · valor · com alerta · críticos · período. Tabela `.cl-*`: foto/iniciais + nome completo + cargo · Mat.; empresa (conforme visão) · setor; horas + "50% · 100% · outras" (outras = demais percentuais, sem DSR; detalhe completo no histórico); valor; situação (mesmos níveis/selos do Painel; no ano conta meses). Cabeçalhos ordenam. Linha sem vínculo: selo "Sem vínculo" e abre o detalhe do lançamento (`abrirDrawer(null, imp)`).
 - Removidos `colabComp`/`colabEmp`/`colabBusca`. Após importação, `_pnl.cache = {}`.
 - Pendente: Exportar Excel (próxima etapa).
+
+## Filtros — padrão do módulo (10/12)
+- Cargo é MÚLTIPLO nas duas abas: `_pnl.cargo` e `_cl.cargo` são arrays; `_pnlFiltrar` usa `st.cargo.includes`. Componente único `_heCargoHtml(st, 'pnl'|'cl')` (etiquetas com ×, busca, × limpa todos) + `_heCargoAdd(st, v)`; funções `pnlCargo/pnlCargoRm`, `clCargo/clCargoRm` (`-1` = limpar). Etiquetas de cargo: `pnlLimpar('cargo:i')`.
+- REGRA: todo filtro ativo tem × para limpar. Selects usam `_heSelX(selHtml, ativo, acaoLimpar)` (classe `.he-fs.on` destaca o filtro aplicado). Busca de nome já tem ×.
