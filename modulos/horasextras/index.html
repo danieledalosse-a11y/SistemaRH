@@ -395,6 +395,16 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .pnl-rk-pos.p1{color:#D97706}.pnl-rk-pos.p2{color:#64748B}.pnl-rk-pos.p3{color:#C2410C}
 .pnl-rk-av{width:38px;height:38px;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;box-shadow:0 0 0 2px #fff,0 2px 6px rgba(16,24,40,0.15)}
 .pnl-rk-nm{font-size:13px;font-weight:600;color:#0B1B3F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.he-cfm{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(11,27,63,.38);backdrop-filter:blur(3px);opacity:0;transition:opacity .16s}
+.he-cfm.on{opacity:1}
+.he-cfm-box{width:100%;max-width:420px;background:#fff;border-radius:16px;padding:24px;box-shadow:0 24px 60px rgba(11,27,63,.25);transform:translateY(8px) scale(.98);transition:transform .16s}
+.he-cfm.on .he-cfm-box{transform:none}
+.he-cfm-ico{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#E8F0FE;color:#1D4ED8;margin-bottom:14px}.he-cfm-ico.d{background:#FEECEC;color:#DC2626}
+.he-cfm-t{font-size:17px;font-weight:700;color:#0B1B3F;margin-bottom:12px}
+.he-cfm-res{background:#F5F7FB;border:1px solid #E6EBF3;border-radius:10px;padding:10px 12px;margin-bottom:12px;display:flex;flex-direction:column;gap:3px;font-size:13px;color:#0B1B3F}.he-cfm-res span{font-size:12px;color:#4B5565}
+.he-cfm-tx{font-size:13px;line-height:1.55;color:#4B5565;margin-bottom:20px}
+.he-cfm-bt{display:flex;justify-content:flex-end;gap:8px}.he-cfm-bt .btn{height:36px;padding:0 16px;font-size:13px}
+.he-cfm-ok{background:#1D4ED8;color:#fff;border:none}.he-cfm-ok.d{background:#DC2626}.he-cfm-ok.d:hover{background:#B91C1C}.he-cfm-ok:disabled{opacity:.7;cursor:wait}
 .pnl-rk-nl{display:flex;align-items:center;gap:6px;min-width:0}.pnl-rk-nl .pnl-rk-nm{flex:0 1 auto;min-width:0}
 .pnl-al{flex:none;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;white-space:nowrap;line-height:17px}
 .pnl-al.lim{background:#FEF3DC;color:#B45309}.pnl-al.crit{background:#FEECEC;color:#B91C1C}.pnl-al.rec{background:#fff;color:#B91C1C;box-shadow:inset 0 0 0 1px #F7C1C1}.pnl-al.h100{background:#F1ECFE;color:#6D28D9}
@@ -2835,13 +2845,44 @@ async function inativarEvento(id) {
   } else { toast('Erro ao inativar.', 'error'); }
 }
 
+// Janela de confirmação genérica do módulo. onOk: async () => boolean (true fecha a janela)
+function heConfirmar({ titulo, resumo = '', texto = '', okTxt = 'Confirmar', okLoading = 'Salvando…', perigo = true, onOk }) {
+  document.getElementById('heCfm')?.remove();
+  const w = document.createElement('div');
+  w.id = 'heCfm'; w.className = 'he-cfm';
+  w.innerHTML = `<div class="he-cfm-box" role="dialog" aria-modal="true" aria-labelledby="heCfmT">
+    <div class="he-cfm-ico${perigo ? ' d' : ''}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/></svg></div>
+    <div class="he-cfm-t" id="heCfmT">${titulo}</div>
+    ${resumo ? `<div class="he-cfm-res">${resumo}</div>` : ''}
+    ${texto ? `<div class="he-cfm-tx">${texto}</div>` : ''}
+    <div class="he-cfm-bt"><button class="btn btn-secondary" data-x>Cancelar</button><button class="btn he-cfm-ok${perigo ? ' d' : ''}" data-ok>${okTxt}</button></div></div>`;
+  const fechar = () => { document.removeEventListener('keydown', tecla); w.classList.remove('on'); setTimeout(() => w.remove(), 160); };
+  const tecla = e => { if (e.key === 'Escape' && !w.dataset.busy) fechar(); };
+  w.addEventListener('click', e => { if (!w.dataset.busy && (e.target === w || e.target.closest('[data-x]'))) fechar(); });
+  w.querySelector('[data-ok]').onclick = async ev => {
+    const b = ev.currentTarget; w.dataset.busy = '1'; b.disabled = true; b.textContent = okLoading;
+    w.querySelector('[data-x]').disabled = true;
+    const ok = await onOk();
+    if (ok) fechar(); else { delete w.dataset.busy; b.disabled = false; b.textContent = okTxt; w.querySelector('[data-x]').disabled = false; }
+  };
+  document.addEventListener('keydown', tecla);
+  document.body.appendChild(w);
+  requestAnimationFrame(() => { w.classList.add('on'); w.querySelector('[data-x]').focus(); });
+}
+
 // Excluir (lógico): some de todas as telas; registro fica no banco para rastreabilidade
 function pedirExclusaoEvento(id) {
-  const el = document.getElementById('evAc-' + id), ev = _allEventos.find(e => e.id === id);
-  if (!el || !ev) return;
-  el.innerHTML = `<span style="font-size:12px;color:var(--red);font-weight:600">Excluir "${ev.titulo}"? Ele deixará de aparecer em todo o sistema.</span>
-    <button class="btn btn-primary" style="height:28px;padding:0 10px;font-size:12px;background:var(--red);border-color:var(--red)" onclick="excluirEvento('${id}')">Confirmar exclusão</button>
-    <button class="btn btn-secondary" style="height:28px;padding:0 10px;font-size:12px" onclick="renderEventos()">Voltar</button>`;
+  const ev = _allEventos.find(e => e.id === id);
+  if (!ev) return;
+  const dt = d => d ? d.split('-').reverse().join('/') : '';
+  const per = ev.data_fim && ev.data_fim !== ev.data_inicio ? `${dt(ev.data_inicio)} até ${dt(ev.data_fim)}` : dt(ev.data_inicio);
+  heConfirmar({
+    titulo: 'Excluir evento?',
+    resumo: `<b>${ev.titulo}</b><span>${[ev.tipo, _pnlEvLocal(ev), per].filter(Boolean).join(' · ')}</span>`,
+    texto: 'O evento deixará de aparecer no Painel, nos gráficos e nos destaques. Para apenas suspendê-lo e poder reativar depois, use <b>Inativar</b>.',
+    okTxt: 'Excluir evento', okLoading: 'Excluindo…',
+    onOk: () => excluirEvento(id)
+  });
 }
 
 async function excluirEvento(id) {
@@ -2854,7 +2895,10 @@ async function excluirEvento(id) {
     _allEventos = _allEventos.filter(e => e.id !== id);
     toast('Evento excluído.', 'success');
     renderEventos();
-  } else { toast('Erro ao excluir.', 'error'); }
+    return true;
+  }
+  toast('Erro ao excluir.', 'error');
+  return false;
 }
 
 async function reativarEvento(id) {
