@@ -516,8 +516,7 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .hist-comp-tab td:first-child{font-weight:600;color:#1E293B}
 .hist-comp-tab .hist-tipo-dot{display:inline-block;margin-right:8px;vertical-align:1px}
 .hist-comp-tab tr.tot td{border-top:1px solid #E2E8F0;font-weight:700}
-.hist-comp-tab tr.dsr td{color:#64748B}
-.hist-comp-tab td.nt{font-size:11px}
+
 .hist-comp-row{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;font-variant-numeric:tabular-nums}
 .hist-comp-tipo{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#1E293B}
 .hist-comp-track{height:6px;background:#EEF2F7;border-radius:3px;margin:6px 0 5px;overflow:hidden}
@@ -2361,22 +2360,26 @@ function _histComposicaoHtml(regs, tipos) {
   const tot = _histTotTipos(regs);
   const ativos = tipos.filter(t => (tot[t]?.quant || 0) > 0);
   if (!ativos.length) return '';
-  const somaH = ativos.reduce((s, t) => s + tot[t].quant, 0);
-  const dsrH = regs.reduce((s, r) => s + (r.dsr_quant || 0), 0);
-  const dsrV = regs.reduce((s, r) => s + (r.dsr_valor || 0), 0), somaV = ativos.reduce((s, t) => s + tot[t].valor, 0);
-  const pct = t => somaH ? tot[t].quant / somaH * 100 : 0;
   const cor = i => _HIST_TIPO_CORES[i % _HIST_TIPO_CORES.length];
+  // DSR compõe o total pago: entra como linha (cinza) após os tipos de HE; total = cards do topo
+  const itens = ativos.map((t, i) => ({ nome: `HE ${t}%`, h: tot[t].quant, v: tot[t].valor, cor: cor(i) }));
+  const dsrH = regs.reduce((s, r) => s + (r.dsr_quant || 0), 0), dsrV = regs.reduce((s, r) => s + (r.dsr_valor || 0), 0);
+  if (dsrH > 0 || dsrV > 0) itens.push({ nome: 'DSR', h: dsrH, v: dsrV, cor: '#94A3B8' });
+  const totH = itens.reduce((s, x) => s + x.h, 0), totV = itens.reduce((s, x) => s + x.v, 0);
+  // Percentuais inteiros que sempre somam 100 (maiores restos)
+  const raw = itens.map(x => totH ? x.h / totH * 100 : 0), pct = raw.map(Math.floor);
+  let falta = totH ? 100 - pct.reduce((a, b) => a + b, 0) : 0;
+  raw.map((r, k) => [r - Math.floor(r), k]).sort((a, b) => b[0] - a[0]).forEach(([, k]) => { if (falta > 0) { pct[k]++; falta--; } });
   return `<div class="hist-comp">
     <span class="hist-sec-title" style="margin-bottom:14px">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
       Composição por tipo
     </span>
-    <div class="hist-comp-bar">${ativos.map((t, i) => `<span style="width:${pct(t)}%;background:${cor(i)}" title="HE ${t}%: ${Math.round(pct(t))}%"></span>`).join('')}</div>
+    <div class="hist-comp-bar">${itens.map((x, k) => `<span style="width:${raw[k]}%;background:${x.cor}" title="${x.nome}: ${pct[k]}%"></span>`).join('')}</div>
     <table class="hist-comp-tab">
       <tr><th>Tipo</th><th>Horas</th><th>Valor</th><th>%</th></tr>
-      ${ativos.map((t, i) => `<tr><td><span class="hist-tipo-dot" style="background:${cor(i)}"></span>HE ${t}%</td><td>${fmtN(tot[t].quant)}h</td><td>${fmtBRL(tot[t].valor)}</td><td>${Math.round(pct(t))}%</td></tr>`).join('')}
-      <tr class="tot"><td>Total HE</td><td>${fmtN(somaH)}h</td><td>${fmtBRL(somaV)}</td><td>100%</td></tr>
-      ${dsrH > 0 || dsrV > 0 ? `<tr class="dsr"><td><span class="hist-tipo-dot" style="background:#94A3B8"></span>DSR</td><td>${fmtN(dsrH)}h</td><td>${fmtBRL(dsrV)}</td><td class="nt">fora da %</td></tr>` : ''}
+      ${itens.map((x, k) => `<tr><td><span class="hist-tipo-dot" style="background:${x.cor}"></span>${x.nome}</td><td>${fmtN(x.h)}h</td><td>${fmtBRL(x.v)}</td><td>${pct[k]}%</td></tr>`).join('')}
+      <tr class="tot"><td>Total</td><td>${fmtN(totH)}h</td><td>${fmtBRL(totV)}</td><td>100%</td></tr>
     </table>
   </div>`;
 }
