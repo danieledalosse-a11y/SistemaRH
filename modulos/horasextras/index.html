@@ -344,6 +344,13 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .pnl-kpi-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .pnl-kpi-tag{font-size:10.5px;font-weight:700;color:#1D4ED8;background:rgba(255,255,255,0.75);border:1px solid #D3E0FA;border-radius:6px;padding:1px 6px;margin-left:7px;vertical-align:4px;letter-spacing:0}
 .pnl-kpi-cmp{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:4px;font-size:12px;color:#64748B;font-variant-numeric:tabular-nums}
+.pnl-kpi-a,.pnl-kpi-b{display:flex;align-items:baseline;justify-content:space-between;gap:8px;white-space:nowrap}
+.pnl-kpi-a{margin-top:3px}
+.pnl-kpi-b{margin-top:6px;padding-top:6px;border-top:1px solid rgba(15,23,42,0.08)}
+.pnl-kpi-y1{font-size:12px;font-weight:700;color:#334155}
+.pnl-kpi-y2{font-size:12px;font-weight:600;color:#8A94A6}
+.pnl-kpi-v2{font-size:16px;font-weight:600;color:#475569;font-variant-numeric:tabular-nums}
+.pnl-kpi-dif{font-size:12px;font-weight:700;white-space:nowrap}.pnl-kpi-dif.up{color:#047857}.pnl-kpi-dif.dn{color:#B91C1C}
 .pnl-kpi-cmp .yr{font-weight:700;color:#8A94A6}
 .pnl-kpi-cmp .mm{font-size:10.5px;color:#A0AEC0}
 .pnl-pill{font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 8px}
@@ -1430,17 +1437,22 @@ function _pnlDesenhar() {
   };
   // Rótulo curto do período (etiqueta no KPI): ano, mês ou "período"
   const curto = cmp => _pnl.modo === 'ano' ? _pnlRotulo(cmp) : _pnl.modo === 'mes' ? _pnlRotulo(cmp) : (cmp ? _pnlRotulo(true) : 'período');
+  // Identificação curta do período no card: só o(s) ano(s); no modo Mês, o mês (o período completo fica na linha acima)
+  const anoCurto = cmp => { const r = _pnlRotulo(cmp); if (_pnl.modo === 'mes') return r; const a = [...new Set(r.match(/\d{4}/g) || [])]; return a.length ? a.join('–') : r; };
   const parcial = mesesA.length > 1 && A.comDados.length < mesesA.length;
   const kpi = (cls, ic, l, v, vB, fmt, spark, semCmp) => {
     let rodape;
     if (Bk && vB) {
       const d = (v / vB - 1) * 100;
-      rodape = `<div class="pnl-kpi-cmp"><span><span class="yr">${_pnlRotulo(true)}:</span> ${fmt(vB)}</span><span class="pnl-pill ${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '↑ +' : '↓ −'}${fmtN(Math.abs(d), 1)}%</span>${parcial ? `<span class="mm">mesmos ${A.comDados.length} meses</span>` : ''}</div>`;
+      // Comparação legível: ano anterior abaixo do atual + variação em % e em valor absoluto
+      const suf = cls === 'amber' ? (Math.abs(v - vB) === 1 ? ' colaborador' : ' colaboradores') : cls === 'purple' ? ' por hora' : '';
+      rodape = `<div class="pnl-kpi-b"><span class="pnl-kpi-v2">${fmt(vB)}</span><span class="pnl-kpi-y2">${anoCurto(true)}</span></div>
+        <div class="pnl-kpi-cmp"><span class="pnl-pill ${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '↑ +' : '↓ −'}${fmtN(Math.abs(d), 1)}%</span><span class="pnl-kpi-dif ${d >= 0 ? 'up' : 'dn'}">${v >= vB ? '+' : '−'}${fmt(Math.abs(v - vB))}${suf}</span>${parcial ? `<span class="mm">mesmos ${A.comDados.length} meses</span>` : ''}</div>`;
     } else rodape = `<div class="pnl-kpi-sub">${Bk ? `sem dados em ${_pnlRotulo(true)}` : semCmp}</div>`;
     return `<div class="pnl-kpi ${cls}">
     <div class="pnl-kpi-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${ic}</svg></div>
     <div class="pnl-kpi-txt"><div class="pnl-kpi-top"><div class="pnl-kpi-l">${l}</div>${spark}</div>
-      <div class="pnl-kpi-v">${fmt(v)}${Bk ? `<span class="pnl-kpi-tag">${curto(false)}</span>` : ''}</div>${rodape}</div></div>`;
+      ${Bk && vB ? `<div class="pnl-kpi-a"><span class="pnl-kpi-v">${fmt(v)}</span><span class="pnl-kpi-y1">${anoCurto(false)}</span></div>` : `<div class="pnl-kpi-v">${fmt(v)}${Bk ? `<span class="pnl-kpi-tag">${curto(false)}</span>` : ''}</div>`}${rodape}</div></div>`;
   };
   const media = A.h ? A.v / A.h : 0, mediaB = Bk && Bk.h ? Bk.v / Bk.h : null;
   const nM = A.comDados.length;
