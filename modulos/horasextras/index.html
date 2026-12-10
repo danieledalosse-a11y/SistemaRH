@@ -577,7 +577,6 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
   <div class="tabs-inner">
     <button class="tab active" onclick="showTab('painel',this)">Painel</button>
     <button class="tab" onclick="showTab('colaboradores',this)">Colaboradores</button>
-    <button class="tab" onclick="showTab('analise',this)">Análise</button>
     <button class="tab hidden" id="tabEventos" onclick="showTab('eventos',this)">Eventos</button>
     <button class="tab hidden" id="tabImportacao" onclick="showTab('importacao',this)">Importação</button>
   </div>
@@ -625,19 +624,6 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 <div id="sec-eventos" class="sec">
   <div class="container">
     <div id="eventosContent"><div class="loader"><div class="spinner"></div></div></div>
-  </div>
-</div>
-
-<!-- Análise -->
-<div id="sec-analise" class="sec">
-  <div class="container">
-    <div class="sec-title">Análise</div>
-    <div class="sec-sub">Comparativos e rankings por competência.</div>
-    <div class="filters">
-      <label>Competência</label>
-      <select id="analiseComp" onchange="renderAnalise()"></select>
-    </div>
-    <div id="analiseContent"><div class="loader"><div class="spinner"></div></div></div>
   </div>
 </div>
 
@@ -855,7 +841,6 @@ let _dataLoaded = false;
 // Cache por aba — { comp, empId, regs } — invalida quando comp ou empId muda
 let _painelCache  = null;
 let _colabsCache  = null;
-let _analiseCache = null;
 let _colabsForImport = null;
 let _importPreviewData = []; // blocos parseados do PDF aguardando confirmação
 let _userName = '';
@@ -907,7 +892,6 @@ function showTab(id, btn) {
   document.getElementById('sec-'+id).classList.add('active');
   if (id === 'painel')        renderPainel();
   if (id === 'colaboradores') renderColabs();
-  if (id === 'analise')       renderAnalise();
   if (id === 'eventos')       renderEventos();
   if (id === 'importacao')    initImportacao();
 }
@@ -940,7 +924,7 @@ async function loadData() {
 
 // Busca registros de uma competência com cache por aba
 async function _fetchRegs(comp, empId, cacheKey) {
-  const cache = { painel: '_painelCache', colabs: '_colabsCache', analise: '_analiseCache' }[cacheKey];
+  const cache = { painel: '_painelCache', colabs: '_colabsCache' }[cacheKey];
   const cached = window[cache];
   if (cached && cached.comp === comp && cached.empId === empId) return cached.regs;
 
@@ -2418,114 +2402,6 @@ function _histAccHtml(regs) {
 
 function toggleHistYear(id) {
   document.getElementById(id)?.classList.toggle('open');
-}
-
-/* ═══════════════════════════════════════════════════════════
-   ABA ANÁLISE
-════════════════════════════════════════════════════════════*/
-async function renderAnalise() {
-  const el = document.getElementById('analiseContent');
-  if (!_dataLoaded) {
-    el.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
-    await loadData();
-    _populateCompetenciaSelect('analiseComp');
-  }
-
-  const comp = document.getElementById('analiseComp').value;
-  if (!comp) { el.innerHTML = '<div class="empty">Nenhum dado.</div>'; return; }
-
-  el.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
-  console.time('[HE] renderAnalise');
-
-  const imps = _allImportacoes.filter(i => i.competencia === comp);
-  const impIds = new Set(imps.map(i => i.id));
-  const impMap = Object.fromEntries(imps.map(i => [i.id, i]));
-  const regs = await _fetchRegs(comp, '', 'analise');
-
-  if (!regs.length) { el.innerHTML = '<div class="empty">Nenhum dado para o período.</div>'; return; }
-
-  // Comparativo por empresa (barras horizontais)
-  const byEmp = {};
-  for (const imp of imps) {
-    const nome = imp.empresa?.nome_simplificado || String(imp.param_empresa_id);
-    byEmp[nome] = byEmp[nome] || { valor: 0, horas: 0, colabs: new Set() };
-    regs.filter(r => r.importacao_id === imp.id).forEach(r => {
-      byEmp[nome].valor += r.total_valor||0;
-      byEmp[nome].horas += r.total_quant||0;
-      if (r.colaborador_id) byEmp[nome].colabs.add(r.colaborador_id);
-    });
-  }
-  const empEntries = Object.entries(byEmp).sort((a,b)=>b[1].valor-a[1].valor);
-  const maxEmpVal = empEntries[0]?.[1].valor || 1;
-
-  // Eventos do período — bloco de chips acima dos gráficos
-  const evsComp = _allEventos.filter(e => e.ativo && _eventoCobreComp(e, comp));
-  let showEvCheckState = true;
-  try { showEvCheckState = localStorage.getItem('he_exibir_eventos') !== 'false'; } catch(e){}
-
-  let html = '';
-  if (evsComp.length) {
-    const checked = showEvCheckState ? 'checked' : '';
-    html += `<div style="margin-bottom:20px">
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--text-sec)">
-        <input type="checkbox" id="evShowCheck" ${checked} onchange="
-          try{localStorage.setItem('he_exibir_eventos', this.checked)}catch(e){}
-          document.getElementById('evChipsBlock').style.display = this.checked ? '' : 'none';
-        ">
-        Exibir eventos e ocorrências
-      </label>
-      <div id="evChipsBlock" style="${showEvCheckState ? '' : 'display:none'}">
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-          ${evsComp.map(e => `
-            <div class="ev-chip" title="${_fmtDateRange(e.data_inicio, e.data_fim)}">
-              <span class="ev-chip-tipo">${e.tipo}</span>
-              <span class="ev-chip-titulo">${e.titulo}</span>
-              ${_evAbrangBadge(e)}
-            </div>`).join('')}
-        </div>
-      </div>
-    </div>`;
-  }
-
-  html += `<div class="chart-wrap" style="margin-bottom:24px">
-    <div class="chart-title">Comparativo por Empresa — ${fmtComp(comp)}</div>`;
-  for (const [nome, d] of empEntries) {
-    const pct = (d.valor / maxEmpVal * 100).toFixed(1);
-    html += `<div style="margin-bottom:12px">
-      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">
-        <span style="font-weight:600">${nome}</span>
-        <span style="color:var(--text-sec)">${fmtBRL(d.valor)} · ${fmtN(d.horas)}h · ${d.colabs.size} colab.</span>
-      </div>
-      <div class="progress-bar"><div class="progress-fill" style="width:${pct}%;background:#1849A9"></div></div>
-    </div>`;
-  }
-  html += '</div>';
-
-  // Top 10 colaboradores
-  const topRegs = [...regs].filter(r=>r.colaborador_id).sort((a,b)=>(b.total_valor||0)-(a.total_valor||0)).slice(0,10);
-  if (topRegs.length) {
-    html += `<div class="table-wrap"><table class="data-table">
-      <thead><tr><th>#</th><th>Colaborador</th><th>Empresa</th><th class="text-right">Horas</th><th class="text-right">Valor</th></tr></thead>
-      <tbody>`;
-    topRegs.forEach((r,i) => {
-      const c = _colabsMap[r.colaborador_id];
-      const emp = impMap[r.importacao_id]?.empresa?.nome_simplificado || '—';
-      html += `<tr><td style="color:var(--text-ter);font-weight:700">${i+1}</td><td><strong>${c?titleCase(c.nome):r.matricula_pdf}</strong><br><span style="font-size:11px;color:var(--text-sec)">${c?.cargo||'—'}</span></td><td style="color:var(--text-sec)">${emp}</td><td class="text-right text-num">${fmtN(r.total_quant)}h</td><td class="text-right text-num" style="color:var(--green);font-weight:600">${fmtBRL(r.total_valor)}</td></tr>`;
-    });
-    html += '</tbody></table></div>';
-  }
-
-  // Eventos do período — linha de contexto
-  const evsPainel = _allEventos.filter(e => e.ativo && _eventoCobreComp(e, comp));
-  if (evsPainel.length) {
-    html += `<div style="margin-top:16px;padding:12px 16px;background:var(--surface-alt,var(--surface));border:1px solid var(--border);border-radius:10px;display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap">
-      <span style="font-size:12px;color:var(--text-sec);white-space:nowrap;padding-top:2px">📌 ${evsPainel.length} evento(s) neste período:</span>
-      ${evsPainel.map(e => `<span class="badge badge-muted" style="font-size:11px;cursor:default" title="${_fmtDateRange(e.data_inicio,e.data_fim)}">${e.titulo}</span>`).join('')}
-    </div>`;
-  }
-
-  console.timeEnd('[HE] renderAnalise');
-  el.innerHTML = html;
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -4202,7 +4078,6 @@ async function confirmarImportacao() {
   _dataLoaded = false;
   await loadData();
   _populateCompetenciaSelect('colabComp');
-  _populateCompetenciaSelect('analiseComp');
   _populateEmpresaSelect('colabEmp');
 
   cancelarImportacao();
@@ -4457,7 +4332,6 @@ function toggleImpVersoes(id, btn) {
 (async function() {
   await loadData();
   _populateCompetenciaSelect('colabComp');
-  _populateCompetenciaSelect('analiseComp');
   _populateEmpresaSelect('colabEmp');
   renderPainel();
 })();

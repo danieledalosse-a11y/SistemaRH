@@ -74,7 +74,7 @@ Limpeza (migration 155, 09/12/2026): 2.048 entradas `he_importacao` removidas de
 ### Acesso ao módulo (Etapa 2)
 - `guardModulo('horasextras')` no topo (permissoes.js): entra admin sempre; demais só com `horasextras` em `usuarios_perfil.acesso_modulos`.
 - Liberação é **individual pelo RH em Parâmetros** (`MODULOS_SISTEMA` inclui `horasextras`). Nunca liberar perfis no código nem automaticamente.
-- Abas: Painel/Colaboradores/Análise = todos autorizados; Eventos = só rh/admin (desde 10/12; diretoria e gestor veem eventos no Painel); Importação = rh/admin (ambas `hidden` por padrão).
+- Abas: Painel/Colaboradores = todos autorizados (aba Análise REMOVIDA em 10/12 — tudo centralizado no Painel); Eventos = só rh/admin (desde 10/12; diretoria e gestor veem eventos no Painel); Importação = rh/admin (ambas `hidden` por padrão).
 - **Status (09/12/2026): módulo em construção — só admin acessa.** Dani libera RH/diretoria/gestores quando o módulo estiver validado; o primeiro gestor liberado serve de teste visual (R$ + restrição à equipe).
 - `he_importacoes`: nunca usar `select=*` (quebra pelo privilégio de coluna). Coluna nova só fica legível se entrar no GRANT. Histórico de Importações usa `GET /rest/v1/rpc/he_fn_historico_importacoes?p_limite=100`.
 - Sem checks `isGestor` escondendo valores — a restrição é do banco (RLS 150).
@@ -113,9 +113,9 @@ let _heConfig         = null; // he_config.dados — carregado em loadData()
 
 ## Abas do módulo
 ```
-[ Painel ] [ Colaboradores ] [ Análise ] [ Eventos ] [ Importação ]
+[ Painel ] [ Colaboradores ] [ Eventos ] [ Importação ]
 ```
-`showTab()` chama: `renderPainel()`, `renderColabs()`, `renderAnalise()`, `renderEventos()`, `initImportacao()`.
+`showTab()` chama: `renderPainel()`, `renderColabs()`, `renderEventos()`, `initImportacao()`.
 
 ---
 
@@ -192,7 +192,7 @@ _heConfig = cfg?.[0]?.dados || { tipos_evento: ['Campanha de vendas', ...] };
 - `removerTipoEvento(idx)` — rollback em caso de erro
 - `_salvarHeConfig()` — retorna bool; usa `SB_HEADERS` + `Prefer: return=minimal`
 
-### Integração com aba Análise
+### Integração com aba Análise (HISTÓRICO — aba removida em 10/12)
 Chips de eventos aparecem acima dos gráficos para o período selecionado:
 ```javascript
 const evsComp = _allEventos.filter(e => e.ativo && _eventoCobreComp(e, comp));
