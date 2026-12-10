@@ -688,5 +688,5 @@ Pendentes: agrupamento por 7 "empresas de atuação" (regra do Férias), Exporta
 - Pendente: Exportar Excel (próxima etapa).
 
 ## Filtros — padrão do módulo (10/12)
-- Cargo é MÚLTIPLO nas duas abas: `_pnl.cargo` e `_cl.cargo` são arrays; `_pnlFiltrar` usa `st.cargo.includes`. Componente único `_heCargoHtml(st, 'pnl'|'cl')` (etiquetas com ×, busca, × limpa todos) + `_heCargoAdd(st, v)`; funções `pnlCargo/pnlCargoRm`, `clCargo/clCargoRm` (`-1` = limpar). Etiquetas de cargo: `pnlLimpar('cargo:i')`.
+- Cargo é MÚLTIPLO nas duas abas: `_pnl.cargo` e `_cl.cargo` são arrays; `_pnlFiltrar` usa `st.cargo.includes`. Componente único `_heCargoHtml(st, 'pnl'|'cl')` (etiquetas com ×, busca, × limpa todos; lista suspensa própria `_heCargoDd` abaixo do campo — NÃO usar datalist nativo, que abre para cima e cobre a tela) + `_heCargoAdd(st, v)`; funções `pnlCargo/pnlCargoRm`, `clCargo/clCargoRm` (`-1` = limpar). Etiquetas de cargo: `pnlLimpar('cargo:i')`.
 - REGRA: todo filtro ativo tem × para limpar. Selects usam `_heSelX(selHtml, ativo, acaoLimpar)` (classe `.he-fs.on` destaca o filtro aplicado). Busca de nome já tem ×.
