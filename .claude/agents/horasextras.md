@@ -678,3 +678,11 @@ Pendentes: agrupamento por 7 "empresas de atuação" (regra do Férias), Exporta
 - `_pnlAgg` também gera `porSet`. Gráfico: chave Empresa|Setor; setor usa barras horizontais `_pnlSetChart` (data-act="set"). Eventos filtrados por `e.empresa.nome_simplificado`.
 - Etiquetas: Empresa, Setor, Cargo, "Empresa: por registro (folha)"; `pnlLimpar('set'|'cargo'|'ag'|'all')`.
 - Setores do cadastro padronizados em 10/12 (removido prefixo "2148 - "); 2 desligados sem setor → "Sem setor".
+
+## Aba Colaboradores (renovada 10/12)
+- Mesma base do Painel, sem duplicar lógica: `_pnlFetch` → `_pnlFiltrar(regs, sem, _cl)` → `_pnlAgg` (uma linha por colaborador, somando todas as importações) → `_pnlAlertas` (faixa `_pnlRangeAl`). `_pnlFiltrar`/`_pnlAg` recebem o objeto de estado (padrão `_pnl`). Validado: totais, nº de colaboradores e alertas IDÊNTICOS ao Painel no mês, no ano e com filtros (empresa, setor, folha).
+- Estado `_cl = {ano, mes ('MM' | 'ano' = Ano inteiro), emp, set, cargo, ag, mf, q, ord, asc}`; funções `clSet`, `clLimpar`, `clCargo`, `clBusca` (redesenha só a tabela, mantém o foco), `clOrdenar`; `_clFiltrosHtml`, `renderColabs`, `_clTabela`.
+- Barra: ano + botões de mês ("Ano inteiro" + Jan–Dez; meses sem importação desabilitados) / Empresa, Setor, Mais filtros (Cargo + empresa considerada; gestor não vê folha), busca por nome ou matrícula com ×. Etiquetas removíveis em `#clChips`.
+- Resumo: N colaboradores · horas · valor · com alerta · críticos · período. Tabela `.cl-*`: foto/iniciais + nome completo + cargo · Mat.; empresa (conforme visão) · setor; horas + "50% · 100% · outras" (outras = demais percentuais, sem DSR; detalhe completo no histórico); valor; situação (mesmos níveis/selos do Painel; no ano conta meses). Cabeçalhos ordenam. Linha sem vínculo: selo "Sem vínculo" e abre o detalhe do lançamento (`abrirDrawer(null, imp)`).
+- Removidos `colabComp`/`colabEmp`/`colabBusca`. Após importação, `_pnl.cache = {}`.
+- Pendente: Exportar Excel (próxima etapa).
