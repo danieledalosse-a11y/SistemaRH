@@ -193,6 +193,13 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .ev-card-meta{font-size:11px;color:var(--text-sec);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .ev-card-desc{font-size:11px;color:var(--text-ter);margin-top:3px;width:100%}
 .ev-card-actions{display:flex;gap:5px;flex-shrink:0;align-items:center}
+.ev-ib{position:relative;width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;border:1px solid transparent;border-radius:8px;background:transparent;color:#8A94A6;cursor:pointer;transition:background .12s,color .12s,border-color .12s}
+.ev-ib:hover,.ev-ib:focus-visible{background:#F1F4F9;border-color:#E3E8F0;color:#1D4ED8;outline:none}
+.ev-ib.cancel:hover,.ev-ib.cancel:focus-visible{background:#FEF3DC;border-color:#FCD9A0;color:#B45309}
+.ev-ib.undo:hover,.ev-ib.undo:focus-visible{background:#E9F8EF;border-color:#BFE8CF;color:#059669}
+.ev-ib.del:hover,.ev-ib.del:focus-visible{background:#FEECEC;border-color:#F7C1C1;color:#DC2626}
+.ev-ib::after{content:attr(data-tt);position:absolute;bottom:calc(100% + 7px);left:50%;transform:translate(-50%,4px);background:#0B1B3F;color:#fff;font-size:11px;font-weight:600;white-space:nowrap;padding:5px 8px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .12s,transform .12s;z-index:5}
+.ev-ib:hover::after,.ev-ib:focus-visible::after{opacity:1;transform:translate(-50%,0)}
 .ev-card.inativo{opacity:0.75;border-style:dashed}
 .ev-badge-inativo{display:inline-flex;align-items:center;font-size:10px;font-weight:700;color:var(--text-ter);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:1px 7px;text-transform:uppercase;letter-spacing:0.07em}
 .ev-badge-hoje{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:#15803D;background:#F0FDF4;border:1px solid #bbf7d0;border-radius:6px;padding:1px 7px;text-transform:uppercase;letter-spacing:0.07em}
@@ -2443,6 +2450,15 @@ function _fmtDateRange(ini, fim) {
   return ini === fim ? f(ini) : `${f(ini)} até ${f(fim)}`;
 }
 
+// Botão de ação só com ícone; o nome aparece no balão (data-tt) e no leitor de tela (aria-label)
+const _EV_ICO = {
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  cancel: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+  undo: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+  del: '<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/>'
+};
+const _evIcoBtn = (t, nome, onclick) => `<button class="ev-ib ${t}" data-tt="${nome}" aria-label="${nome}" onclick="${onclick}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${_EV_ICO[t]}</svg></button>`;
+
 function _evCardHtml(ev, canEdit, hoje) {
   hoje = hoje || new Date();
   const ini = new Date(ev.data_inicio + 'T00:00:00');
@@ -2452,11 +2468,9 @@ function _evCardHtml(ev, canEdit, hoje) {
   const actions = canEdit ? `
     <div class="ev-card-actions" id="evAc-${ev.id}">
       ${ev.ativo
-        ? `<button class="btn btn-secondary" style="height:28px;padding:0 10px;font-size:12px" onclick="abrirFormEvento('${ev.id}')">Editar</button>
-           <button class="btn btn-secondary" style="height:28px;padding:0 10px;font-size:12px;color:var(--red)" onclick="inativarEvento('${ev.id}')">Cancelar evento</button>`
-        : `<button class="btn btn-secondary" style="height:28px;padding:0 10px;font-size:12px;color:var(--green)" onclick="reativarEvento('${ev.id}')">Reativar</button>`
-      }
-      <button class="btn btn-secondary" style="height:28px;padding:0 10px;font-size:12px;color:var(--red)" title="Excluir evento cadastrado por engano" onclick="pedirExclusaoEvento('${ev.id}')">Excluir</button>
+        ? _evIcoBtn('edit', 'Editar', `abrirFormEvento('${ev.id}')`) + _evIcoBtn('cancel', 'Cancelar evento', `inativarEvento('${ev.id}')`)
+        : _evIcoBtn('undo', 'Reativar evento', `reativarEvento('${ev.id}')`)}
+      ${_evIcoBtn('del', 'Excluir', `pedirExclusaoEvento('${ev.id}')`)}
     </div>` : '';
   const inativInfo = !ev.ativo && ev.inativado_em
     ? `<span class="ev-badge-inativo">Cancelado em ${new Date(ev.inativado_em).toLocaleDateString('pt-BR')}</span>` : '';
