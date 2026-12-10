@@ -74,7 +74,7 @@ Limpeza (migration 155, 09/12/2026): 2.048 entradas `he_importacao` removidas de
 ### Acesso ao módulo (Etapa 2)
 - `guardModulo('horasextras')` no topo (permissoes.js): entra admin sempre; demais só com `horasextras` em `usuarios_perfil.acesso_modulos`.
 - Liberação é **individual pelo RH em Parâmetros** (`MODULOS_SISTEMA` inclui `horasextras`). Nunca liberar perfis no código nem automaticamente.
-- Abas: Painel/Colaboradores/Análise = todos autorizados; Eventos = rh/admin/diretoria; Importação = rh/admin (ambas `hidden` por padrão).
+- Abas: Painel/Colaboradores/Análise = todos autorizados; Eventos = só rh/admin (desde 10/12; diretoria e gestor veem eventos no Painel); Importação = rh/admin (ambas `hidden` por padrão).
 - **Status (09/12/2026): módulo em construção — só admin acessa.** Dani libera RH/diretoria/gestores quando o módulo estiver validado; o primeiro gestor liberado serve de teste visual (R$ + restrição à equipe).
 - `he_importacoes`: nunca usar `select=*` (quebra pelo privilégio de coluna). Coluna nova só fica legível se entrar no GRANT. Histórico de Importações usa `GET /rest/v1/rpc/he_fn_historico_importacoes?p_limite=100`.
 - Sem checks `isGestor` escondendo valores — a restrição é do banco (RLS 150).
@@ -120,6 +120,8 @@ let _heConfig         = null; // he_config.dados — carregado em loadData()
 ---
 
 ## Aba Eventos — Arquitetura completa (migration 147, Nov/2026)
+
+**Excluir × Cancelar (migration 157, 10/12):** Inativar/Cancelar = `ativo=false`, continua visível ao RH e pode ser reativado. Excluir = exclusão LÓGICA (`excluido_em`, `excluido_por`): some de todas as telas (loadData filtra `excluido_em=is.null`; policies sel_dir/sel_ges exigem `excluido_em IS NULL`; sel_rh mantida para conferência). DELETE físico continua sem policy. Botão "Excluir" (RH/admin) com confirmação inline no card (`pedirExclusaoEvento` → `excluirEvento`). Recuperar: `UPDATE he_eventos SET excluido_em=NULL, excluido_por=NULL WHERE id=…`.
 
 ### Tabela `he_eventos`
 ```sql

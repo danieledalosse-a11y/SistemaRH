@@ -890,7 +890,7 @@ async function loadData() {
   const [emps, importacoes, eventos, cfg, colabs] = await Promise.all([
     sbGet('/rest/v1/param_empresa?select=*&ativo=eq.true&order=ordem'),
     sbGet('/rest/v1/he_importacoes?ativo=eq.true&select=id,competencia,param_empresa_id,versao,ativo,importado_em,empresa:param_empresa(nome_simplificado)&order=competencia.desc,importado_em.desc'),
-    sbGet('/rest/v1/he_eventos?select=*,empresa:param_empresa(nome_simplificado)&order=data_inicio.desc'),
+    sbGet('/rest/v1/he_eventos?select=*,empresa:param_empresa(nome_simplificado)&excluido_em=is.null&order=data_inicio.desc'),
     sbGet('/rest/v1/he_config?id=eq.1&select=dados&limit=1'),
     sbGet('/rest/v1/colaboradores?select=id,nome,matricula,empresa_registro,cargo,ativo,foto_url&order=nome')
   ]);
@@ -2440,12 +2440,13 @@ function _evCardHtml(ev, canEdit, hoje) {
   const emAndamento = ev.ativo && ini <= hoje && hoje <= fim;
 
   const actions = canEdit ? `
-    <div class="ev-card-actions">
+    <div class="ev-card-actions" id="evAc-${ev.id}">
       ${ev.ativo
         ? `<button class="btn btn-secondary" style="height:28px;padding:0 10px;font-size:12px" onclick="abrirFormEvento('${ev.id}')">Editar</button>
            <button class="btn btn-secondary" style="height:28px;padding:0 10px;font-size:12px;color:var(--red)" onclick="inativarEvento('${ev.id}')">Inativar</button>`
         : `<button class="btn btn-secondary" style="height:28px;padding:0 10px;font-size:12px;color:var(--green)" onclick="reativarEvento('${ev.id}')">Reativar</button>`
       }
+      <button class="btn btn-secondary" style="height:28px;padding:0 10px;font-size:12px;color:var(--red)" title="Excluir evento cadastrado por engano" onclick="pedirExclusaoEvento('${ev.id}')">Excluir</button>
     </div>` : '';
   const inativInfo = !ev.ativo && ev.inativado_em
     ? `<span class="ev-badge-inativo">Inativado ${new Date(ev.inativado_em).toLocaleDateString('pt-BR')}</span>` : '';
@@ -2832,6 +2833,28 @@ async function inativarEvento(id) {
     toast('Evento inativado.', 'success');
     renderEventos();
   } else { toast('Erro ao inativar.', 'error'); }
+}
+
+// Excluir (lógico): some de todas as telas; registro fica no banco para rastreabilidade
+function pedirExclusaoEvento(id) {
+  const el = document.getElementById('evAc-' + id), ev = _allEventos.find(e => e.id === id);
+  if (!el || !ev) return;
+  el.innerHTML = `<span style="font-size:12px;color:var(--red);font-weight:600">Excluir "${ev.titulo}"? Ele deixará de aparecer em todo o sistema.</span>
+    <button class="btn btn-primary" style="height:28px;padding:0 10px;font-size:12px;background:var(--red);border-color:var(--red)" onclick="excluirEvento('${id}')">Confirmar exclusão</button>
+    <button class="btn btn-secondary" style="height:28px;padding:0 10px;font-size:12px" onclick="renderEventos()">Voltar</button>`;
+}
+
+async function excluirEvento(id) {
+  const r = await fetch(`${SB_URL}/rest/v1/he_eventos?id=eq.${id}`, {
+    method: 'PATCH',
+    headers: { ...SB_HEADERS, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify({ excluido_em: new Date().toISOString(), excluido_por: _userName })
+  });
+  if (r.ok) {
+    _allEventos = _allEventos.filter(e => e.id !== id);
+    toast('Evento excluído.', 'success');
+    renderEventos();
+  } else { toast('Erro ao excluir.', 'error'); }
 }
 
 async function reativarEvento(id) {
@@ -4255,8 +4278,8 @@ function toggleImpVersoes(id, btn) {
     if (['rh','admin'].includes(_userPerfil)) {
       document.getElementById('tabImportacao').classList.remove('hidden');
     }
-    // Eventos: RH/admin editam, diretoria consulta; gestor não vê
-    if (['rh','admin','diretoria'].includes(_userPerfil)) {
+    // Eventos: só RH/admin (diretoria e gestor veem os eventos no Painel)
+    if (['rh','admin'].includes(_userPerfil)) {
       document.getElementById('tabEventos').classList.remove('hidden');
     }
   } catch(_) { localStorage.removeItem('sb_session'); localStorage.removeItem('sb_perfil'); localStorage.removeItem('sb_permissoes'); window.location.href = '../../login.html'; }
