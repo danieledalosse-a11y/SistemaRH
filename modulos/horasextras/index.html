@@ -1108,7 +1108,9 @@ async function _pnlFetch(r, emp = '') {
 }
 const _pnlSub = (regs, r) => regs.filter(x => x.competencia >= r.ini && x.competencia <= r.fim);
 // Empresa considerada: onde trabalha (atuação, padrão) ou onde é registrado (folha). Gestor usa sempre atuação.
-const _pnlAg = (st = _pnl) => _userPerfil === 'gestor' ? 'atu' : st.ag;
+// Gestor e Diretoria: filtros simplificados (Cargo na barra, sem "Mais filtros" e sem visão por empresa de registro)
+const _heFiltroSimples = () => _userPerfil === 'gestor' || _userPerfil === 'diretoria';
+const _pnlAg = (st = _pnl) => _heFiltroSimples() ? 'atu' : st.ag;
 // Aplica empresa/setor/cargo; 'sem' ignora um dos filtros (para listas e gráfico de contexto)
 function _pnlFiltrar(regs, sem, st = _pnl) {
   if (!regs) return regs;
@@ -1272,7 +1274,7 @@ function _pnlFiltrosHtml() {
   const seg = [['ano', 'Ano'], ['mes', 'Mês'], ['periodo', 'Período']].map(([k, l]) => `<button class="${_pnl.modo === k ? 'on' : ''}" onclick="pnlSet('modo','${k}')">${l}</button>`).join('');
   return `<div class="pnl-seg">${seg}</div>${per}${cmp}
     <span style="margin-left:auto"></span>${_heSelX(`<select class="pnl-sel" onchange="pnlSet('emp',this.value)">${empOpts}</select>`, _pnl.emp, "pnlLimpar('emp')")}${setSel}
-    ${_userPerfil === 'gestor' ? `<div class="he-cg">${_heCargoHtml(_pnl, 'pnl')}</div>` : `<button class="pnl-mf${_pnl.mf || nMais ? ' on' : ''}" onclick="pnlSet('mf',${!_pnl.mf})" title="Cargo e empresa considerada"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Mais filtros${nMais ? ` (${nMais})` : ''}</button>`}
+    ${_heFiltroSimples() ? `<div class="he-cg">${_heCargoHtml(_pnl, 'pnl')}</div>` : `<button class="pnl-mf${_pnl.mf || nMais ? ' on' : ''}" onclick="pnlSet('mf',${!_pnl.mf})" title="Cargo e empresa considerada"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Mais filtros${nMais ? ` (${nMais})` : ''}</button>`}
     <div class="pnl-mais" id="pnlMais"></div>`;
 }
 
@@ -1312,12 +1314,12 @@ function _pnlMaisHtml() {
   if (f) f.innerHTML = _pnlFiltrosHtml();
   const el = document.getElementById('pnlMais');
   if (!el) return;
-  if (!_pnl.mf || _userPerfil === 'gestor') { el.style.display = 'none'; return; }
+  if (!_pnl.mf || _heFiltroSimples()) { el.style.display = 'none'; return; }
   const op = (v, t, sub) => `<label class="pnl-mf-op${_pnl.ag === v ? ' on' : ''}"><input type="radio" name="pnlAg"${_pnl.ag === v ? ' checked' : ''} onchange="_pnl.emp='';pnlSet('ag','${v}')"><span>${t}<small>${sub}</small></span></label>`;
   el.style.display = 'grid';
   el.innerHTML = `<div><div class="pnl-mf-l">Cargo</div>
       ${_heCargoHtml(_pnl, 'pnl')}</div>
-    ${_userPerfil === 'gestor' ? '' : `<div><div class="pnl-mf-l">Empresa considerada</div>
+    ${_heFiltroSimples() ? '' : `<div><div class="pnl-mf-l">Empresa considerada</div>
       ${op('atu', 'Onde o colaborador trabalha', 'Visão de gestão (padrão)')}${op('reg', 'Onde é registrado (folha)', 'Visão contábil: confere com os PDFs')}</div>`}`;
 }
 
@@ -1879,14 +1881,14 @@ function _clFiltrosHtml() {
     <div class="cl-row">
       ${_heSelX(`<select class="pnl-sel" onchange="clSet('emp',this.value)"><option value="">Todas as empresas</option>${lista(L.emp, _cl.emp).map(e => `<option${e === _cl.emp ? ' selected' : ''}>${e}</option>`).join('')}</select>`, _cl.emp, "clLimpar('emp')")}
       ${sets.length > 1 || _cl.set ? _heSelX(`<select class="pnl-sel" onchange="clSet('set',this.value)"><option value="">${_cl.emp ? 'Todos os setores de ' + _cl.emp : 'Todos os setores'}</option>${sets.map(e => `<option${e === _cl.set ? ' selected' : ''}>${e}</option>`).join('')}</select>`, _cl.set, "clLimpar('set')") : ''}
-      ${_userPerfil === 'gestor' ? `<div class="he-cg">${_heCargoHtml(_cl, 'cl')}</div>` : `<button class="pnl-mf${_cl.mf || nMais ? ' on' : ''}" onclick="clSet('mf',${!_cl.mf})"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Mais filtros${nMais ? ` (${nMais})` : ''}</button>`}
+      ${_heFiltroSimples() ? `<div class="he-cg">${_heCargoHtml(_cl, 'cl')}</div>` : `<button class="pnl-mf${_cl.mf || nMais ? ' on' : ''}" onclick="clSet('mf',${!_cl.mf})"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Mais filtros${nMais ? ` (${nMais})` : ''}</button>`}
       <div class="cl-busca"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
         <input id="clBusca" type="text" placeholder="Buscar nome ou matrícula" value="${_cl.q.replace(/"/g, '&quot;')}" oninput="clBusca(this.value)">
         <button id="clBuscaX" title="Limpar busca" style="display:${_cl.q ? 'flex' : 'none'}" onclick="const i=document.getElementById('clBusca');i.value='';clBusca('');i.focus()">×</button></div>
     </div>
-    <div class="pnl-mais" style="display:${_cl.mf && _userPerfil !== 'gestor' ? 'grid' : 'none'}"><div><div class="pnl-mf-l">Cargo</div>
+    <div class="pnl-mais" style="display:${_cl.mf && !_heFiltroSimples() ? 'grid' : 'none'}"><div><div class="pnl-mf-l">Cargo</div>
       ${_heCargoHtml(_cl, 'cl')}</div>
-      ${_userPerfil === 'gestor' ? '' : `<div><div class="pnl-mf-l">Empresa considerada</div>${op('atu', 'Onde o colaborador trabalha', 'Visão de gestão (padrão)')}${op('reg', 'Onde é registrado (folha)', 'Visão contábil: confere com os PDFs')}</div>`}</div>`;
+      ${_heFiltroSimples() ? '' : `<div><div class="pnl-mf-l">Empresa considerada</div>${op('atu', 'Onde o colaborador trabalha', 'Visão de gestão (padrão)')}${op('reg', 'Onde é registrado (folha)', 'Visão contábil: confere com os PDFs')}</div>`}</div>`;
   const ch = [];
   if (_cl.emp) ch.push(['Empresa', _cl.emp, 'emp']);
   if (_cl.set) ch.push(['Setor', _cl.set, 'set']);
