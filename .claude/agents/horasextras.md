@@ -670,3 +670,11 @@ Pendentes: agrupamento por 7 "empresas de atuação" (regra do Férias), Exporta
 **Padrão de unidade (10/12, regra da Dani):** gráficos "mês a mês" e "por empresa" abrem em **Horas** (`mEv`/`mEmp` = `horas`) e o seletor mostra Horas primeiro, depois Valor (R$) [e Média/h]. Ranking já segue o mesmo padrão.
 
 **Ranking — nome (10/12):** grid `34px 38px minmax(0,3fr) minmax(90px,.9fr) 130px 62px` (barra menor, mais espaço ao nome). Nome curto `_pnlNomeCurto` = primeiro + segundo nome (partículas da/de/dos… entram com o nome seguinte: "Marcos dos Santos"); nome completo no `title`. O nome não encolhe; selos quebram para a linha de baixo (`.pnl-rk-nl` flex-wrap) se faltar espaço.
+
+**Filtros Setor / Cargo / Empresa considerada (10/12):** mesmos blocos do Painel, sem painel novo.
+- Estado: `_pnl.emp` agora é o NOME da empresa (não id), `set`, `cargo`, `ag` ('atu' onde trabalha = padrão | 'reg' folha), `dim` ('emp'|'set' no gráfico), `mf` (painel Mais filtros aberto).
+- `_pnlFetch` busca SEMPRE todas as empresas e anota em cada registro `_reg` (empresa da importação), `_atu` (`colaboradores.empresa_atuacao` ou `_reg`), `_set` (setor ou "Sem setor"), `_cargo`. Filtragem no cliente via `_pnlFiltrar(regs, sem)` (define `_emp` conforme `_pnlAg()`); `sem` ignora um filtro para montar listas e o gráfico de contexto.
+- Listas coerentes: `_pnl._ops = {emp,set,cargo}` do período principal, cada uma sem o próprio filtro. Setor aparece na barra se houver >1 opção; Cargo (datalist + `pnlCargo`, aceita trecho único) e Empresa considerada ficam em "Mais filtros" (`_pnlMaisHtml`); gestor não vê a opção de folha (`_pnlAg()` força 'atu').
+- `_pnlAgg` também gera `porSet`. Gráfico: chave Empresa|Setor; setor usa barras horizontais `_pnlSetChart` (data-act="set"). Eventos filtrados por `e.empresa.nome_simplificado`.
+- Etiquetas: Empresa, Setor, Cargo, "Empresa: por registro (folha)"; `pnlLimpar('set'|'cargo'|'ag'|'all')`.
+- Setores do cadastro padronizados em 10/12 (removido prefixo "2148 - "); 2 desligados sem setor → "Sem setor".
