@@ -666,3 +666,5 @@ Código: bloco `// ─── Estado do Painel` até o comentário `ABA COLABORAD
 - RLS garante que o gestor só vê alertas da equipe atual.
 
 Pendentes: agrupamento por 7 "empresas de atuação" (regra do Férias), Exportar.
+
+**Padrão de unidade (10/12, regra da Dani):** gráficos "mês a mês" e "por empresa" abrem em **Horas** (`mEv`/`mEmp` = `horas`) e o seletor mostra Horas primeiro, depois Valor (R$) [e Média/h]. Ranking já segue o mesmo padrão.
