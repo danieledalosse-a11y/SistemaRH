@@ -445,7 +445,9 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .pnl-st-b span{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:linear-gradient(90deg,#93C5FD,#1D4ED8)}
 .pnl-st-b i{position:absolute;left:0;top:11px;height:3px;border-radius:999px;background:#A9BCD9}
 .pnl-st-v{font-size:12px;font-weight:700;color:#0B1B3F;text-align:right}
-.cl-bar{display:flex;flex-direction:column;gap:10px;padding:12px 14px;background:#fff;border:1px solid #E6EBF3;border-radius:16px;margin-top:14px}
+.cl-bar{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+.cl-kpis{margin:16px 0 12px}.cl-kpis .pnl-kpi-v{font-size:21px}
+.cl-kpi-al{cursor:pointer;transition:box-shadow .15s}.cl-kpi-al:hover,.cl-kpi-al.on{box-shadow:0 0 0 2px #F59E0B}
 .cl-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .cl-meses{flex-wrap:wrap}.cl-meses button:disabled{opacity:.35;cursor:default}
 .cl-busca{position:relative;display:flex;align-items:center;margin-left:auto;flex:0 1 280px;min-width:200px;color:#94A3B8}
@@ -677,9 +679,17 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 
 <!-- Colaboradores -->
 <div id="sec-colaboradores" class="sec">
-  <div class="container">
-    <div class="sec-title">Colaboradores</div>
-    <div class="sec-sub">Consulta das horas extras de cada colaborador, por mês ou no ano inteiro.</div>
+  <div class="container pnl-container">
+    <div class="pnl-head">
+      <div>
+        <div class="pnl-title"><span class="pnl-title-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>Colaboradores</div>
+        <div class="pnl-sub">Horas extras de cada colaborador, por mês ou no ano inteiro</div>
+      </div>
+      <div class="pnl-upd">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <div><div class="pnl-upd-l">Última importação</div><div class="pnl-upd-v" id="clUpd">—</div></div>
+      </div>
+    </div>
     <div class="cl-bar" id="clFilters"></div>
     <div id="clChips" style="margin:10px 2px 0"></div>
     <div id="colabContent"><div class="loader"><div class="spinner"></div></div></div>
@@ -956,8 +966,8 @@ function showTab(id, btn) {
   document.querySelectorAll('.sec').forEach(s => s.classList.remove('active'));
   btn.classList.add('active');
   document.getElementById('sec-'+id).classList.add('active');
-  // Abas alinhadas à largura do conteúdo da aba ativa (Painel 1280px; demais 1100px)
-  document.getElementById('heTabsInner')?.classList.toggle('he-tabs-wide', id === 'painel');
+  // Abas alinhadas à largura do conteúdo da aba ativa (Painel/Colaboradores 1280px; demais 1100px)
+  document.getElementById('heTabsInner')?.classList.toggle('he-tabs-wide', id === 'painel' || id === 'colaboradores');
   if (id === 'painel')        renderPainel();
   if (id === 'colaboradores') renderColabs();
   if (id === 'eventos')       renderEventos();
@@ -1846,7 +1856,7 @@ function _pnlRanking(A, Bk) {
    ABA COLABORADORES
 ════════════════════════════════════════════════════════════*/
 // Estado da aba Colaboradores (mesmos filtros e cálculos do Painel: _pnlFetch, _pnlFiltrar, _pnlAgg, _pnlAlertas)
-const _cl = { ano: null, mes: null, emp: '', set: '', cargo: [], ag: 'atu', mf: false, q: '', ord: 'v', asc: false };
+const _cl = { ano: null, mes: null, emp: '', set: '', cargo: [], ag: 'atu', mf: false, q: '', ord: 'v', asc: false, soAl: false };
 
 function clSet(campo, valor) {
   _cl[campo] = valor;
@@ -1933,6 +1943,8 @@ async function renderColabs() {
 }
 
 function _clTabela() {
+  const upd = (_allImportacoes || []).reduce((mx, i) => i.importado_em > mx ? i.importado_em : mx, ''), u = document.getElementById('clUpd');
+  if (u) u.textContent = upd ? new Date(upd).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ' às') : '—';
   const el = document.getElementById('colabContent'), A = _cl._A, Al = _cl._Al || {}, cfg = _pnlAlCfg();
   if (!A) return;
   const q = _cl.q.trim().toLowerCase();
@@ -1940,12 +1952,20 @@ function _clTabela() {
   let lista = Object.entries(A.porColab).map(([ck, o]) => ({ ck, o, c: o.id ? _colabsMap[o.id] : null, nome: nomeDe(o), a: Al[ck] }));
   const tot = lista.length;
   if (q) lista = lista.filter(x => x.nome.toLowerCase().includes(q) || String(x.c?.matricula ?? x.o.pdf ?? '').toLowerCase().includes(q));
+  const nAl = lista.filter(x => x.a?.nv >= 2).length, nCr = lista.filter(x => x.a?.nv === 3).length;
+  if (_cl.soAl) lista = lista.filter(x => x.a?.nv >= 2);
   const key = { nome: x => x.nome, emp: x => `${x.o.emp} ${x.o.set}`, h: x => x.o.h, v: x => x.o.v, sit: x => (x.a?.nv || 0) * 1e6 + x.o.h }[_cl.ord];
   lista.sort((x, y) => { const a = key(x), b = key(y), d = typeof a === 'string' ? a.localeCompare(b, 'pt-BR') : a - b; return _cl.asc ? d : -d; });
   const sh = lista.reduce((s, x) => s + x.o.h, 0), sv = lista.reduce((s, x) => s + x.o.v, 0);
-  const nAl = lista.filter(x => x.a?.nv >= 2).length, nCr = lista.filter(x => x.a?.nv === 3).length;
   const per = _cl.mes === 'ano' ? `ano de ${_cl.ano}` : fmtComp(`${_cl.ano}-${_cl.mes}`);
-  const resumo = `<div class="cl-resumo"><b>${q ? `${lista.length} de ${tot}` : tot} ${tot === 1 ? 'colaborador' : 'colaboradores'}</b><span>${fmtN(sh)}h</span><span>${fmtBRL(sv)}</span>${nAl ? `<span class="al">${nAl} com alerta</span>` : ''}${nCr ? `<span class="cr">${nCr} ${nCr === 1 ? 'crítico' : 'críticos'}</span>` : ''}<span class="per">${per}</span></div>`;
+  // Resumo em 4 cards no padrão do Painel (Colaboradores · Horas · Valor · Alertas — clique filtra)
+  const kpi = (cls, ic, l, v, sub, extra = '') => `<div class="pnl-kpi ${cls}"${extra}><div class="pnl-kpi-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${ic}</svg></div><div class="pnl-kpi-txt"><div class="pnl-kpi-l">${l}</div><div class="pnl-kpi-v">${v}</div><div class="pnl-kpi-sub">${sub}</div></div></div>`;
+  const resumo = `<div class="pnl-kpis cl-kpis">
+    ${kpi('blue', '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/>', 'Colaboradores', q || _cl.soAl ? `${lista.length} de ${tot}` : tot, `com HE em ${per}`)}
+    ${kpi('purple', '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>', 'Total de horas', `${fmtN(sh)}h`, per)}
+    ${kpi('green', '<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>', 'Total de HE (R$)', fmtBRL(sv), per)}
+    ${kpi('amber cl-kpi-al' + (_cl.soAl ? ' on' : ''), '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>', 'Alertas', `${nAl}${nCr ? ` · ${nCr} ${nCr === 1 ? 'crítico' : 'críticos'}` : ''}`, _cl.soAl ? 'mostrando só alertas · clique para ver todos' : (nAl ? 'clique para ver só esses' : 'nenhum no período'), ` onclick="clSet('soAl', ${!_cl.soAl})" title="Filtrar colaboradores com alerta"`)}
+  </div>`;
   const th = (k, t, cls = '') => `<button class="${cls}${_cl.ord === k ? ' on' : ''}" onclick="clOrdenar('${k}')">${t}${_cl.ord === k ? (_cl.asc ? ' ↑' : ' ↓') : ''}</button>`;
   if (!lista.length) { el.innerHTML = resumo + `<div class="empty">${q ? `Nenhum colaborador encontrado para "${_cl.q.replace(/</g, '&lt;')}".` : 'Nenhum registro no período e filtros selecionados.'}</div>`; return; }
   const rows = lista.map((x, i) => {
