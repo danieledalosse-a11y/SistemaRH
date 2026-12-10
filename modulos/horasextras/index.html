@@ -395,7 +395,7 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .pnl-ins-t{font-size:13px;font-weight:700;color:#0B1B3F;line-height:1.35}
 .pnl-ins-s{font-size:12px;color:#64748B;margin-top:2px;line-height:1.4}
 
-.pnl-rk{display:grid;grid-template-columns:34px 38px minmax(0,1.3fr) minmax(0,1.6fr) 130px 62px;gap:14px;align-items:center;padding:9px 10px;border-radius:12px;cursor:pointer;transition:background .12s}
+.pnl-rk{display:grid;grid-template-columns:34px 38px minmax(0,3fr) minmax(90px,.9fr) 130px 62px;gap:14px;align-items:center;padding:9px 10px;border-radius:12px;cursor:pointer;transition:background .12s}
 .pnl-rk:hover{background:#F5F8FE}
 .pnl-rk + .pnl-rk{border-top:1px solid #F3F6FA}
 .pnl-rk-pos{font-size:13px;font-weight:800;color:#A0AEC0;text-align:center;font-variant-numeric:tabular-nums}
@@ -412,7 +412,7 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .he-cfm-tx{font-size:13px;line-height:1.55;color:#4B5565;margin-bottom:20px}
 .he-cfm-bt{display:flex;justify-content:flex-end;gap:8px}.he-cfm-bt .btn{height:36px;padding:0 16px;font-size:13px}
 .he-cfm-ok{background:#1D4ED8;color:#fff;border:none}.he-cfm-ok.d{background:#DC2626}.he-cfm-ok.d:hover{background:#B91C1C}.he-cfm-ok:disabled{opacity:.7;cursor:wait}
-.pnl-rk-nl{display:flex;align-items:center;gap:6px;min-width:0}.pnl-rk-nl .pnl-rk-nm{flex:0 1 auto;min-width:0}
+.pnl-rk-nl{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;min-width:0}.pnl-rk-nl .pnl-rk-nm{flex:0 0 auto;max-width:100%}
 .pnl-al{flex:none;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;white-space:nowrap;line-height:17px}
 .pnl-al.lim{background:#FEF3DC;color:#B45309}.pnl-al.crit{background:#FEECEC;color:#B91C1C}.pnl-al.rec{background:#fff;color:#B91C1C;box-shadow:inset 0 0 0 1px #F7C1C1}.pnl-al.h100{background:#F1ECFE;color:#6D28D9}
 .pnl-rk-tr.at span{background:linear-gradient(90deg,#FDE7C2,#F6B860)}.pnl-rk-tr.al span{background:linear-gradient(90deg,#FCD34D,#D97706)}.pnl-rk-tr.cr span{background:linear-gradient(90deg,#FCA5A5,#DC2626)}
@@ -1600,6 +1600,15 @@ function _pnlInsights(A, Bk) {
   return it.length ? it.slice(0, 4).join('') : '<div class="pnl-card-s">Sem destaques para o período.</div>';
 }
 
+// Primeiro + segundo nome; partículas (da, de, dos…) entram junto com o nome seguinte
+function _pnlNomeCurto(nome) {
+  const p = String(nome).split(' ').filter(Boolean), part = /^(da|de|do|das|dos|e|di|du)$/i;
+  if (p.length <= 2) return p.join(' ');
+  const out = [p[0]];
+  for (let i = 1; i < p.length; i++) { out.push(p[i]); if (!part.test(p[i])) break; }
+  return out.join(' ');
+}
+
 function _pnlAlSw() {
   const n = Object.values(_pnl._view?.Al || {}).filter(a => a.al).length;
   if (!n && !_pnl.rkAlerta) return '';
@@ -1638,7 +1647,7 @@ function _pnlRanking(A, Bk) {
   const fmtP = o => tp ? `${fmtN(val(o))}h` : byH ? `${fmtN(o.h)}h` : fmtBRL(o.v), fmtS = o => tp ? `de ${fmtN(o.h)}h no total` : byH ? fmtBRL(o.v) : `${fmtN(o.h)}h`;
   const rows = shown.map(([ck, o], i) => {
     const c = o.id ? _colabsMap[o.id] : null;
-    const nome = c ? titleCase(c.nome) : (o.pdf || '—');
+    const nome = c ? titleCase(c.nome) : (o.pdf || '—'), curto = _pnlNomeCurto(nome);
     const pn = nome.split(' ').filter(Boolean), sig = (pn[0]?.[0] || '') + (pn.length > 1 ? pn[pn.length - 1][0] : '');
     const av = c?.foto_url ? `<img class="pnl-rk-av" src="${c.foto_url}" alt="">` : `<div class="pnl-rk-av" style="background:${_PNL_AV[i % _PNL_AV.length]}">${sig}</div>`;
     const b = Bk?.porColab[ck], a = Al[ck];
@@ -1649,7 +1658,7 @@ function _pnlRanking(A, Bk) {
     }
     return `<div class="pnl-rk"${o.id ? ` onclick="abrirHistoricoColab('${o.id}')" title="Abrir histórico de ${nome}"` : ''}>
       <span class="pnl-rk-pos${i < 3 ? ' p' + (i + 1) : ''}">${i + 1}º</span>${av}
-      <div style="min-width:0"><div class="pnl-rk-nl"><div class="pnl-rk-nm">${nome}</div>${selos(a)}</div><div class="pnl-rk-cg">${c?.cargo || '—'} · ${o.emp}</div></div>
+      <div style="min-width:0"><div class="pnl-rk-nl"><div class="pnl-rk-nm"${curto !== nome ? ` title="${nome}"` : ''}>${curto}</div>${selos(a)}</div><div class="pnl-rk-cg">${c?.cargo || '—'} · ${o.emp}</div></div>
       <div class="pnl-rk-tr${a?.nv ? ' ' + ['', 'at', 'al', 'cr'][a.nv] : ''}"${barTip(a)}><span style="width:${(val(o) / mx * 100).toFixed(1)}%"></span></div>
       <div><div class="pnl-rk-v">${fmtP(o)}</div><div class="pnl-rk-v2">${fmtS(o)}</div></div>
       <div class="pnl-rk-d">${dl}</div></div>`;

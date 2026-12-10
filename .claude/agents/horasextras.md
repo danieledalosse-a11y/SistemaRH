@@ -668,3 +668,5 @@ Código: bloco `// ─── Estado do Painel` até o comentário `ABA COLABORAD
 Pendentes: agrupamento por 7 "empresas de atuação" (regra do Férias), Exportar.
 
 **Padrão de unidade (10/12, regra da Dani):** gráficos "mês a mês" e "por empresa" abrem em **Horas** (`mEv`/`mEmp` = `horas`) e o seletor mostra Horas primeiro, depois Valor (R$) [e Média/h]. Ranking já segue o mesmo padrão.
+
+**Ranking — nome (10/12):** grid `34px 38px minmax(0,3fr) minmax(90px,.9fr) 130px 62px` (barra menor, mais espaço ao nome). Nome curto `_pnlNomeCurto` = primeiro + segundo nome (partículas da/de/dos… entram com o nome seguinte: "Marcos dos Santos"); nome completo no `title`. O nome não encolhe; selos quebram para a linha de baixo (`.pnl-rk-nl` flex-wrap) se faltar espaço.
