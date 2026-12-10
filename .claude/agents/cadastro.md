@@ -271,3 +271,9 @@ function overlayClick(e) {
 **Regra:** ao adicionar um novo overlay/modal em qualquer módulo, sempre usar esse padrão. O comportamento de fechamento pelo botão X ou Cancelar não é afetado — somente o clique no backdrop verifica o guard.
 
 **Módulos que já têm o guard:** cadastro, desenvolvimento, ferias, horasextras, relatorios, uniformes/configuracoes, parametros.
+
+## Correção de matrícula (10/12/2026)
+- Só Admin edita a matrícula de colaborador existente (`_isAdminCad`, `_cfgMatriculaEdicao` ao abrir a ficha); demais perfis: readonly como antes. Cadastro novo inalterado.
+- Ao salvar com matrícula diferente: `_pedirCorrecaoMatricula` valida (bloqueia se outro colaborador ATIVO da MESMA empresa_registro usa a matrícula; outras empresas/inativos são permitidos) e abre modal `matCorrOverlay` com motivo obrigatório; `_confirmarCorrecaoMatricula` chama `salvarFicha()` de novo com `_matAprovada`.
+- Histórico: `{tipo:'matricula', de, para, data, usuario, detalhe:'Motivo: ...'}` (label "Matrícula alterada"); `matricula` só entra no PATCH quando mudou; audit em `registrarAudit('editado')`.
+- Proteção no banco (RLS por coluna / anon_all) fica para a correção de segurança.

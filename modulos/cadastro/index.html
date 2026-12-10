@@ -3026,6 +3026,7 @@ function abrirFicha(idx) {
 
   // Aba Geral
   document.getElementById('df-codigo').value        = c.codigo || '';
+  _cfgMatriculaEdicao();
   document.getElementById('df-situacao').value      = c.situacao || 'Ativo';
   document.getElementById('df-admissao').value        = c.dataAdmissao || '';
   document.getElementById('df-ingresso-grupo').value  = c.dataIngressoGrupo || '';
@@ -3549,6 +3550,16 @@ function salvarFicha() {
   const c = COLABORADORES[_fichaIdx];
   const hoje = new Date().toISOString().slice(0, 10);
 
+  // Matrícula: só Admin altera; exige motivo e validação (ver _pedirCorrecaoMatricula)
+  const _codEl = document.getElementById('df-codigo');
+  let novaMat = _codEl.value.trim();
+  if (!_isAdminCad() && novaMat !== (c.codigo || '')) { novaMat = c.codigo || ''; _codEl.value = novaMat; }
+  const matAnterior = c.codigo || '';
+  const matMudou = novaMat !== matAnterior;
+  if (matMudou && !_matAprovada) { _pedirCorrecaoMatricula(c, novaMat); return; }
+  const motivoMat = _matAprovada?.motivo || '';
+  _matAprovada = null;
+
   // detecta movimentações antes de sobrescrever
   const novoCargo   = document.getElementById('df-cargo').value.trim();
   const novoSetor   = document.getElementById('df-setor').value.trim();
@@ -3561,6 +3572,11 @@ function salvarFicha() {
   if (!c.historico) c.historico = [];
   const _uAtual = (() => { try { return JSON.parse(localStorage.getItem('sb_perfil')||'{}').nome||'Sistema'; } catch(_){return 'Sistema';} })();
   const _h = (tipo, de, para) => c.historico.unshift({ tipo, de: de||'—', para: para||'—', data: hoje, usuario: _uAtual });
+
+  if (matMudou) {
+    c.historico.unshift({ tipo: 'matricula', de: c.codigo || '—', para: novaMat, data: hoje, usuario: _uAtual, detalhe: 'Motivo: ' + motivoMat });
+    c.codigo = novaMat;
+  }
 
   if (novoCargo  && novoCargo  !== (c.cargo  || '')) _h('cargo',   c.cargo  || '—', novoCargo);
   if (novoSetor  && novoSetor  !== (c.setor  || '')) _h('setor',   c.setor  || '—', novoSetor);
@@ -3785,7 +3801,9 @@ function salvarFicha() {
       ativo:              c.situacao === 'Ativo',
       historico:          c.historico?.length ? c.historico : null,
     };
+    if (matMudou) payload.matricula = novaMat;
     const alteracoes = [];
+    if (matMudou) alteracoes.push(`Matrícula: "${matAnterior || '—'}" → "${novaMat}" (motivo: ${motivoMat})`);
     if (novoCargo  && novoCargo  !== c.cargo)            alteracoes.push(`Cargo: "${c.cargo||'—'}" → "${novoCargo}"`);
     if (novoSetor  && novoSetor  !== (c.setor||''))      alteracoes.push(`Setor: "${(c.setor||'—').replace(/^\d+\s*-\s*/,'')}" → "${novoSetor.replace(/^\d+\s*-\s*/,'')}"`);
     if (novoGestor !== (c.gestor||'') && (novoGestor||c.gestor)) alteracoes.push(`Gestor: "${c.gestor||'—'}" → "${novoGestor||'—'}"`);
@@ -3820,6 +3838,41 @@ function salvarFicha() {
   const badge = document.getElementById('salvoBadge');
   badge.classList.add('show');
   setTimeout(() => badge.classList.remove('show'), 3000);
+}
+
+// ─── Correção de matrícula (somente Admin) ───────────────────────────────────
+let _matAprovada = null;
+function _isAdminCad() {
+  try { return (JSON.parse(localStorage.getItem('sb_perfil') || '{}').perfil || '').toLowerCase() === 'admin'; } catch (_) { return false; }
+}
+function _cfgMatriculaEdicao() {
+  const el = document.getElementById('df-codigo');
+  if (!el) return;
+  if (_isAdminCad()) { el.removeAttribute('readonly'); el.title = 'Somente Admin: alterar a matrícula pede motivo e fica no histórico'; }
+  else { el.setAttribute('readonly', true); el.title = ''; }
+}
+async function _pedirCorrecaoMatricula(c, novaMat) {
+  if (!novaMat) { mostrarToast('Informe a nova matrícula.', 'erro'); return; }
+  try {
+    const confl = await sbGet('colaboradores',
+      `matricula=eq.${encodeURIComponent(novaMat)}&empresa_registro=eq.${encodeURIComponent(c.empresa || '')}&ativo=eq.true&id=neq.${c._sbId}&select=id,nome`);
+    if (confl.length) {
+      mostrarToast(`Matrícula ${novaMat} já pertence a ${confl.map(x => `${x.nome} (ID ${x.id})`).join(', ')}, ativo em ${c.empresa}. Corrija antes de alterar.`, 'erro');
+      return;
+    }
+  } catch (e) { mostrarToast('Não foi possível validar a matrícula: ' + _erroApi(e), 'erro'); return; }
+  document.getElementById('matCorrTexto').innerHTML = `Matrícula <strong>${c.codigo || '—'}</strong> → <strong>${novaMat}</strong> · ${c.empresa || '—'}`;
+  const m = document.getElementById('matCorrMotivo'); m.value = '';
+  document.getElementById('matCorrOverlay').classList.add('open');
+  setTimeout(() => m.focus(), 50);
+}
+function _fecharCorrecaoMatricula() { document.getElementById('matCorrOverlay').classList.remove('open'); }
+function _confirmarCorrecaoMatricula() {
+  const motivo = document.getElementById('matCorrMotivo').value.trim();
+  if (!motivo) { mostrarToast('Informe o motivo da correção.', 'erro'); return; }
+  _fecharCorrecaoMatricula();
+  _matAprovada = { motivo };
+  salvarFicha();
 }
 
 // ─── Modal confirmação workflow demissão ─────────────────────────────────────
@@ -4117,6 +4170,7 @@ function renderHistoricoFicha() {
     setor:           { label: 'Setor alterado',                cor: '#d97706' },
     gestor:          { label: 'Gestor alterado',               cor: '#d97706' },
     nome:            { label: 'Nome alterado',                 cor: '#6366f1' },
+    matricula:       { label: 'Matrícula alterada',            cor: '#6366f1' },
     empresa:         { label: 'Empresa alterada',              cor: '#6366f1' },
     admissao:        { label: 'Data de admissão alterada',     cor: '#6366f1' },
     demissao:        { label: 'Desligamento registrado',       cor: '#dc2626' },
@@ -5207,6 +5261,22 @@ async function salvarDocPasta() {
     <div style="display:flex;gap:10px;justify-content:flex-end;">
       <button class="btn btn-secondary" onclick="_fecharConfirmWorkflowDemissao()">Não, só salvar</button>
       <button class="btn btn-primary" onclick="_confirmarWorkflowDemissao()">Sim, atualizar Workflow</button>
+    </div>
+  </div>
+</div>
+
+<div class="drawer-overlay" id="matCorrOverlay" onclick="if(event.target===this&&_sbOvMdEl===this)_fecharCorrecaoMatricula()">
+  <div class="drawer" style="max-width:440px;padding:28px 24px 24px;border-radius:12px;">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+      <span style="font-size:20px;">🪪</span>
+      <span style="font-size:15px;font-weight:700;color:var(--text-main);">Corrigir matrícula</span>
+    </div>
+    <p id="matCorrTexto" style="font-size:13px;color:var(--text-sec);line-height:1.6;margin:0 0 12px;"></p>
+    <label style="font-size:12px;font-weight:600;color:var(--text-sec);">Motivo da correção *</label>
+    <textarea id="matCorrMotivo" rows="3" style="width:100%;margin:6px 0 18px;padding:8px 10px;border:1px solid #DCE3EE;border-radius:8px;font-family:inherit;font-size:13px;resize:vertical;box-sizing:border-box;" placeholder="Ex.: conferida no Senior — 229 era de vínculo anterior"></textarea>
+    <div style="display:flex;gap:10px;justify-content:flex-end;">
+      <button class="btn btn-secondary" onclick="_fecharCorrecaoMatricula()">Voltar</button>
+      <button class="btn btn-primary" onclick="_confirmarCorrecaoMatricula()">Salvar correção</button>
     </div>
   </div>
 </div>
