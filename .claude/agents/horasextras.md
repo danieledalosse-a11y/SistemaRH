@@ -13,6 +13,14 @@ tools:
 
 # Módulo Horas Extras — SistemaRH
 
+## ⚡ HANDOFF — estado em 10/12/2026 (ler primeiro)
+**Abas:** Painel · Colaboradores · Eventos (só rh/admin) · Importação (rh/admin). Aba Análise removida.
+**Regras de trabalho com a Dani:** analisar e propor antes; "só responda" = não alterar nada; UPDATE em banco só após apresentar registros afetados e aprovação explícita (guardar backup antes; arquivos de backup ficam fora do git); migrations são aplicadas pela Dani (apresentar SQL completo); nunca `select=*` em he_importacoes; colaborador_id é a chave (matrícula repete entre empresas e até na mesma empresa por erro de cadastro); nunca abreviar valores; não verificar UI no browser (Dani valida); editar com Python preservando CRLF + `node --check`; commit com Co-Authored-By; push em main (GitHub Pages).
+**Feito hoje:** Colaboradores renovada (mesma base do Painel); Cargo múltiplo + × em todo filtro; lista de cargo própria (sem datalist); gestor com Cargo na barra; regra de identificação `_heIdentificar` (período + nome prefixo + transferência; só vincula com 1 candidato; faixa `.he-vinc` explica conflito e orienta corrigir cadastro + reimportar); migration 158 DESCARTADA (sem vínculo manual/log); Cadastro: Admin corrige matrícula (motivo + histórico); correções de dados: Cleber 1966 229→208, Antonio Marcos 1698 490→491 (+5 HE vinculados), 88 HE de fichas duplicadas → cadastro vigente. Hoje 0 lançamentos ativos sem vínculo.
+**Pendências:** (1) análise SEPARADA das fichas duplicadas no Cadastro (Gisele 1872/1689, Marcilene 1878/1787, Francisco 1873/1688, Sabrina 1880/1778, Maria Luiza 1874/1629 — provável movimentação registrada como desligamento+readmissão; 17 HE ficaram nas fichas antigas); (2) mover `docs/conferencia_88_lancamentos_HE.xlsx`, `docs/backup_vinculos_HE_*` para OneDrive (não versionados, contêm dados); (3) Exportar Excel na aba Colaboradores; (4) Dani validar na tela os filtros Setor/Cargo; (5) correção de segurança ampla (anon_all em colaboradores, proteção da matrícula no banco) — ver memória sistemarh_security_audit; (6) data_fim do evento "Maringá Liquida set/25" (usuária corrige).
+
+---
+
 ## Arquivo principal
 `modulos/horasextras/index.html` — ~2600 linhas, tudo inline.
 
@@ -286,8 +294,8 @@ Contexto: na última página de empresa 2148 (CD), a linha standalone "Quant" (y
 5. Empresas diferentes do mesmo PDF confirmadas juntas; reimportação substitui apenas empresa+competência
 
 ## Vinculação colaborador
-- Matching: `empresa_registro === pe.nome_simplificado && matricula === String(parseInt(mat, 10))`
-- Status: `vinculado` (ativo), `inativo` (desligado), `nao_encontrado`, `ambiguo`
+- Função única `_heIdentificar(reg, empNome, comp)` — ver seção "Vínculo de colaboradores na importação" no fim. A regra antiga (matrícula+empresa; "mesmo nome → maior id") foi SUBSTITUÍDA em 10/12/2026.
+- Status: `vinculado` (ativo), `inativo` (desligado), `nao_encontrado`, `ambiguo`. `empresa_nao_mapeada` só existe na tela (o CHECK do banco não aceita; esses blocos não são salvos).
 
 ---
 
