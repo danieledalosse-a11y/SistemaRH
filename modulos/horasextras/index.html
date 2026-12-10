@@ -397,9 +397,9 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .pnl-rk-nm{font-size:13px;font-weight:600;color:#0B1B3F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pnl-rk-nl{display:flex;align-items:center;gap:6px;min-width:0}.pnl-rk-nl .pnl-rk-nm{flex:0 1 auto;min-width:0}
 .pnl-al{flex:none;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;white-space:nowrap;line-height:17px}
-.pnl-al.lim{background:#FEF3DC;color:#B45309}.pnl-al.rec{background:#FEECEC;color:#B91C1C}.pnl-al.h100{background:#F1ECFE;color:#6D28D9}
-.pnl-rk-tr{position:relative}.pnl-rk-tr.al span{background:linear-gradient(90deg,#FCD34D,#D97706)}
-.pnl-rk-lm{position:absolute;top:-2px;bottom:-2px;width:2px;background:#94A3B8;border-radius:1px}
+.pnl-al.lim{background:#FEF3DC;color:#B45309}.pnl-al.crit{background:#FEECEC;color:#B91C1C}.pnl-al.rec{background:#fff;color:#B91C1C;box-shadow:inset 0 0 0 1px #F7C1C1}.pnl-al.h100{background:#F1ECFE;color:#6D28D9}
+.pnl-rk-tr.at span{background:linear-gradient(90deg,#FDE7C2,#F6B860)}.pnl-rk-tr.al span{background:linear-gradient(90deg,#FCD34D,#D97706)}.pnl-rk-tr.cr span{background:linear-gradient(90deg,#FCA5A5,#DC2626)}
+.pnl-rk-lg{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:#6C7589;margin:-4px 0 6px 2px}.pnl-rk-lg i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:0}
 .pnl-rk-sw{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#4B5565;cursor:pointer;margin-right:10px;user-select:none}
 .pnl-rk-sw input{accent-color:#D97706;width:14px;height:14px;margin:0;cursor:pointer}
 .pnl-ins.al{border-color:#FCD9A0;background:#FFFBF2}
@@ -1053,41 +1053,58 @@ function _pnlAgg(regs, meses) {
 }
 
 /* ── Alertas de concentração (parâmetros de gestão, não limite legal) ── */
-const _HE_AL_PADRAO = { limite_on: true, limite_h: 30, rec_on: true, rec_meses: 3, h100_on: true, h100_h: 12 };
-const _pnlAlCfg = () => ({ ..._HE_AL_PADRAO, ...(_heConfig?.alertas || {}) });
+const _HE_AL_PADRAO = { aten_on: true, aten_h: 10, limite_on: true, limite_h: 20, crit_on: true, crit_h: 25, rec_on: true, rec_meses: 3, h100_on: true, h100_h: 12 };
+const _HE_NV = ['', 'Atenção', 'Alerta', 'Crítico'];
+function _pnlAlCfg() {
+  const s = _heConfig?.alertas || {};
+  // Formato antigo (um só limite): mantém meses seguidos e HE 100%, níveis voltam ao padrão
+  if (s.crit_h === undefined) { const { rec_on, rec_meses, h100_on, h100_h } = s; return { ..._HE_AL_PADRAO, ...JSON.parse(JSON.stringify({ rec_on, rec_meses, h100_on, h100_h })) }; }
+  return { ..._HE_AL_PADRAO, ...s };
+}
+// Nível das horas do mês: 3 crítico, 2 alerta, 1 atenção, 0 normal
+const _pnlNivel = (h, c) => c.crit_on && h > c.crit_h ? 3 : c.limite_on && h > c.limite_h ? 2 : c.aten_on && h > c.aten_h ? 1 : 0;
 // Faixa estendida para trás, para contar meses seguidos que começaram antes do período
 function _pnlRangeAl(r) {
   const c = _pnlAlCfg();
   return { ini: _pnlC(_pnlY(r.ini), _pnlM(r.ini) - Math.max(0, c.rec_meses - 1)), fim: r.fim };
 }
-// regs: registros da faixa estendida; meses: meses do período principal
-function _pnlAlertas(regs, meses) {
-  const c = _pnlAlCfg(), out = {};
-  if (!c.limite_on && !c.h100_on) return out;
-  const pm = {};   // ck -> comp -> { h, h100 }
+// Horas por colaborador × mês (total e a 100%)
+function _pnlPorColabMes(regs) {
+  const pm = {};
   for (const r of regs) {
     const ck = r.colaborador_id || `pdf:${r.matricula_pdf}`;
     const m = ((pm[ck] ||= {})[r.competencia] ||= { h: 0, h100: 0 });
     m.h += r.total_quant || 0; m.h100 += r.percentuais?.['100']?.quant || 0;
   }
-  const noPer = new Set(meses);
+  return pm;
+}
+// regs: registros da faixa estendida; meses: meses do período principal
+// a.nv = pior nível no período; a.mes = meses no pior nível; a.pior = mês de mais horas; a.al = tem alerta (nível ≥ 2 ou HE 100%)
+function _pnlAlertas(regs, meses) {
+  const c = _pnlAlCfg(), out = {};
+  const pm = _pnlPorColabMes(regs);
   for (const [ck, ms] of Object.entries(pm)) {
-    const a = { lim: [], h100: [], rec: 0 };
+    const a = { nv: 0, mes: [], h100: [], rec: 0, pior: null };
     for (const comp of meses) {
       const m = ms[comp]; if (!m) continue;
-      if (c.limite_on && m.h > c.limite_h) a.lim.push({ comp, h: m.h });
+      const nv = _pnlNivel(m.h, c);
+      if (nv > a.nv) { a.nv = nv; a.mes = []; }
+      if (nv && nv === a.nv) a.mes.push(comp);
+      if (!a.pior || m.h > a.pior.h) a.pior = { comp, h: m.h };
       if (c.h100_on && m.h100 > c.h100_h) a.h100.push({ comp, h: m.h100 });
     }
-    // Maior sequência de meses seguidos acima do limite que termina dentro do período
-    if (c.limite_on && c.rec_on && a.lim.length) {
-      for (const { comp } of a.lim) {
-        let k = 1, y = _pnlY(comp), mo = _pnlM(comp);
-        while (true) { const p = _pnlC(y, mo - k); if (ms[p] && ms[p].h > c.limite_h) k++; else break; }
+    // Maior sequência de meses seguidos no nível Alerta ou acima, terminando dentro do período
+    if (c.rec_on && a.nv >= 2) {
+      for (const comp of meses) {
+        if (!ms[comp] || _pnlNivel(ms[comp].h, c) < 2) continue;
+        let k = 1;
+        while (true) { const p = _pnlC(_pnlY(comp), _pnlM(comp) - k); if (ms[p] && _pnlNivel(ms[p].h, c) >= 2) k++; else break; }
         if (k > a.rec) a.rec = k;
       }
       if (a.rec < c.rec_meses) a.rec = 0;
     }
-    if (a.lim.length || a.h100.length) out[ck] = a;
+    a.al = a.nv >= 2 || a.h100.length > 0;
+    if (a.nv || a.h100.length) out[ck] = a;
   }
   return out;
 }
@@ -1328,7 +1345,7 @@ function _pnlDesenhar() {
     </div>
     <div class="pnl-card">
       <div class="pnl-card-h"><span class="pnl-card-t">${_pnlIco('rank')}Ranking de colaboradores</span><span style="display:flex;align-items:center;flex-wrap:wrap">${_pnlAlSw()}${_pnl.tipo ? `<span class="pnl-card-s">por horas de <b style="color:#1D4ED8">${_pnlTipoNome(_pnl.tipo)}</b></span>` : seg('mRk', _pnl.mRk, [['horas', 'Horas'], ['valor', 'Valor (R$)']])}</span></div>
-      ${_pnlRanking(A, Bk)}
+      ${_pnlAlLeg()}${_pnlRanking(A, Bk)}
     </div>
     <div class="pnl-tip" id="pnlTip"></div>`;
   _pnlLigar(el);
@@ -1514,10 +1531,12 @@ function _pnlInsights(A, Bk) {
   const box = (bg, cor, path, t, sub, act) => `<div class="pnl-ins${act ? ' pnl-clk' : ''}"${act ? ` data-act="${act[0]}" data-v="${act[1]}"` : ''}><div class="pnl-ins-ico" style="background:${bg}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="${cor}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${path}</svg></div><div style="min-width:0"><div class="pnl-ins-t">${t}</div><div class="pnl-ins-s">${sub}</div></div></div>`;
   // 0. Alertas de concentração (só aparece quando há)
   const Al = _pnl._view.Al || {}, cfg = _pnlAlCfg(), al = Object.values(Al);
-  const nLim = al.filter(a => a.lim.length).length, nRec = al.filter(a => a.rec).length, n100 = al.filter(a => a.h100.length).length;
-  if (nLim || n100) {
-    const t = nLim ? `${nLim} ${nLim === 1 ? 'colaborador' : 'colaboradores'} acima de ${fmtN(cfg.limite_h, 0)}h em ${_pnlRotulo()}` : `${n100} ${n100 === 1 ? 'colaborador' : 'colaboradores'} com mais de ${fmtN(cfg.h100_h, 0)}h a 100%`;
-    const sub = [nRec ? `${nRec} há ${cfg.rec_meses}+ meses seguidos` : '', nLim && n100 ? `${n100} com mais de ${fmtN(cfg.h100_h, 0)}h a 100%` : '', 'clique para ver no ranking'].filter(Boolean).join(' · ');
+  const nAl = al.filter(a => a.nv >= 2).length, nCr = al.filter(a => a.nv === 3).length, nRec = al.filter(a => a.rec).length, n100 = al.filter(a => a.h100.length).length;
+  if (nAl || n100) {
+    const base = cfg.limite_on ? cfg.limite_h : cfg.crit_h;
+    const pl = n => n === 1 ? 'colaborador' : 'colaboradores';
+    const t = nAl ? `${nAl} ${pl(nAl)} acima de ${fmtN(base, 0)}h em ${_pnlRotulo()}` : `${n100} ${pl(n100)} com mais de ${fmtN(cfg.h100_h, 0)}h a 100%`;
+    const sub = [nCr && cfg.limite_on ? `<b style="color:#B91C1C">${nCr} ${nCr === 1 ? 'crítico' : 'críticos'} (acima de ${fmtN(cfg.crit_h, 0)}h)</b>` : '', nRec ? `${nRec} há ${cfg.rec_meses}+ meses seguidos` : '', nAl && n100 ? `${n100} com mais de ${fmtN(cfg.h100_h, 0)}h a 100%` : '', 'clique para ver no ranking'].filter(Boolean).join(' · ');
     it.push(box('#FEF3DC', '#B45309', '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>', t, sub, ['alerta', '1']).replace('class="pnl-ins', 'class="pnl-ins al'));
   }
   // 1. Eventos do período
@@ -1565,9 +1584,17 @@ function _pnlInsights(A, Bk) {
 }
 
 function _pnlAlSw() {
-  const n = Object.keys(_pnl._view?.Al || {}).length;
+  const n = Object.values(_pnl._view?.Al || {}).filter(a => a.al).length;
   if (!n && !_pnl.rkAlerta) return '';
   return `<label class="pnl-rk-sw" title="Mostrar só colaboradores com alerta"><input type="checkbox"${_pnl.rkAlerta ? ' checked' : ''} onchange="pnlSet('rkAlerta',this.checked)">Só alertas (${n})</label>`;
+}
+
+function _pnlAlLeg() {
+  const c = _pnlAlCfg(), it = [];
+  if (c.aten_on) it.push(['#F6B860', `Atenção ${fmtN(c.aten_h, 0)}h`]);
+  if (c.limite_on) it.push(['#D97706', `Alerta ${fmtN(c.limite_h, 0)}h`]);
+  if (c.crit_on) it.push(['#DC2626', `Crítico ${fmtN(c.crit_h, 0)}h`]);
+  return it.length ? `<div class="pnl-rk-lg">${it.map(([cor, t]) => `<span><i style="background:${cor}"></i>${t}</span>`).join('')}<span>· horas de HE no mês</span></div>` : '';
 }
 
 function _pnlRanking(A, Bk) {
@@ -1575,16 +1602,22 @@ function _pnlRanking(A, Bk) {
   // Com tipo selecionado: ordena pelas horas daquele tipo (totais do painel não mudam)
   const val = o => !o ? 0 : tp ? (o.t[tp] || 0) : o[key];
   const Al = _pnl._view.Al || {}, cfg = _pnlAlCfg(), um = _pnl._view.mesesA.length === 1;
-  const lista = Object.entries(A.porColab).filter(([ck, o]) => (!tp || val(o) > 0) && (!_pnl.rkAlerta || Al[ck])).sort((a, b) => val(b[1]) - val(a[1]));
+  const lista = Object.entries(A.porColab).filter(([ck, o]) => (!tp || val(o) > 0) && (!_pnl.rkAlerta || Al[ck]?.al)).sort((a, b) => val(b[1]) - val(a[1]));
+  const lim = [0, cfg.aten_h, cfg.limite_h, cfg.crit_h];
+  // Um selo só, do pior nível (Alerta ou Crítico); Atenção fica só na cor da barra
   const selos = a => !a ? '' : [
-    a.lim.length ? `<span class="pnl-al lim">⚠ ${um ? `${fmtN(a.lim[0].h - cfg.limite_h)}h acima` : `${a.lim.length} ${a.lim.length === 1 ? 'mês' : 'meses'} acima de ${fmtN(cfg.limite_h, 0)}h`}</span>` : '',
+    a.nv >= 2 ? `<span class="pnl-al ${a.nv === 3 ? 'crit' : 'lim'}">${a.nv === 3 ? '●' : '⚠'} ${_HE_NV[a.nv]} · ${um ? `${fmtN(a.pior.h)}h` : `${a.mes.length} ${a.mes.length === 1 ? 'mês' : 'meses'}`}</span>` : '',
     a.rec ? `<span class="pnl-al rec">${um ? `${a.rec}º mês seguido` : `${a.rec} meses seguidos`}</span>` : '',
     a.h100.length ? `<span class="pnl-al h100">${um ? `${fmtN(a.h100[0].h)}h a 100%` : `${a.h100.length} ${a.h100.length === 1 ? 'mês' : 'meses'} >${fmtN(cfg.h100_h, 0)}h a 100%`}</span>` : ''
   ].join('');
-  // Marca do limite na barra: só com um mês e ranking por horas totais
-  const lmOk = um && cfg.limite_on && !tp && byH;
+  const barTip = a => {
+    if (!a?.nv) return '';
+    const L = lim[a.nv], nm = ['', 'de atenção', 'de alerta', 'crítico'][a.nv];
+    return _pnlT(um ? `<b>${fmtN(a.pior.h)}h no mês</b>${_pnlTr(`acima do limite ${nm} (${fmtN(L, 0)}h)`, `<b>+${fmtN(a.pior.h - L)}h</b>`)}`
+      : `<b>${_HE_NV[a.nv]} em ${a.mes.length} ${a.mes.length === 1 ? 'mês' : 'meses'}</b> (acima de ${fmtN(L, 0)}h)${_pnlTr(`pior mês: ${fmtComp(a.pior.comp)}`, `<b>${fmtN(a.pior.h)}h</b>`)}`);
+  };
   const shown = _pnl.rkTodos ? lista : lista.slice(0, 10);
-  const mx = Math.max(val(lista[0]?.[1]) || 1, lmOk ? cfg.limite_h * 1.08 : 0);
+  const mx = val(lista[0]?.[1]) || 1;
   const fmtP = o => tp ? `${fmtN(val(o))}h` : byH ? `${fmtN(o.h)}h` : fmtBRL(o.v), fmtS = o => tp ? `de ${fmtN(o.h)}h no total` : byH ? fmtBRL(o.v) : `${fmtN(o.h)}h`;
   const rows = shown.map(([ck, o], i) => {
     const c = o.id ? _colabsMap[o.id] : null;
@@ -1600,7 +1633,7 @@ function _pnlRanking(A, Bk) {
     return `<div class="pnl-rk"${o.id ? ` onclick="abrirHistoricoColab('${o.id}')" title="Abrir histórico de ${nome}"` : ''}>
       <span class="pnl-rk-pos${i < 3 ? ' p' + (i + 1) : ''}">${i + 1}º</span>${av}
       <div style="min-width:0"><div class="pnl-rk-nl"><div class="pnl-rk-nm">${nome}</div>${selos(a)}</div><div class="pnl-rk-cg">${c?.cargo || '—'} · ${o.emp}</div></div>
-      <div class="pnl-rk-tr${a?.lim.length ? ' al' : ''}"><span style="width:${(val(o) / mx * 100).toFixed(1)}%"></span>${lmOk ? `<i class="pnl-rk-lm" style="left:${(cfg.limite_h / mx * 100).toFixed(1)}%" title="Limite de ${fmtN(cfg.limite_h, 0)}h"></i>` : ''}</div>
+      <div class="pnl-rk-tr${a?.nv ? ' ' + ['', 'at', 'al', 'cr'][a.nv] : ''}"${barTip(a)}><span style="width:${(val(o) / mx * 100).toFixed(1)}%"></span></div>
       <div><div class="pnl-rk-v">${fmtP(o)}</div><div class="pnl-rk-v2">${fmtS(o)}</div></div>
       <div class="pnl-rk-d">${dl}</div></div>`;
   }).join('');
@@ -2850,32 +2883,58 @@ async function removerTipoEvento(idx) {
 function _heAlCfgHtml() {
   const c = _pnlAlCfg();
   const ck = (id, on) => `<input type="checkbox" id="${id}"${on ? ' checked' : ''} style="accent-color:#D97706;width:15px;height:15px;margin:0">`;
-  const num = (id, v, min, max, step) => `<input type="number" id="${id}" value="${v}" min="${min}" max="${max}" step="${step}">`;
+  const num = id => `<input type="number" id="${id}" min="1" max="300" step="1" oninput="_heAlDicas()">`;
+  const linha = (idOn, on, idN, v, txt1, txt2, dica) => `<label class="he-al-row">${ck(idOn, on)} ${txt1} ${num(idN).replace('>', ` value="${v}">`)} ${txt2}</label><div class="he-al-hint" id="${idN}Dica">${dica}</div>`;
+  setTimeout(_heAlDicas, 0);
   return `
     <div class="ev-config-card" style="margin-top:12px">
       <div class="ev-config-header" onclick="const b=document.getElementById('heAlBody'),o=b.style.display!=='none';b.style.display=o?'none':'block';this.querySelector('.ev-config-label').textContent=(o?'▶':'▼')+' Parâmetros de alerta (Painel)'">
         <span class="ev-config-label">▶ Parâmetros de alerta (Painel)</span>
       </div>
       <div id="heAlBody" style="display:none"><div class="ev-config-body he-al-grid">
-        <div style="font-size:12px;color:#6C7589">Parâmetros de gestão para sinalizar concentração de HE no ranking e nos destaques do Painel. Não são limites legais.</div>
-        <label class="he-al-row">${ck('heAlLimOn', c.limite_on)} Alertar quem passar de ${num('heAlLim', c.limite_h, 1, 200, 1)} horas de HE no mês</label>
-        <div class="he-al-hint">Referência do histórico: 90% dos colaboradores fazem até 21,5h no mês. Com 25h, cerca de 10 alertas por mês no grupo; com 30h, cerca de 6.</div>
-        <label class="he-al-row">${ck('heAlRecOn', c.rec_on)} Destacar quando ficar acima do limite por ${num('heAlRec', c.rec_meses, 2, 12, 1)} meses seguidos</label>
-        <div class="he-al-hint">Referência do histórico: 10 colaboradores ficaram 3 meses seguidos acima de 25h (8 acima de 30h).</div>
-        <label class="he-al-row">${ck('heAl100On', c.h100_on)} Alertar quem passar de ${num('heAl100', c.h100_h, 1, 200, 1)} horas a 100% no mês</label>
-        <div class="he-al-hint">Histórico: 90% de quem faz HE 100% fica em até 11,3h no mês.</div>
+        <div style="font-size:12px;color:#6C7589">Parâmetros de gestão para sinalizar concentração de HE no ranking e nos destaques do Painel. Não são limites legais. Os níveis precisam estar em ordem crescente.</div>
+        ${linha('heAlAtOn', c.aten_on, 'heAlAt', c.aten_h, 'Atenção a partir de', 'horas no mês', 'Só cor na barra do ranking, sem selo.')}
+        ${linha('heAlLimOn', c.limite_on, 'heAlLim', c.limite_h, 'Alerta a partir de', 'horas no mês', 'Selo âmbar, cartão de destaque e filtro "Só alertas".')}
+        ${linha('heAlCrOn', c.crit_on, 'heAlCr', c.crit_h, 'Crítico acima de', 'horas no mês', 'Selo vermelho.')}
+        <label class="he-al-row">${ck('heAlRecOn', c.rec_on)} Destacar após <input type="number" id="heAlRec" value="${c.rec_meses}" min="2" max="12" step="1"> meses seguidos no nível Alerta ou acima</label>
+        ${linha('heAl100On', c.h100_on, 'heAl100', c.h100_h, 'HE 100% acima de', 'horas no mês', 'Selo roxo.')}
         <div><button class="btn btn-primary" style="height:30px;padding:0 14px;font-size:12px" onclick="salvarHeAlertas()">Salvar parâmetros</button></div>
       </div></div>
     </div>`;
 }
 
+// Dicas calculadas com os dados reais: último mês e média histórica para o valor digitado
+const _HE_AL_TXT = { heAlAt: 'Só cor na barra do ranking, sem selo.', heAlLim: 'Selo âmbar, cartão de destaque e filtro "Só alertas".', heAlCr: 'Selo vermelho.', heAl100: 'Selo roxo.' };
+let _heAlPm = null;
+async function _heAlDicas() {
+  if (!document.getElementById('heAlLim')) return;
+  if (!_heAlPm) {
+    const comps = [..._getCompetencias()].sort();
+    if (!comps.length) return;
+    try { _heAlPm = { pm: _pnlPorColabMes(await _pnlFetch({ ini: comps[0], fim: comps[comps.length - 1] }, '')), comps }; } catch (e) { return; }
+  }
+  const { pm, comps } = _heAlPm, ult = comps[comps.length - 1];
+  for (const [id, campo] of [['heAlAt', 'h'], ['heAlLim', 'h'], ['heAlCr', 'h'], ['heAl100', 'h100']]) {
+    const el = document.getElementById(id), d = document.getElementById(id + 'Dica');
+    const lim = parseFloat(String(el?.value || '').replace(',', '.'));
+    if (!d) continue;
+    if (!(lim > 0)) { d.textContent = _HE_AL_TXT[id]; continue; }
+    let tot = 0, noUlt = 0;
+    for (const ms of Object.values(pm)) for (const [comp, m] of Object.entries(ms)) if (m[campo] > lim) { tot++; if (comp === ult) noUlt++; }
+    d.textContent = `${_HE_AL_TXT[id]} Com ${fmtN(lim, 0)}h: ${noUlt} em ${fmtComp(ult)} · média de ${fmtN(tot / comps.length, 0)} por mês no histórico.`;
+  }
+}
+
 async function salvarHeAlertas() {
   const v = id => document.getElementById(id), n = id => parseFloat(String(v(id).value).replace(',', '.'));
-  const novo = { limite_on: v('heAlLimOn').checked, limite_h: n('heAlLim'), rec_on: v('heAlRecOn').checked, rec_meses: Math.round(n('heAlRec')), h100_on: v('heAl100On').checked, h100_h: n('heAl100') };
-  if (!(novo.limite_h > 0) || !(novo.h100_h > 0) || !(novo.rec_meses >= 2)) { toast('Informe valores válidos (meses seguidos: 2 ou mais).', 'error'); return; }
+  const novo = { aten_on: v('heAlAtOn').checked, aten_h: n('heAlAt'), limite_on: v('heAlLimOn').checked, limite_h: n('heAlLim'), crit_on: v('heAlCrOn').checked, crit_h: n('heAlCr'),
+    rec_on: v('heAlRecOn').checked, rec_meses: Math.round(n('heAlRec')), h100_on: v('heAl100On').checked, h100_h: n('heAl100') };
+  if (![novo.aten_h, novo.limite_h, novo.crit_h, novo.h100_h].every(x => x > 0) || !(novo.rec_meses >= 2)) { toast('Informe valores válidos (meses seguidos: 2 ou mais).', 'error'); return; }
+  const ativos = [[novo.aten_on, novo.aten_h], [novo.limite_on, novo.limite_h], [novo.crit_on, novo.crit_h]].filter(x => x[0]).map(x => x[1]);
+  if (ativos.some((x, i) => i && x <= ativos[i - 1])) { toast('Os níveis precisam estar em ordem: Atenção < Alerta < Crítico.', 'error'); return; }
   const ant = _heConfig.alertas;
   _heConfig.alertas = novo;
-  if (await _salvarHeConfig()) { _pnl.cache = {}; toast('Parâmetros de alerta salvos.', 'success'); }
+  if (await _salvarHeConfig()) { _pnl.cache = {}; _heAlPm = null; toast('Parâmetros de alerta salvos.', 'success'); }
   else { _heConfig.alertas = ant; if (ant === undefined) delete _heConfig.alertas; toast('Erro ao salvar parâmetros.', 'error'); }
 }
 
