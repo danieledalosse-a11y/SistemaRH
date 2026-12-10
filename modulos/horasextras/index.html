@@ -395,6 +395,17 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .pnl-rk-pos.p1{color:#D97706}.pnl-rk-pos.p2{color:#64748B}.pnl-rk-pos.p3{color:#C2410C}
 .pnl-rk-av{width:38px;height:38px;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;box-shadow:0 0 0 2px #fff,0 2px 6px rgba(16,24,40,0.15)}
 .pnl-rk-nm{font-size:13px;font-weight:600;color:#0B1B3F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pnl-rk-nl{display:flex;align-items:center;gap:6px;min-width:0}.pnl-rk-nl .pnl-rk-nm{flex:0 1 auto;min-width:0}
+.pnl-al{flex:none;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;white-space:nowrap;line-height:17px}
+.pnl-al.lim{background:#FEF3DC;color:#B45309}.pnl-al.rec{background:#FEECEC;color:#B91C1C}.pnl-al.h100{background:#F1ECFE;color:#6D28D9}
+.pnl-rk-tr{position:relative}.pnl-rk-tr.al span{background:linear-gradient(90deg,#FCD34D,#D97706)}
+.pnl-rk-lm{position:absolute;top:-2px;bottom:-2px;width:2px;background:#94A3B8;border-radius:1px}
+.pnl-rk-sw{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#4B5565;cursor:pointer;margin-right:10px;user-select:none}
+.pnl-rk-sw input{accent-color:#D97706;width:14px;height:14px;margin:0;cursor:pointer}
+.pnl-ins.al{border-color:#FCD9A0;background:#FFFBF2}
+.he-al-grid{display:grid;gap:10px}.he-al-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+.he-al-row input[type=number]{width:70px;height:30px;padding:0 8px;border:1px solid var(--border);border-radius:8px;font-size:13px}
+.he-al-hint{font-size:11px;color:#6C7589;margin-left:24px;margin-top:-6px}
 .pnl-rk-cg{font-size:11.5px;color:#8A94A6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .pnl-rk-tr{height:8px;background:#EEF2F8;border-radius:999px;overflow:hidden}
 .pnl-rk-tr span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#93C5FD,#1D4ED8)}
@@ -950,7 +961,7 @@ function _populateEmpresaSelect(selId) {
 ════════════════════════════════════════════════════════════*/
 // ─── Estado do Painel ───────────────────────────────────────
 // modo: ano | mes | periodo · cmpMes: 'ano' (mesmo mês do ano anterior) | 'ant' (mês anterior)
-const _pnl = { modo: 'ano', ano: null, mes: null, ini: null, fim: null, cmp: true, cmpAno: null, cmpMes: 'ano', emp: '', mEmp: 'valor', mEv: 'valor', mRk: 'horas', rkTodos: false, tipo: null, voltar: null, cache: {} };
+const _pnl = { modo: 'ano', ano: null, mes: null, ini: null, fim: null, cmp: true, cmpAno: null, cmpMes: 'ano', emp: '', mEmp: 'valor', mEv: 'valor', mRk: 'horas', rkTodos: false, rkAlerta: false, tipo: null, voltar: null, cache: {} };
 // tipo: chave do tipo de HE ('50', '100', 'DSR') — só reordena o ranking, não altera totais
 // voltar: modo anterior quando o mês foi aberto por clique no gráfico (a etiqueta × volta para ele)
 const _PNL_TIPO_CORES = ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#06B6D4', '#EC4899'];
@@ -1041,6 +1052,46 @@ function _pnlAgg(regs, meses) {
   return { v, h, dsr, colabs: Object.keys(porColab).length, porMes, porEmp, porColab, tipos, comDados: meses.filter(c => comDados.has(c)) };
 }
 
+/* ── Alertas de concentração (parâmetros de gestão, não limite legal) ── */
+const _HE_AL_PADRAO = { limite_on: true, limite_h: 30, rec_on: true, rec_meses: 3, h100_on: true, h100_h: 12 };
+const _pnlAlCfg = () => ({ ..._HE_AL_PADRAO, ...(_heConfig?.alertas || {}) });
+// Faixa estendida para trás, para contar meses seguidos que começaram antes do período
+function _pnlRangeAl(r) {
+  const c = _pnlAlCfg();
+  return { ini: _pnlC(_pnlY(r.ini), _pnlM(r.ini) - Math.max(0, c.rec_meses - 1)), fim: r.fim };
+}
+// regs: registros da faixa estendida; meses: meses do período principal
+function _pnlAlertas(regs, meses) {
+  const c = _pnlAlCfg(), out = {};
+  if (!c.limite_on && !c.h100_on) return out;
+  const pm = {};   // ck -> comp -> { h, h100 }
+  for (const r of regs) {
+    const ck = r.colaborador_id || `pdf:${r.matricula_pdf}`;
+    const m = ((pm[ck] ||= {})[r.competencia] ||= { h: 0, h100: 0 });
+    m.h += r.total_quant || 0; m.h100 += r.percentuais?.['100']?.quant || 0;
+  }
+  const noPer = new Set(meses);
+  for (const [ck, ms] of Object.entries(pm)) {
+    const a = { lim: [], h100: [], rec: 0 };
+    for (const comp of meses) {
+      const m = ms[comp]; if (!m) continue;
+      if (c.limite_on && m.h > c.limite_h) a.lim.push({ comp, h: m.h });
+      if (c.h100_on && m.h100 > c.h100_h) a.h100.push({ comp, h: m.h100 });
+    }
+    // Maior sequência de meses seguidos acima do limite que termina dentro do período
+    if (c.limite_on && c.rec_on && a.lim.length) {
+      for (const { comp } of a.lim) {
+        let k = 1, y = _pnlY(comp), mo = _pnlM(comp);
+        while (true) { const p = _pnlC(y, mo - k); if (ms[p] && ms[p].h > c.limite_h) k++; else break; }
+        if (k > a.rec) a.rec = k;
+      }
+      if (a.rec < c.rec_meses) a.rec = 0;
+    }
+    if (a.lim.length || a.h100.length) out[ck] = a;
+  }
+  return out;
+}
+
 // Eventos ativos que cobrem a competência e se aplicam ao filtro de empresa
 function _pnlEventos(comp) {
   return _allEventos.filter(e => e.ativo && _eventoCobreComp(e, comp)
@@ -1053,7 +1104,7 @@ function pnlSet(campo, valor) {
   _pnl[campo] = valor;
   if (campo === 'modo') _pnl.voltar = null;
   if (campo === 'cmpAno' || campo === 'cmpMes') _pnl.cmp = true;
-  if (['mEmp', 'mEv', 'mRk', 'rkTodos', 'tipo'].includes(campo)) return _pnlDesenhar();
+  if (['mEmp', 'mEv', 'mRk', 'rkTodos', 'rkAlerta', 'tipo'].includes(campo)) return _pnlDesenhar();
   renderPainel();
 }
 // Clique em um mês do gráfico: abre o modo Mês (clicar de novo no mesmo mês volta)
@@ -1067,7 +1118,8 @@ function pnlLimpar(c) {
   if ((c === 'mes' || c === 'all') && _pnl.modo === 'mes') { _pnl.modo = _pnl.voltar || 'ano'; _pnl.voltar = null; }
   if (c === 'emp' || c === 'all') _pnl.emp = '';
   if (c === 'tipo' || c === 'all') _pnl.tipo = null;
-  if (c === 'tipo') return _pnlDesenhar();
+  if (c === 'alerta' || c === 'all') _pnl.rkAlerta = false;
+  if (c === 'tipo' || c === 'alerta') return _pnlDesenhar();
   renderPainel();
 }
 function _pnlAct(a, v) {
@@ -1077,6 +1129,7 @@ function _pnlAct(a, v) {
   } else if (a === 'mes') pnlMes(v);
   else if (a === 'tipo') pnlSet('tipo', _pnl.tipo === v ? null : v);
   else if (a === 'colab') abrirHistoricoColab(v);
+  else if (a === 'alerta') pnlSet('rkAlerta', true);
 }
 const _pnlTipoNome = k => k === 'DSR' ? 'DSR' : `HE ${k}%`;
 // Balões: cada elemento guarda o índice do seu HTML em data-tip
@@ -1155,8 +1208,9 @@ async function renderPainel() {
 
   el.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
   const r = _pnlRange(), rc = _pnlRangeCmp(), re = _pnlRangeEv(), rec = _pnlRangeEvCmp();
-  const [regsEv, regsEvB, regsCmp, todasA, todasB] = await Promise.all([_pnlFetch(re), rec ? _pnlFetch(rec) : null, rc ? _pnlFetch(rc) : null,
-    _pnl.emp ? _pnlFetch(r, '') : null, _pnl.emp && rc ? _pnlFetch(rc, '') : null]);
+  const ral = _pnlRangeAl(r);
+  const [regsEv, regsEvB, regsCmp, todasA, todasB, regsAl] = await Promise.all([_pnlFetch(re), rec ? _pnlFetch(rec) : null, rc ? _pnlFetch(rc) : null,
+    _pnl.emp ? _pnlFetch(r, '') : null, _pnl.emp && rc ? _pnlFetch(rc, '') : null, _pnlFetch(ral)]);
   const regsA = _pnlSub(regsEv, r), regsB = rc ? _pnlSub(regsCmp, rc) : null;
   const mesesA = _pnlMeses(r), mesesB = rc ? _pnlMeses(rc) : [];
   const A = _pnlAgg(regsA, mesesA);
@@ -1172,7 +1226,8 @@ async function renderPainel() {
     const mb = rc ? EmpA.comDados.map(c => mesesB[mesesA.indexOf(c)]).filter(Boolean) : [];
     EmpBk = rc ? _pnlAgg(_pnlSub(todasB, rc).filter(x => mb.includes(x.competencia)), mb) : null;
   }
-  _pnl._view = { A, Bk, mesesA, EvA, EvB, mesesEv, mesesEvB, EmpA, EmpBk };
+  const Al = _pnlAlertas(_pnlSub(regsAl, ral), mesesA);
+  _pnl._view = { A, Bk, mesesA, EvA, EvB, mesesEv, mesesEvB, EmpA, EmpBk, Al };
 
   const nm = A.comDados.length, tot = mesesA.length;
   const empNome = _pnl.emp ? (_paramEmpresas.find(e => String(e.id) === _pnl.emp)?.nome_simplificado || '') : 'todas as empresas';
@@ -1188,6 +1243,7 @@ function _pnlChips() {
   if (_pnl.voltar && _pnl.modo === 'mes') ch.push(['Mês', fmtComp(_pnl.mes), 'mes']);
   if (_pnl.emp) ch.push(['Empresa', _paramEmpresas.find(e => String(e.id) === _pnl.emp)?.nome_simplificado || '', 'emp']);
   if (_pnl.tipo) ch.push(['Ranking por', _pnlTipoNome(_pnl.tipo), 'tipo']);
+  if (_pnl.rkAlerta) ch.push(['Ranking', 'só alertas', 'alerta']);
   if (!ch.length) { el.innerHTML = _pnl._view?.ctx || ''; return; }
   const cmp = _pnl._view?.Bk ? `<span style="margin-left:4px">comparado com <b>${_pnlRotulo(true)}</b></span>` : '';
   el.innerHTML = `<div class="pnl-chips">${ch.map(([l, v, c]) => `<span class="pnl-chip"><small>${l}</small>${v}<button title="Remover filtro" onclick="pnlLimpar('${c}')">×</button></span>`).join('')}
@@ -1271,7 +1327,7 @@ function _pnlDesenhar() {
       </div>
     </div>
     <div class="pnl-card">
-      <div class="pnl-card-h"><span class="pnl-card-t">${_pnlIco('rank')}Ranking de colaboradores</span>${_pnl.tipo ? `<span class="pnl-card-s">por horas de <b style="color:#1D4ED8">${_pnlTipoNome(_pnl.tipo)}</b></span>` : seg('mRk', _pnl.mRk, [['horas', 'Horas'], ['valor', 'Valor (R$)']])}</div>
+      <div class="pnl-card-h"><span class="pnl-card-t">${_pnlIco('rank')}Ranking de colaboradores</span><span style="display:flex;align-items:center;flex-wrap:wrap">${_pnlAlSw()}${_pnl.tipo ? `<span class="pnl-card-s">por horas de <b style="color:#1D4ED8">${_pnlTipoNome(_pnl.tipo)}</b></span>` : seg('mRk', _pnl.mRk, [['horas', 'Horas'], ['valor', 'Valor (R$)']])}</span></div>
       ${_pnlRanking(A, Bk)}
     </div>
     <div class="pnl-tip" id="pnlTip"></div>`;
@@ -1456,6 +1512,14 @@ function _pnlLigar(el) {
 function _pnlInsights(A, Bk) {
   const it = [];
   const box = (bg, cor, path, t, sub, act) => `<div class="pnl-ins${act ? ' pnl-clk' : ''}"${act ? ` data-act="${act[0]}" data-v="${act[1]}"` : ''}><div class="pnl-ins-ico" style="background:${bg}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="${cor}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${path}</svg></div><div style="min-width:0"><div class="pnl-ins-t">${t}</div><div class="pnl-ins-s">${sub}</div></div></div>`;
+  // 0. Alertas de concentração (só aparece quando há)
+  const Al = _pnl._view.Al || {}, cfg = _pnlAlCfg(), al = Object.values(Al);
+  const nLim = al.filter(a => a.lim.length).length, nRec = al.filter(a => a.rec).length, n100 = al.filter(a => a.h100.length).length;
+  if (nLim || n100) {
+    const t = nLim ? `${nLim} ${nLim === 1 ? 'colaborador' : 'colaboradores'} acima de ${fmtN(cfg.limite_h, 0)}h em ${_pnlRotulo()}` : `${n100} ${n100 === 1 ? 'colaborador' : 'colaboradores'} com mais de ${fmtN(cfg.h100_h, 0)}h a 100%`;
+    const sub = [nRec ? `${nRec} há ${cfg.rec_meses}+ meses seguidos` : '', nLim && n100 ? `${n100} com mais de ${fmtN(cfg.h100_h, 0)}h a 100%` : '', 'clique para ver no ranking'].filter(Boolean).join(' · ');
+    it.push(box('#FEF3DC', '#B45309', '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>', t, sub, ['alerta', '1']).replace('class="pnl-ins', 'class="pnl-ins al'));
+  }
   // 1. Eventos do período
   const evsMap = new Map();
   _pnl._view.mesesA.forEach(c => _pnlEventos(c).forEach(e => evsMap.set(e.id, e)));
@@ -1500,20 +1564,34 @@ function _pnlInsights(A, Bk) {
   return it.length ? it.slice(0, 4).join('') : '<div class="pnl-card-s">Sem destaques para o período.</div>';
 }
 
+function _pnlAlSw() {
+  const n = Object.keys(_pnl._view?.Al || {}).length;
+  if (!n && !_pnl.rkAlerta) return '';
+  return `<label class="pnl-rk-sw" title="Mostrar só colaboradores com alerta"><input type="checkbox"${_pnl.rkAlerta ? ' checked' : ''} onchange="pnlSet('rkAlerta',this.checked)">Só alertas (${n})</label>`;
+}
+
 function _pnlRanking(A, Bk) {
   const tp = _pnl.tipo, byH = tp || _pnl.mRk === 'horas', key = byH ? 'h' : 'v';
   // Com tipo selecionado: ordena pelas horas daquele tipo (totais do painel não mudam)
   const val = o => !o ? 0 : tp ? (o.t[tp] || 0) : o[key];
-  const lista = Object.entries(A.porColab).filter(([, o]) => !tp || val(o) > 0).sort((a, b) => val(b[1]) - val(a[1]));
+  const Al = _pnl._view.Al || {}, cfg = _pnlAlCfg(), um = _pnl._view.mesesA.length === 1;
+  const lista = Object.entries(A.porColab).filter(([ck, o]) => (!tp || val(o) > 0) && (!_pnl.rkAlerta || Al[ck])).sort((a, b) => val(b[1]) - val(a[1]));
+  const selos = a => !a ? '' : [
+    a.lim.length ? `<span class="pnl-al lim">⚠ ${um ? `${fmtN(a.lim[0].h - cfg.limite_h)}h acima` : `${a.lim.length} ${a.lim.length === 1 ? 'mês' : 'meses'} acima de ${fmtN(cfg.limite_h, 0)}h`}</span>` : '',
+    a.rec ? `<span class="pnl-al rec">${um ? `${a.rec}º mês seguido` : `${a.rec} meses seguidos`}</span>` : '',
+    a.h100.length ? `<span class="pnl-al h100">${um ? `${fmtN(a.h100[0].h)}h a 100%` : `${a.h100.length} ${a.h100.length === 1 ? 'mês' : 'meses'} >${fmtN(cfg.h100_h, 0)}h a 100%`}</span>` : ''
+  ].join('');
+  // Marca do limite na barra: só com um mês e ranking por horas totais
+  const lmOk = um && cfg.limite_on && !tp && byH;
   const shown = _pnl.rkTodos ? lista : lista.slice(0, 10);
-  const mx = val(lista[0]?.[1]) || 1;
+  const mx = Math.max(val(lista[0]?.[1]) || 1, lmOk ? cfg.limite_h * 1.08 : 0);
   const fmtP = o => tp ? `${fmtN(val(o))}h` : byH ? `${fmtN(o.h)}h` : fmtBRL(o.v), fmtS = o => tp ? `de ${fmtN(o.h)}h no total` : byH ? fmtBRL(o.v) : `${fmtN(o.h)}h`;
   const rows = shown.map(([ck, o], i) => {
     const c = o.id ? _colabsMap[o.id] : null;
     const nome = c ? titleCase(c.nome) : (o.pdf || '—');
     const pn = nome.split(' ').filter(Boolean), sig = (pn[0]?.[0] || '') + (pn.length > 1 ? pn[pn.length - 1][0] : '');
     const av = c?.foto_url ? `<img class="pnl-rk-av" src="${c.foto_url}" alt="">` : `<div class="pnl-rk-av" style="background:${_PNL_AV[i % _PNL_AV.length]}">${sig}</div>`;
-    const b = Bk?.porColab[ck];
+    const b = Bk?.porColab[ck], a = Al[ck];
     let dl = '';
     if (Bk) {
       if (b && val(b)) { const d = (val(o) / val(b) - 1) * 100; dl = `<span class="${d >= 0 ? 'pnl-up' : 'pnl-dn'}">${d >= 0 ? '↑' : '↓'} ${fmtN(Math.abs(d), 0)}%</span>`; }
@@ -1521,13 +1599,13 @@ function _pnlRanking(A, Bk) {
     }
     return `<div class="pnl-rk"${o.id ? ` onclick="abrirHistoricoColab('${o.id}')" title="Abrir histórico de ${nome}"` : ''}>
       <span class="pnl-rk-pos${i < 3 ? ' p' + (i + 1) : ''}">${i + 1}º</span>${av}
-      <div style="min-width:0"><div class="pnl-rk-nm">${nome}</div><div class="pnl-rk-cg">${c?.cargo || '—'} · ${o.emp}</div></div>
-      <div class="pnl-rk-tr"><span style="width:${(val(o) / mx * 100).toFixed(1)}%"></span></div>
+      <div style="min-width:0"><div class="pnl-rk-nl"><div class="pnl-rk-nm">${nome}</div>${selos(a)}</div><div class="pnl-rk-cg">${c?.cargo || '—'} · ${o.emp}</div></div>
+      <div class="pnl-rk-tr${a?.lim.length ? ' al' : ''}"><span style="width:${(val(o) / mx * 100).toFixed(1)}%"></span>${lmOk ? `<i class="pnl-rk-lm" style="left:${(cfg.limite_h / mx * 100).toFixed(1)}%" title="Limite de ${fmtN(cfg.limite_h, 0)}h"></i>` : ''}</div>
       <div><div class="pnl-rk-v">${fmtP(o)}</div><div class="pnl-rk-v2">${fmtS(o)}</div></div>
       <div class="pnl-rk-d">${dl}</div></div>`;
   }).join('');
   const top10 = lista.slice(0, 10).reduce((s, [, o]) => s + val(o), 0), tot = tp ? (tp === 'DSR' ? A.dsr : A.tipos[tp] || 0) : byH ? A.h : A.v;
-  if (!lista.length) return '<div class="pnl-card-s" style="padding:8px 2px">Nenhum colaborador com esse tipo de HE no período.</div>';
+  if (!lista.length) return `<div class="pnl-card-s" style="padding:8px 2px">${_pnl.rkAlerta ? 'Nenhum colaborador com alerta no período.' : 'Nenhum colaborador com esse tipo de HE no período.'}</div>`;
   const ft = lista.length > 10 ? `<button class="pnl-rk-btn" onclick="pnlSet('rkTodos',${!_pnl.rkTodos})">${_pnl.rkTodos ? 'Mostrar só os 10 primeiros' : `Ver todos (${lista.length})`}</button>` : '';
   return `${rows}<div class="pnl-rk-ft"><span>Os ${Math.min(10, lista.length)} primeiros respondem por <b style="color:#0B1B3F">${fmtN(tot ? top10 / tot * 100 : 0, 1)}%</b> ${tp ? `das horas de ${_pnlTipoNome(tp)}` : byH ? 'das horas' : 'do valor'} do período · clique em um colaborador para ver o histórico</span>${ft}</div>`;
 }
@@ -2427,6 +2505,7 @@ async function renderEventos() {
         </div>
       </div>
     </div>`;
+    html += _heAlCfgHtml();
   }
 
   el.innerHTML = html;
@@ -2766,6 +2845,38 @@ async function removerTipoEvento(idx) {
     _heConfig.tipos_evento.splice(idx, 0, removed[0]);
     toast('Erro ao remover tipo.', 'error');
   }
+}
+
+function _heAlCfgHtml() {
+  const c = _pnlAlCfg();
+  const ck = (id, on) => `<input type="checkbox" id="${id}"${on ? ' checked' : ''} style="accent-color:#D97706;width:15px;height:15px;margin:0">`;
+  const num = (id, v, min, max, step) => `<input type="number" id="${id}" value="${v}" min="${min}" max="${max}" step="${step}">`;
+  return `
+    <div class="ev-config-card" style="margin-top:12px">
+      <div class="ev-config-header" onclick="const b=document.getElementById('heAlBody'),o=b.style.display!=='none';b.style.display=o?'none':'block';this.querySelector('.ev-config-label').textContent=(o?'▶':'▼')+' Parâmetros de alerta (Painel)'">
+        <span class="ev-config-label">▶ Parâmetros de alerta (Painel)</span>
+      </div>
+      <div id="heAlBody" style="display:none"><div class="ev-config-body he-al-grid">
+        <div style="font-size:12px;color:#6C7589">Parâmetros de gestão para sinalizar concentração de HE no ranking e nos destaques do Painel. Não são limites legais.</div>
+        <label class="he-al-row">${ck('heAlLimOn', c.limite_on)} Alertar quem passar de ${num('heAlLim', c.limite_h, 1, 200, 1)} horas de HE no mês</label>
+        <div class="he-al-hint">Histórico: só 3,3% dos registros mensais passam de 30h (cerca de 6 por mês no grupo).</div>
+        <label class="he-al-row">${ck('heAlRecOn', c.rec_on)} Destacar quando ficar acima do limite por ${num('heAlRec', c.rec_meses, 2, 12, 1)} meses seguidos</label>
+        <div class="he-al-hint">Histórico: 8 colaboradores ficaram 3 meses seguidos acima de 30h.</div>
+        <label class="he-al-row">${ck('heAl100On', c.h100_on)} Alertar quem passar de ${num('heAl100', c.h100_h, 1, 200, 1)} horas a 100% no mês</label>
+        <div class="he-al-hint">Histórico: 90% de quem faz HE 100% fica em até 11,3h no mês.</div>
+        <div><button class="btn btn-primary" style="height:30px;padding:0 14px;font-size:12px" onclick="salvarHeAlertas()">Salvar parâmetros</button></div>
+      </div></div>
+    </div>`;
+}
+
+async function salvarHeAlertas() {
+  const v = id => document.getElementById(id), n = id => parseFloat(String(v(id).value).replace(',', '.'));
+  const novo = { limite_on: v('heAlLimOn').checked, limite_h: n('heAlLim'), rec_on: v('heAlRecOn').checked, rec_meses: Math.round(n('heAlRec')), h100_on: v('heAl100On').checked, h100_h: n('heAl100') };
+  if (!(novo.limite_h > 0) || !(novo.h100_h > 0) || !(novo.rec_meses >= 2)) { toast('Informe valores válidos (meses seguidos: 2 ou mais).', 'error'); return; }
+  const ant = _heConfig.alertas;
+  _heConfig.alertas = novo;
+  if (await _salvarHeConfig()) { _pnl.cache = {}; toast('Parâmetros de alerta salvos.', 'success'); }
+  else { _heConfig.alertas = ant; if (ant === undefined) delete _heConfig.alertas; toast('Erro ao salvar parâmetros.', 'error'); }
 }
 
 async function _salvarHeConfig() {

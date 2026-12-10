@@ -656,4 +656,11 @@ Código: bloco `// ─── Estado do Painel` até o comentário `ABA COLABORAD
 - Ano comparado SEMPRE diferenciado sem depender de cor: linha tracejada `#A9BCD9` (rótulos menores/claros), barras claras com contorno tracejado; selos com o ano no fim de cada linha (afastam-se se coincidirem); legendas desenham a série (`legL` linha sólida/tracejada, `legB` barra cheia/contornada).
 - Linha de variação "vs. ‹ano›" sob os meses (↑/↓ % verde/vermelho) quando há comparação; bandeirinhas de eventos descem (fy = base+49) e o SVG cresce (H = base+70).
 
-**Próxima etapa:** (3) alertas de concentração de horas (limite configurável pelo RH) — regras a definir. Pendentes: agrupamento por 7 "empresas de atuação" (regra do Férias), Exportar.
+**Etapa 3 — Alertas de concentração (10/12) ✅:**
+- Parâmetros de GESTÃO (não legais) em `he_config.dados.alertas` = `{limite_on, limite_h:30, rec_on, rec_meses:3, h100_on, h100_h:12}`; padrão `_HE_AL_PADRAO`, leitura `_pnlAlCfg()`. Sugestão baseada no histórico (23 meses): >30h = 3,3% dos colab-mês (15,6% do valor); 8 colabs com 3 meses seguidos; HE100 p90 = 11,3h.
+- Config: card recolhível "Parâmetros de alerta (Painel)" na aba Eventos, só RH/admin (`_heAlCfgHtml`, `salvarHeAlertas` → `_salvarHeConfig`). Sem migration.
+- Cálculo `_pnlAlertas(regs, mesesA)`: horas por colaborador×mês (`total_quant`; HE100 = `percentuais['100'].quant`); busca faixa estendida `_pnlRangeAl` (rec_meses−1 meses antes) para contar sequências que começaram antes do período. Resultado em `_pnl._view.Al[ck] = {lim:[{comp,h}], h100:[...], rec}`.
+- Exibição SEM blocos novos: insight âmbar `.pnl-ins.al` (primeiro da faixa, só se houver alerta; clique → `rkAlerta`); selos `.pnl-al lim/rec/h100` ao lado do nome no ranking (1 mês: "⚠ Xh acima", "Nº mês seguido", "Xh a 100%"; vários meses: contagem de meses); barra âmbar `.pnl-rk-tr.al`; marca do limite `.pnl-rk-lm` só em 1 mês + ranking por horas totais; chave "Só alertas (N)" + etiqueta removível "Ranking: só alertas".
+- RLS garante que o gestor só vê alertas da equipe atual.
+
+Pendentes: agrupamento por 7 "empresas de atuação" (regra do Férias), Exportar.
