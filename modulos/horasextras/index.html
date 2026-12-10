@@ -2494,8 +2494,12 @@ function _evCardHtml(ev, canEdit, hoje) {
 
 let _evFormMode = null; // 'novo' | uuid do evento sendo editado
 
+// Grupos (ano/mês) abertos na aba Eventos — preservados ao redesenhar a lista
+let _evAbertos = null;
+
 async function renderEventos() {
   const el = document.getElementById('eventosContent');
+  const scrollY = window.scrollY;
   if (!_dataLoaded) {
     el.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
     await loadData();
@@ -2568,6 +2572,7 @@ async function renderEventos() {
 
   el.innerHTML = html;
   renderEventosList();
+  window.scrollTo(0, scrollY);
 }
 
 const _MESES_NOMES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho',
@@ -2603,6 +2608,9 @@ function renderEventosList() {
   const anoAtual = hoje.getFullYear();
   const mesAtual = String(hoje.getMonth() + 1).padStart(2, '0');
   const anos = Object.keys(grupos).sort((a, b) => b - a);
+  // Primeira abertura da aba: ano e mês atuais já abertos
+  if (!_evAbertos) _evAbertos = new Set([`evano_${anoAtual}`, `evmes_${anoAtual}_${mesAtual}`]);
+  const ab = k => _evAbertos.has(k);
 
   let html = '';
   anos.forEach(ano => {
@@ -2613,11 +2621,11 @@ function renderEventosList() {
 
     html += `<div class="ev-ano-group">
       <button class="ev-ano-btn" onclick="toggleEvAno('${anoKey}')" id="${anoKey}_btn">
-        <span class="ev-ano-chevron" id="${anoKey}_chev">▶</span>
+        <span class="ev-ano-chevron" id="${anoKey}_chev">${ab(anoKey) ? '▼' : '▶'}</span>
         <span class="ev-ano-label">${ano} ${badgeAtual}</span>
         <span class="ev-ano-count">${totalAno} evento${totalAno !== 1 ? 's' : ''}</span>
       </button>
-      <div class="ev-ano-body" id="${anoKey}_body" style="display:none">`;
+      <div class="ev-ano-body" id="${anoKey}_body" style="display:${ab(anoKey) ? 'block' : 'none'}">`;
 
     const meses = Object.keys(grupos[ano]).sort((a, b) => b - a);
     meses.forEach(mes => {
@@ -2628,11 +2636,11 @@ function renderEventosList() {
 
       html += `<div class="ev-mes-group">
         <button class="ev-mes-btn" onclick="toggleEvMes('${mesKey}')" id="${mesKey}_btn">
-          <span class="ev-mes-chevron" id="${mesKey}_chev">▶</span>
+          <span class="ev-mes-chevron" id="${mesKey}_chev">${ab(mesKey) ? '▼' : '▶'}</span>
           <span class="ev-mes-label">${nomeMes}</span>
           <span class="ev-mes-count">${totalMes} evento${totalMes !== 1 ? 's' : ''}</span>
         </button>
-        <div class="ev-mes-body" id="${mesKey}_body" style="display:none">
+        <div class="ev-mes-body" id="${mesKey}_body" style="display:${ab(mesKey) ? 'block' : 'none'}">
           ${evsMes.map(e => _evCardHtml(e, canEdit, hoje)).join('')}
         </div>
       </div>`;
@@ -2650,6 +2658,7 @@ function toggleEvAno(key) {
   if (!body) return;
   const open = body.style.display !== 'none';
   body.style.display = open ? 'none' : 'block';
+  (_evAbertos ||= new Set())[open ? 'delete' : 'add'](key);
   if (chev) chev.textContent = open ? '▶' : '▼';
 }
 
@@ -2659,6 +2668,7 @@ function toggleEvMes(key) {
   if (!body) return;
   const open = body.style.display !== 'none';
   body.style.display = open ? 'none' : 'block';
+  (_evAbertos ||= new Set())[open ? 'delete' : 'add'](key);
   if (chev) chev.textContent = open ? '▶' : '▼';
 }
 
