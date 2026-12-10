@@ -277,3 +277,7 @@ function overlayClick(e) {
 - Ao salvar com matrícula diferente: `_pedirCorrecaoMatricula` valida (bloqueia se outro colaborador ATIVO da MESMA empresa_registro usa a matrícula; outras empresas/inativos são permitidos) e abre modal `matCorrOverlay` com motivo obrigatório; `_confirmarCorrecaoMatricula` chama `salvarFicha()` de novo com `_matAprovada`.
 - Histórico: `{tipo:'matricula', de, para, data, usuario, detalhe:'Motivo: ...'}` (label "Matrícula alterada"); `matricula` só entra no PATCH quando mudou; audit em `registrarAudit('editado')`.
 - Proteção no banco (RLS por coluna / anon_all) fica para a correção de segurança.
+
+## Workflow de demissão ao salvar a ficha (fix 10/12/2026)
+- Bug desde 5523c21 (03/10/2026): a comparação usava `c.dataDemissao` já sobrescrito com a data nova → a pergunta "Abrir processo de demissão?" nunca aparecia (nem processo de demissão nem devolução de uniforme). Correção: `demAnteriorSalva` capturada ANTES de atualizar `c` e usada no `.then` do PATCH.
+- 12 desligamentos de 02/10 a 09/12/2026 ficaram sem processo (Riberto, Mateus Valerio Fossa, Thalia, Rebeca, Junior Borges, Rodrigo Aparecido Rocha, Kesia, Paulo Sergio Rodrigues, Robson Buzinaro Garcia, Rayssa, Aline Gravena, Douglas Larrara). Retroativos: Dani confere quais ainda precisam; NÃO criar sem aprovação.
