@@ -274,6 +274,7 @@ body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif
 .hist-header{background:linear-gradient(120deg,#F4F8FF 0%,#E6EFFD 55%,#DCE8FB 100%);border-bottom:1px solid #E2E9F5;padding:10px 24px;position:relative}
 .hist-header-close{position:absolute;top:10px;right:12px;width:28px;height:28px;border-radius:8px;background:none;border:none;cursor:pointer;color:#334155;display:flex;align-items:center;justify-content:center;transition:background .12s}
 .hist-header-close:hover{background:rgba(255,255,255,0.8)}
+.hist-header{cursor:grab;user-select:none}.hist-header:active{cursor:grabbing}.hist-header button,.hist-header select,.hist-header label{cursor:pointer}
 .hist-header-top{display:flex;align-items:center;gap:16px;min-width:0}
 .hist-header-foto{width:56px;height:56px;border-radius:50%;object-fit:cover;border:3px solid #fff;box-shadow:0 4px 12px rgba(30,58,138,0.15);flex-shrink:0}
 .hist-header-avatar{width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#1849A9,#3B82F6);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:#fff;flex-shrink:0;border:3px solid #fff;box-shadow:0 4px 12px rgba(30,58,138,0.15)}
@@ -1267,7 +1268,7 @@ function _pnlT(html) { (_pnl._tips ||= []).push(html); return ` data-tip="${_pnl
 const _pnlTr = (l, v) => `<div class="r"><span>${l}</span>${v}</div>`;
 const _pnlTd = (a, b) => { if (!b) return ''; const d = (a / b - 1) * 100; return `<b class="${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '↑ +' : '↓ −'}${fmtN(Math.abs(d), 1)}%</b>`; };
 
-function pnlRecarregar() { _pnl.cache = {}; _dataLoaded = false; _pnl.ano = null; renderPainel(); }
+function pnlRecarregar() { _pnl.cache = {}; _histColab = null; _dataLoaded = false; _pnl.ano = null; renderPainel(); }
 
 function _pnlFiltrosHtml() {
   const anos = _pnlAnos(), comps = [..._getCompetencias()].sort();
@@ -2079,10 +2080,39 @@ function fecharDrawer() {
   overlay.classList.remove('anim');
   setTimeout(() => {
     overlay.classList.remove('open');
-    document.getElementById('drawer')?.classList.remove('hist-mode');
+    const dr = document.getElementById('drawer');
+    dr?.classList.remove('hist-mode');
+    if (dr) dr.style.transform = '';
     const fh = document.getElementById('drawerFooterHist');
     if (fh) fh.style.display = 'none';
   }, 200);
+}
+
+/* Janela arrastável (histórico): arrasta pela faixa .hist-header; duplo clique recentraliza.
+   Só visual (transform no #drawer). Reabre sempre centralizada. Mantém ≥80px da janela visíveis. */
+function _heJanelaArrastavel(drawer) {
+  if (!drawer) return;
+  drawer.style.transform = '';
+  if (drawer._arrastavel) return;            // eventos ligados uma única vez
+  drawer._arrastavel = true;
+  const naFaixa = e => drawer.classList.contains('hist-mode') && e.target.closest('.hist-header') && !e.target.closest('button,select,input,label');
+  const pos = () => { const m = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(drawer.style.transform); return m ? [+m[1], +m[2]] : [0, 0]; };
+  let ini = null;
+  drawer.addEventListener('mousedown', e => {
+    if (!naFaixa(e)) return;
+    const [x, y] = pos();
+    ini = { mx: e.clientX, my: e.clientY, x, y, r: drawer.getBoundingClientRect() };
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', e => {
+    if (!ini) return;
+    const M = 80, { r } = ini;
+    const dx = Math.min(Math.max(e.clientX - ini.mx, M - r.right), innerWidth - M - r.left);
+    const dy = Math.min(Math.max(e.clientY - ini.my, -r.top), innerHeight - M - r.top);
+    drawer.style.transform = `translate(${ini.x + dx}px, ${ini.y + dy}px)`;
+  });
+  document.addEventListener('mouseup', () => { ini = null; });
+  drawer.addEventListener('dblclick', e => { if (naFaixa(e)) drawer.style.transform = ''; });
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -2104,23 +2134,22 @@ async function abrirHistoricoColab(colabId) {
 
   overlay.classList.add('open');
   requestAnimationFrame(() => overlay.classList.add('anim'));
+  _heJanelaArrastavel(drawer);
 
   if (!_histColab || _histColab.colaborador_id !== colabId) {
-    // Fase 1: lista leve de competências — sem JSONB, só para popular dropdowns e definir range default
-    const compsRaw = await sbGet(
-      `/rest/v1/he_registros?select=competencia` +
-      `&colaborador_id=eq.${colabId}` +
-      `&importacao_id=in.(${_allImportacoes.map(i=>i.id).join(',') || '00000000-0000-0000-0000-000000000000'})` +
-      `&order=competencia.desc`
-    );
-    const comps = [...new Set((compsRaw||[]).map(r=>r.competencia).filter(Boolean))].sort().reverse();
+    // Lista de competências (dropdowns) e dados do ano atual buscados AO MESMO TEMPO.
+    // Se o colaborador não tiver dados no ano atual, busca o ano mais recente dele (caso raro).
     const anoAtual = String(new Date().getFullYear());
+    const importIds = _allImportacoes.map(i => i.id).join(',') || '00000000-0000-0000-0000-000000000000';
+    const [compsRaw, dadosAtual] = await Promise.all([
+      sbGet(`/rest/v1/he_registros?select=competencia&colaborador_id=eq.${colabId}&importacao_id=in.(${importIds})&order=competencia.desc`),
+      _histFetchDados(colabId, `${anoAtual}-01`, `${anoAtual}-12`)
+    ]);
+    const comps = [...new Set((compsRaw||[]).map(r=>r.competencia).filter(Boolean))].sort().reverse();
     const anosDisp = [...new Set(comps.map(c=>c.substring(0,4)))].sort().reverse();
     const defAno = anosDisp.includes(anoAtual) ? anoAtual : (anosDisp[0] || anoAtual);
     const inicio = `${defAno}-01`, fim = `${defAno}-12`;
-
-    // Fase 2: dados completos para o range default (com JSONB percentuais)
-    const dados = await _histFetchDados(colabId, inicio, fim);
+    const dados = defAno === anoAtual ? dadosAtual : await _histFetchDados(colabId, inicio, fim);
     _histColab = { colaborador_id: colabId, comps, dados, inicio, fim };
     _histChartMode = 'horas';
   }
@@ -2155,14 +2184,17 @@ function _histComputeRange() {
 async function _histFetchDados(colabId, inicio, fim) {
   const importIds = _allImportacoes.map(i => i.id);
   if (!importIds.length) return [];
-  return await sbGet(
-    `/rest/v1/he_registros?select=competencia,percentuais,total_quant,total_valor,dsr_quant,dsr_valor,` +
-    `importacao:he_importacoes!inner(empresa:param_empresa(nome_simplificado))` +
+  return sbGet(
+    `/rest/v1/he_registros?select=competencia,percentuais,total_quant,total_valor,dsr_quant,dsr_valor,importacao_id` +
     `&colaborador_id=eq.${colabId}` +
     `&competencia=gte.${inicio}&competencia=lte.${fim}` +
     `&importacao_id=in.(${importIds.join(',')})` +
     `&order=competencia.desc`
-  ) || [];
+  ).then(regs => {
+    // Empresa de cada registro vem das importações já carregadas (evita join no banco)
+    const impMap = new Map(_allImportacoes.map(i => [i.id, i]));
+    return (regs || []).map(r => ({ ...r, importacao: impMap.get(r.importacao_id) || null }));
+  });
 }
 
 async function _histOnFilterChange() {
