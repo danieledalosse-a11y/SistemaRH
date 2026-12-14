@@ -1411,7 +1411,10 @@
   .dpx-gr .bar .tx { position:relative; font-size:11.5px; font-weight:600; color:#0F4C5C; padding:0 8px; white-space:nowrap; }
   .dpx-gr .bar.p .tx { color:#0369A1; }
   .dpx-gr .ext { position:absolute; top:17px; font-size:11.5px; font-weight:600; color:#0F4C5C; white-space:nowrap; }
-  .dpx-gr.l2, .dpx-gn.l2 { height:64px; } .dpx-gr .ext.b2 { top:42px; }
+  .dpx-gr.l2, .dpx-gn.l2 { height:64px; }
+  .dpx-gf { grid-column:1 / -1; padding:12px 0 6px; font-size:11.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:#0F4C5C; border-top:1px solid var(--border-light); }
+  .dpx-gf small { font-size:11px; font-weight:500; letter-spacing:0; text-transform:none; color:var(--text-sec); margin-left:6px; }
+  .dpx-gal-i { display:block; margin-top:3px; cursor:pointer; } .dpx-gal-i:hover { text-decoration:underline; } .dpx-gr .ext.b2 { top:42px; }
   .dpx-gm { border-top:1px solid var(--border-light); padding-top:9px; font-size:12px; color:var(--text-sec); }
   .dpx-lg .lb1::before { background:#E0F2F7; border-left:3px solid #0E7490; width:14px; } .dpx-lg .lb2::before { background:#F0F9FF; border:1px dashed #38BDF8; width:14px; } .dpx-lg .lb3::before { background:#FECACA; width:14px; }
   #gdvCards { grid-template-columns:repeat(5,minmax(0,1fr)); margin-bottom:0; } #gdvCards .dpx-k:not([onclick]) { cursor:default !important; }
@@ -14811,18 +14814,22 @@ function _dirRenderSetorTable() {
   // Equipe = ativos do Cadastro no setor (mesma base do card "Colaboradores ativos")
   const eqBase = {};
   _dirBaseFiltrada().forEach(b => { const k = b.setor || 'Sem setor'; eqBase[k] = (eqBase[k] || 0) + 1; });
-  // Status: risco de dobra + cobertura (maior % da equipe fora no mesmo dia, próximos 30 dias)
+  // Status: risco de dobra + cobertura (maior nº da equipe fora no mesmo dia, próximos 30 dias),
+  // com os parâmetros de Atenção/Crítico dos Riscos (≥2 ausentes); setor de 1 pessoa → "Sem substituto"
   Object.entries(setores).forEach(([st, d]) => {
-    const eq = eqBase[st] ?? d.total;
-    d.pctFora = eq ? Math.round(Math.max(0, ...Object.values(d.aus).map(x => x.size)) / eq * 100) : 0;
-    d.nivel = (d.risco > 0 && d.piorDpd < 60) || d.pctFora > 20 ? 0 : (d.risco > 0 || d.pctFora > 10 ? 1 : 2);
+    const eq = eqBase[st] ?? d.total, maxA = Math.max(0, ...Object.values(d.aus).map(x => x.size));
+    d.pctFora = eq ? Math.round(maxA / eq * 100) : 0;
+    d.cob = maxA >= 2 && d.pctFora >= _dirCfg.crit ? 2 : (maxA >= 2 && d.pctFora >= _dirCfg.att ? 1 : 0);
+    const dob = d.risco > 0 && d.piorDpd < 60 ? 2 : (d.risco > 0 ? 1 : 0);
+    d.nivel = 2 - Math.max(d.cob, dob);
+    d.semSub = d.nivel === 2 && eq === 1 && maxA === 1;
   });
-  const sorted = Object.entries(setores).sort(([,a],[,b]) => a.nivel - b.nivel || b.pctFora - a.pctFora || b.risco - a.risco);
+  const sorted = Object.entries(setores).sort(([,a],[,b]) => a.nivel - b.nivel || b.semSub - a.semSub || b.pctFora - a.pctFora || b.risco - a.risco);
   if (!sorted.length) { el.innerHTML = ''; return; }
 
   const rows = sorted.map(([setor, d]) => {
-    const badgeCss = ['background:#FEE2E2;color:#7F1D1D;', 'background:#FDE68A;color:#78350F;', 'background:#ECFDF3;color:#027A48;'][d.nivel];
-    const nivelLabel = ['Crítico', 'Atenção', 'OK'][d.nivel] + (d.pctFora > 10 ? ` · ${d.pctFora}% fora` : '');
+    const badgeCss = d.semSub ? 'background:#EEF2FF;color:#3730A3;' : ['background:#FEE2E2;color:#7F1D1D;', 'background:#FDE68A;color:#78350F;', 'background:#ECFDF3;color:#027A48;'][d.nivel];
+    const nivelLabel = d.semSub ? 'Sem substituto' : ['Crítico', 'Atenção', 'OK'][d.nivel] + (d.cob ? ` · ${d.pctFora}% fora` : '');
     return `<tr style="cursor:pointer;" onclick="_dirAbrirSetor('${setor.replace(/'/g, "\\'")}')">
       <td style="padding:8px 12px;font-size:13px;font-weight:600;color:var(--text);">${setor}</td>
       <td style="padding:8px 12px;font-size:12px;color:var(--text-sec);">${Object.entries(d.gest).sort((a,b)=>b[1]-a[1])[0]?.[0] || '—'}</td>
@@ -14830,7 +14837,7 @@ function _dirRenderSetorTable() {
       <td style="padding:8px 12px;font-size:13px;color:var(--text-sec);text-align:center;">${d.hoje > 0 ? d.hoje : '—'}</td>
       <td style="padding:8px 12px;font-size:13px;color:var(--text-sec);text-align:center;">${d.prox30 > 0 ? d.prox30 : '—'}</td>
       <td style="padding:8px 12px;font-size:13px;font-weight:${d.risco>0?'700':'400'};color:${d.risco>0?'#D92D20':'var(--text-ter)'};text-align:center;">${d.risco > 0 ? d.risco : '—'}</td>
-      <td style="padding:8px 12px;font-size:13px;color:${d.piorDpd < 60 ? '#D92D20' : 'var(--text-sec)'};font-weight:${d.piorDpd < 60 ? 700 : 400};text-align:center;">${d.piorDpd !== Infinity ? d.piorDpd + ' dias' : '—'}</td>
+      <td style="padding:8px 12px;font-size:13px;color:${d.piorDpd < 60 ? '#D92D20' : 'var(--text-sec)'};font-weight:${d.piorDpd < 60 ? 700 : 400};text-align:center;">${d.piorDpd === Infinity ? '—' : d.piorDpd < 0 ? `venceu há ${-d.piorDpd} ${d.piorDpd === -1 ? 'dia' : 'dias'}` : d.piorDpd === 0 ? 'vence hoje' : d.piorDpd + ' dias'}</td>
       <td style="padding:8px 12px;text-align:center;"><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap;${badgeCss}">${nivelLabel}</span></td>
     </tr>`;
   }).join('');
@@ -15016,7 +15023,7 @@ function _dirRenderAcoes(colabs) {
   items.sort((a, b) => a.dpd - b.dpd);
   const lista = items.slice(0, 6).map(({ c, dpd }) => `<div class="dpx-ac" onclick="abrirDrawer('${c.__key}')">
       <div style="min-width:0"><b>${c.nome}</b><small>${[c.setor, c.gestor ? 'Gestor: ' + c.gestor : ''].filter(Boolean).join(' · ')}</small></div>
-      <span class="dpx-pl ${nivelRisco(dpd) === 'critico' ? 'c' : 'a'}">vence em ${dpd} ${dpd === 1 ? 'dia' : 'dias'}</span></div>`).join('');
+      <span class="dpx-pl ${nivelRisco(dpd) === 'critico' ? 'c' : 'a'}">${dpd < 0 ? `venceu há ${-dpd} ${dpd === -1 ? 'dia' : 'dias'}` : dpd === 0 ? 'vence hoje' : `vence em ${dpd} ${dpd === 1 ? 'dia' : 'dias'}`}</span></div>`).join('');
   el.innerHTML = `<div class="dpx-ct">🚨 Ações necessárias <small>mais urgentes primeiro</small></div>
     ${lista || '<div class="dpx-vazio">Nenhum colaborador em risco de dobra. 👍</div>'}
     ${items.length > 6 ? `<button class="dpx-mais" onclick="abrirDrawerGenerico('Risco de Dobra', _dirHtmlRiscoDobra())">Ver todos os ${items.length} casos</button>` : ''}`;
@@ -15044,13 +15051,14 @@ function _dirRenderCobertura(colabs, baseF) {
     return { st, p, n: meses.map((_, i) => fora[st]?.[i]?.size || 0), mx: Math.max(...p) };
   }).sort((a, b) => b.mx - a.mx || a.st.localeCompare(b.st, 'pt-BR'));
   _dirCobTop = linhas[0] && linhas[0].mx > 0 ? { st: linhas[0].st, pct: linhas[0].mx, i: linhas[0].p.indexOf(linhas[0].mx), meses, n: linhas[0].n, eq: equipe[linhas[0].st] } : null;
-  const cls = v => v > 20 ? 'c2' : v > 10 ? 'c1' : 'c0';
+  // Cores pelos parâmetros de Atenção/Crítico dos Riscos (≥2 pessoas fora no mês)
+  const cls = (v, n) => n >= 2 && v >= _dirCfg.crit ? 'c2' : n >= 2 && v >= _dirCfg.att ? 'c1' : 'c0';
   el.innerHTML = `<div class="dpx-ct">🗓️ Cobertura por setor <small>% da equipe em férias no mês</small></div>
     <div class="dpx-mp-wrap"><div class="dpx-mp" style="grid-template-columns:minmax(96px,1.4fr) repeat(${meses.length},1fr)">
       <div class="h"></div>${meses.map(mm => `<div class="h">${mm.rot}</div>`).join('')}
-      ${linhas.map(l => `<div class="s" title="${l.st}">${l.st}</div>${l.p.map((v, i) => `<div class="${cls(v)}${l.n[i] ? ' clk' : ''}" title="${l.st} · ${meses[i].rot}: ${l.n[i]} de ${equipe[l.st]} em férias"${l.n[i] ? ` onclick="_dirAbrirCobertura('${l.st.replace(/'/g, "\\'")}','${meses[i].ini}','${meses[i].fim}')"` : ''}>${v}%</div>`).join('')}`).join('')}
+      ${linhas.map(l => `<div class="s" title="${l.st}">${l.st}</div>${l.p.map((v, i) => `<div class="${cls(v, l.n[i])}${l.n[i] ? ' clk' : ''}" title="${l.st} · ${meses[i].rot}: ${l.n[i]} de ${equipe[l.st]} em férias"${l.n[i] ? ` onclick="_dirAbrirCobertura('${l.st.replace(/'/g, "\\'")}','${meses[i].ini}','${meses[i].fim}')"` : ''}>${v}%</div>`).join('')}`).join('')}
     </div></div>
-    <div class="dpx-lg"><span class="l0">até 10%</span><span class="l1">10 a 20%</span><span class="l2">acima de 20%</span></div>`;
+    <div class="dpx-lg"><span class="l0">abaixo de ${_dirCfg.att}%</span><span class="l1">Atenção · a partir de ${_dirCfg.att}%</span><span class="l2">Crítico · a partir de ${_dirCfg.crit}%</span><span style="background:none;padding:0">· considera 2 ou mais pessoas fora</span></div>`;
 }
 
 // ─── Painel da Diretoria: listas de pessoas (janela do setor, cards, cobertura, destaques) ───
@@ -15149,7 +15157,7 @@ function _dirRenderDestaques(colabs, baseF, m) {
   const it = [], box = (bg, ic, t, sub, click) => `<div class="dpx-in"${click ? ` onclick="${click}"` : ''}><span style="background:${bg}">${ic}</span><div><b>${t}</b><small>${sub}</small></div></div>`;
   // Cobertura (calculada em _dirRenderCobertura, que roda antes — ver _dirRenderPainel)
   const ct = _dirCobTop;
-  if (ct && ct.pct > 10) it.push(box(ct.pct > 20 ? '#FEE2E2' : '#FEF3C7', ct.pct > 20 ? '🔴' : '🟡', `${ct.st} terá ${ct.pct}% da equipe fora em ${ct.meses[ct.i].rot}`, `${ct.n[ct.i]} de ${ct.eq} pessoas · clique para ver quem`, `_dirAbrirCobertura('${ct.st.replace(/'/g, "\\'")}','${ct.meses[ct.i].ini}','${ct.meses[ct.i].fim}')`));
+  if (ct && ct.n[ct.i] >= 2 && ct.pct >= _dirCfg.att) it.push(box(ct.pct >= _dirCfg.crit ? '#FEE2E2' : '#FEF3C7', ct.pct >= _dirCfg.crit ? '🔴' : '🟡', `${ct.st} terá ${ct.pct}% da equipe fora em ${ct.meses[ct.i].rot}`, `${ct.n[ct.i]} de ${ct.eq} pessoas · clique para ver quem`, `_dirAbrirCobertura('${ct.st.replace(/'/g, "\\'")}','${ct.meses[ct.i].ini}','${ct.meses[ct.i].fim}')`));
   const ret = _dirEmFeriasHoje(colabs).filter(x => x.l.fim <= _dirMaisDias(7)).length;
   if (ret) it.push(box('#CFFAFE', '🔁', `${ret} ${ret === 1 ? 'colaborador retorna' : 'colaboradores retornam'} esta semana`, 'clique para ver quem', "_dirAbrirLista('retornos')"));
   it.push(m.riscoDobra
@@ -15189,24 +15197,29 @@ function _dirAusPorDia(lista, dias) {
 let _dirAlertas = [];
 function _dirCalcAlertas() {
   const dias = _dirDias(180), cfg = _dirCfg, todos = _dirColabsAlerta();
-  const al = [];
-  // 1) Equipe + função
-  const grupos = {};
-  todos.forEach(c => { const k = `${c.setor || 'Sem setor'}|${c.cargo || 'Sem cargo'}`; (grupos[k] ||= []).push(c); });
-  Object.entries(grupos).forEach(([k, lista]) => {
+  const al = [], stDe = c => c.setor || 'Sem setor', cgDe = c => c.cargo || 'Sem cargo';
+  const agrupar = f => todos.reduce((g, c) => ((g[f(c)] ||= []).push(c), g), {});
+  // Nível do dia: ≥2 ausentes E % da função ausente ≥ parâmetros de Atenção/Crítico (Parâmetros Gerais)
+  const nivelDe = n => x => { const a = x.aus.length, p = a / n * 100; return a >= 2 && p >= cfg.crit ? 2 : (a >= 2 && p >= cfg.att ? 1 : 0); };
+  // 1) Visão local: mesma função dentro do setor
+  Object.entries(agrupar(c => `${stDe(c)}|${cgDe(c)}`)).forEach(([k, lista]) => {
     const [setor, cargo] = k.split('|'), n = lista.length;
     const porDia = _dirAusPorDia(lista, dias);
     if (n === 1) {
       _dirIntervalos(porDia, x => x.aus.length ? 1 : 0).forEach(iv => al.push({ ...iv, tipo: 'unico', nivel: 0, titulo: `${setor} · ${cargo}`, setor, cargo, n }));
       return;
     }
-    const nivelDe = x => { const a = x.aus.length, p = a / n * 100; return a >= 2 && p >= cfg.crit ? 2 : (a >= 2 && p >= cfg.att ? 1 : 0); };
-    _dirIntervalos(porDia, nivelDe).forEach(iv => al.push({ tipo: 'equipe', titulo: `${setor} · ${cargo}`, setor, cargo, n, ...iv }));
+    _dirIntervalos(porDia, nivelDe(n)).forEach(iv => al.push({ tipo: 'equipe', titulo: `${setor} · ${cargo}`, setor, cargo, n, ...iv }));
   });
-  // 2) Gerentes (consolidado, todas as lojas)
-  const ger = todos.filter(_dirEhGerente);
-  _dirIntervalos(_dirAusPorDia(ger, dias), x => x.aus.length >= 3 ? 2 : (x.aus.length >= 2 ? 1 : 0))
-    .forEach(iv => al.push({ tipo: 'gerentes', titulo: 'Gerentes · consolidado', n: ger.length, ...iv }));
+  // 2) Visão consolidada: mesma função em todas as empresas/unidades (só funções presentes em 2+ setores;
+  //    intervalos com ausentes de um único setor já aparecem na visão local)
+  Object.entries(agrupar(cgDe)).forEach(([cargo, lista]) => {
+    const setores = new Set(lista.map(stDe));
+    if (setores.size < 2) return;
+    _dirIntervalos(_dirAusPorDia(lista, dias), nivelDe(lista.length))
+      .filter(iv => new Set([...iv.pessoas.values()].map(p => stDe(p.c))).size > 1)
+      .forEach(iv => al.push({ tipo: 'funcao', titulo: `${cargo} · todas as unidades`, cargo, n: lista.length, nSetores: setores.size, ...iv }));
+  });
   return al.sort((a, b) => b.nivel - a.nivel || a.ini.localeCompare(b.ini));
 }
 
@@ -15215,14 +15228,15 @@ function _dirAlertaFrase(a) {
   const prev = [...a.pessoas.values()].filter(p => !p.l.aprovado).length;
   const pv = prev ? `<span class="dpx-pv">${prev} previsto${prev > 1 ? 's' : ''}</span>` : '';
   if (a.tipo === 'unico') return `função com 1 pessoa · sem substituto ${per}${pv}`;
-  if (a.tipo === 'gerentes') { const lojas = [...new Set([...a.pessoas.values()].map(p => p.c.setor).filter(Boolean))]; return `${a.pico} gerentes fora ao mesmo tempo ${per}${lojas.length ? ` · ${lojas.join(', ')}` : ''}${pv}`; }
-  return `${a.pico} de ${a.n} fora ao mesmo tempo ${per} (${Math.round(a.pico / a.n * 100)}%)${pv}`;
+  const base = `${a.pico} de ${a.n} fora ao mesmo tempo ${per} (${Math.round(a.pico / a.n * 100)}%) · ${a.n - a.pico} trabalhando`;
+  if (a.tipo === 'funcao') { const lojas = [...new Set([...a.pessoas.values()].map(p => p.c.setor).filter(Boolean))]; return `${base}${lojas.length ? ` · ${lojas.join(', ')}` : ''}${pv}`; }
+  return `${base}${pv}`;
 }
 
 function _dirRenderRiscos(cfg = {}) {
   const el = document.getElementById(cfg.wrapId || 'dirRiscos');
   if (!el) return;
-  _dirAlertas = _dirCalcAlertas().filter(a => !(cfg.semGerentes && a.tipo === 'gerentes'));
+  _dirAlertas = _dirCalcAlertas();
   const graves = _dirAlertas.filter(a => a.nivel > 0), unicos = _dirAlertas.filter(a => a.tipo === 'unico');
   const lbl = ['Sem substituto', 'Atenção', 'Crítico'], cls = ['in', 'a', 'c'], cor = ['#6366F1', '#F59E0B', '#EF4444'];
   const linha = a => `<div class="dpx-al" onclick="_dirAbrirAlerta(${_dirAlertas.indexOf(a)})"><span class="dpx-al-b" style="background:${cor[a.nivel]}"></span><div style="min-width:0"><b>${a.titulo}</b><small>${_dirAlertaFrase(a)}</small></div><span class="dpx-pl ${cls[a.nivel]}">${lbl[a.nivel]}</span></div>`;
@@ -15246,17 +15260,14 @@ function _dirAbrirAlerta(i) {
   const pessoas = [...a.pessoas.values()].sort((x, y) => x.l.inicio.localeCompare(y.l.inicio));
   const pct = a.n ? Math.round(a.pico / a.n * 100) : 0;
   let sug = '';
-  if (a.tipo === 'equipe' && a.pico >= 2) {
-    const p2 = Math.round((a.pico - 1) / a.n * 100), nv = p2 >= _dirCfg.crit ? 'Crítico' : p2 >= _dirCfg.att ? 'Atenção' : 'sem alerta';
+  if ((a.tipo === 'equipe' || a.tipo === 'funcao') && a.pico >= 2) {
+    const p2 = Math.round((a.pico - 1) / a.n * 100), nv = a.pico - 1 >= 2 && p2 >= _dirCfg.crit ? 'Crítico' : a.pico - 1 >= 2 && p2 >= _dirCfg.att ? 'Atenção' : 'sem alerta';
     sug = `<div class="dpx-sug">💡 Remanejar 1 das férias para fora de ${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)} reduz o pico para ${a.pico - 1} de ${a.n} (${p2}% · ${nv}).</div>`;
-  } else if (a.tipo === 'gerentes') {
-    sug = `<div class="dpx-sug">💡 Avalie escalonar as datas para que no máximo 1 gerente esteja fora no mesmo período.</div>`;
   } else if (a.tipo === 'unico') {
     sug = `<div class="dpx-sug">💡 Combine com o gestor quem cobre a função neste período.</div>`;
   }
   const kv = a.tipo === 'unico' ? `<span>👤 função com 1 pessoa</span>`
-    : a.tipo === 'gerentes' ? `<span>👔 ${a.n} gerentes no total</span><span>🏖️ ${a.pico} fora no pico (${_dirFmtD(a.picoDs)})</span>`
-    : `<span>👥 ${a.n} na função</span><span>🏖️ ${a.pico} fora no pico (${_dirFmtD(a.picoDs)})</span><span>📉 ${pct}% ausentes</span><span>🔁 ${a.n - a.pico} trabalhando</span>`;
+    : `<span>👥 ${a.n} na função${a.tipo === 'funcao' ? ` · ${a.nSetores} unidades` : ''}</span><span>🏖️ ${a.pico} fora no pico (${_dirFmtD(a.picoDs)})</span><span>📉 ${pct}% ausentes</span><span>🔁 ${a.n - a.pico} trabalhando</span>`;
   abrirDrawerGenerico(a.titulo, `<div class="dpx-rs">${kv}</div>
     ${_dirBloco(`🏖️ Quem está fora · ${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)}`, pessoas.map(({ c, l }) => {
       return _dirPessoaHtml(c, `${_dirFmtD(l.inicio)} a ${_dirFmtD(l.fim)}${l.aprovado ? '' : ' · previsto'}`, l.aprovado ? 's' : 'g');
@@ -15288,7 +15299,9 @@ function _dvRenderTimeline(cfg) {
     if (u && u.aprovado === l.aprovado && l.inicio <= prox(u.fim)) { if (l.fim > u.fim) u.fim = l.fim; } else o.push({ inicio: l.inicio, fim: l.fim, aprovado: !!l.aprovado });
     return o; }, []);
   const lin = pessoas.map(c => ({ c, ls: unir(_dirLancsAtivos(c).filter(l => l.inicio < fimS && l.fim >= iniS).sort((a, b) => a.inicio.localeCompare(b.inicio))) }))
-    .filter(x => x.ls.length).sort((a, b) => a.ls[0].inicio.localeCompare(b.ls[0].inicio));
+    .filter(x => x.ls.length)
+    .sort((a, b) => (a.c.cargo || '').localeCompare(b.c.cargo || '', 'pt-BR') || a.ls[0].inicio.localeCompare(b.ls[0].inicio));
+  const nFunc = {}; base.forEach(c => { const k = c.cargo || 'Sem cargo'; nFunc[k] = (nFunc[k] || 0) + 1; });
   const noPer = a => a.fim >= iniS && a.ini < fimS;
   const todosConf = [...new Map(lin.flatMap(x => cfg.conflitos(x.c)).filter(noPer).map(a => [a.ini + a.titulo, a])).values()];
   const MES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
@@ -15312,10 +15325,11 @@ function _dvRenderTimeline(cfg) {
   const seg = [[90, '3 meses'], [180, '6 meses'], [365, 'Ano']].map(([d, t]) => `<span class="${nDias === d ? 'on' : ''}" onclick="_dvTimeline('${W}',${d})">${t}</span>`).join('');
   const sel = cfg.funcoes ? `<select class="dpx-fsel" onchange="_dvTimeline('${W}',0,this.value)"><option value="">Todas as funções</option>${funcoes.map(f => `<option${f === fSel ? ' selected' : ''}>${f}</option>`).join('')}</select>` : '';
   el.innerHTML = `<div class="dpx-gh"><div><div class="dpx-ct" style="margin:0">${cfg.titulo}</div><div class="dpx-gs">${pessoas.length} ${pessoas.length === 1 ? r1 : rN} · ${lin.length} com férias no período${todosConf.length ? ` · <b>⚠️ ${todosConf.length} ${todosConf.length === 1 ? 'conflito' : 'conflitos'}</b>` : ''}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${sel}<div class="dpx-seg">${seg}</div></div></div>
-    ${cfg.avisos ? todosConf.map(a => `<div class="dpx-gal" onclick="_dirAbrirAlerta(${_dirAlertas.indexOf(a)})"><span>⚠️</span><div><b>${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)} — até ${a.pico} ${rN} fora ao mesmo tempo · pico em ${_dirFmtD(a.picoDs)}${a.pessoas.size > a.pico ? ` · ${a.pessoas.size} se revezam` : ''}</b><small>${[...a.pessoas.values()].map(p => `${p.c.nome.split(' ')[0]}${p.c.setor ? ` (${p.c.setor})` : ''}`).join(', ')} · trecho em vermelho nas barras</small></div></div>`).join('') : ''}
+    ${cfg.avisos ? Object.entries(todosConf.reduce((g, a) => ((g[a.cargo] ||= []).push(a), g), {})).map(([cargo, as]) => `<div class="dpx-gal" style="cursor:default"><span>⚠️</span><div style="min-width:0"><b>${cargo} — ${as.length} ${as.length === 1 ? 'período' : 'períodos'} com sobreposição</b>
+      ${as.sort((x, y) => x.ini.localeCompare(y.ini)).map(a => `<small class="dpx-gal-i" onclick="_dirAbrirAlerta(${_dirAlertas.indexOf(a)})">${a.ini === a.fim ? _dirFmtD(a.ini) : `${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)}`} · ${a.pico} de ${a.n} fora${a.tipo === 'equipe' ? ` em ${a.setor}` : ' (todas as unidades)'} · ${a.n - a.pico} trabalhando — ${[...a.pessoas.values()].map(p => `${p.c.nome.split(' ')[0]}${p.c.setor ? ` (${p.c.setor})` : ''}`).join(', ')}</small>`).join('')}</div></div>`).join('') : ''}
     ${lin.length ? `<div class="dpx-gg">
       <div></div><div class="dpx-ru" data-ru="${W}">${regua}</div>
-      ${lin.map(({ c, ls }) => `<div class="dpx-gn">${av(c)}<div><b>${c.nome}</b><small>${[c.cargo, c.setor].filter(Boolean).join(' · ')}</small></div></div>
+      ${lin.map(({ c, ls }, i) => `${i === 0 || (lin[i - 1].c.cargo || '') !== (c.cargo || '') ? `<div class="dpx-gf">${c.cargo || 'Sem cargo'} <small>${lin.filter(x => (x.c.cargo || '') === (c.cargo || '')).length} de ${nFunc[c.cargo || 'Sem cargo']} com férias no período</small></div>` : ''}<div class="dpx-gn">${av(c)}<div><b>${c.nome}</b><small>${[c.cargo, c.setor].filter(Boolean).join(' · ')}</small></div></div>
         <div class="dpx-gr">${grade}<span class="td" style="left:${P(HOJE)}%"></span>${ls.map(l => barras(c, l)).join('')}</div>`).join('')}
     </div>` : `<div class="dpx-vazio">Ninguém com férias neste período.</div>`}
     ${sem ? `<div class="dpx-gm">+ ${sem} ${sem === 1 ? r1 : rN} sem férias neste período</div>` : ''}
@@ -15354,8 +15368,10 @@ function _dvTlRotulos(W) {
 window.addEventListener('resize', () => Object.keys(_dvTlCfg).forEach(W => { if (document.getElementById(W)?.offsetParent) _dvTlRotulos(W); }));
 
 // Diretoria: gerentes (conflitos = alertas do grupo consolidado)
+// Conflitos de uma pessoa: alertas (Atenção/Crítico) da mesma função — local ou consolidada — em que ela está entre os ausentes
+const _dvConflitosDe = c => _dirAlertas.filter(a => a.nivel > 0 && (a.tipo === 'equipe' || a.tipo === 'funcao') && a.cargo === (c.cargo || 'Sem cargo') && a.pessoas.has(c.__key));
 const _dirRenderGerentes = () => _dvRenderTimeline({ wrapId: 'dirGerentes', titulo: '👔 Férias dos gerentes', rotulo: ['gerente', 'gerentes'], filtro: _dirEhGerente,
-  conflitos: () => _dirAlertas.filter(a => a.tipo === 'gerentes'), avisos: true });
+  conflitos: _dvConflitosDe, avisos: true });
 
 // ─── Calendário de concentração (12 meses + dia a dia do mês escolhido + por função) ───
 let _dvConcMes = null;
@@ -15415,7 +15431,7 @@ function _dvRenderGestorDash() {
     card('r', '⚠️', 'Risco de dobra', dobra, dobraCrit ? `<b>${dobraCrit} ${dobraCrit === 1 ? 'crítico' : 'críticos'}</b>` : 'nenhum crítico', "_dirAbrirLista('gdobra')") +
     card('a', '🕒', 'Sem programação', semProg, 'período aberto sem agendamento', "_dirAbrirLista('gsemprog')");
   // riscos (mesma regra da Diretoria, só a equipe; sem o grupo de gerentes)
-  _dirRenderRiscos({ wrapId: 'gdvRiscos', titulo: '🚨 Riscos na minha equipe', semGerentes: true });
+  _dirRenderRiscos({ wrapId: 'gdvRiscos', titulo: '🚨 Riscos na minha equipe' });
   // destaques
   const box = (bg, ic, t, sub, click) => `<div class="dpx-in"${click ? ` onclick="${click}"` : ''}><span style="background:${bg}">${ic}</span><div><b>${t}</b><small>${sub}</small></div></div>`;
   const it = [], grave = _dirAlertas.find(a => a.nivel > 0);
@@ -15427,7 +15443,7 @@ function _dvRenderGestorDash() {
   _dvConcMes = null;
   _dvRenderConcentracao('gdvConc');
   _dvRenderTimeline({ wrapId: 'gdvTimeline', titulo: '📊 Linha do tempo da equipe', rotulo: ['colaborador', 'colaboradores'], filtro: () => true, funcoes: true,
-    conflitos: c => _dirAlertas.filter(a => a.tipo === 'equipe' && a.nivel > 0 && a.cargo === (c.cargo || 'Sem cargo') && a.setor === (c.setor || 'Sem setor')) });
+    conflitos: _dvConflitosDe, avisos: true });
 }
 
 // ─── Comparativo de anos — estado e helpers ──────────────────────────────────
