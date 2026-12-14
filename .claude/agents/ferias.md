@@ -5096,3 +5096,11 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 **Ano do banner:** usa `addDays(proximoPaInicio, 364).slice(0,4)` (ano do `paFim` do próximo PA), consistente com todo o módulo onde o PA é identificado pelo ano de término.
 
 **Comportamento:** botão aparece assim que o próximo PA ainda não existe no banco, independente de saldo. Oculto enquanto `proximoPaJaExiste`. Sem restrição de data (`paFim >= hoje` foi descartado — permite criar PA antecipado enquanto o atual ainda está vigente).
+
+## Painel da Diretoria (15/12/2026)
+- Aba "Dashboard" renomeada para "Painel" (id dirTabDash mantido). Timeline da Diretoria INTOCADA (renderDirTimeline, _dirTl*, filtros dirTlMs*) — o cabeçalho antigo (#dirHeaderTl, Panorama Executivo + stat) aparece só na Timeline; o Painel usa #dirPnlHead.
+- Base de ativos = regra do Cadastro: data_admissao não nula, data_demissao nula, vínculo CLT (_dirCarregarBase → _dirBase [{id,setor,empresa=atuação||registro}], carregada em _carregarDadosDiretoria). _dirFiltrados() só considera COLABORADORES presentes em _dirBase; _dirBaseFiltrada() dá o total e o tamanho das equipes.
+- Filtros do Painel: Empresa (dirMsEmpresa, empresa de atuação) e Setor (dirMsSetor). Cargo/Gestor removidos do Painel.
+- _dirRenderPainel: 4 cards (.dpx-k) Ativos / Risco de dobra (abre drawer) / Em férias hoje / Sem programação; _dirRenderAcoes (top 6 risco de dobra, mesma regra do drawer); _dirRenderCobertura (% da equipe com férias nos próximos 6 meses por setor, via _ganttPrepararLancs). KPIs antigos (.dir-kpi-row) ficam ocultos só para manter IDs.
+- Tabela por setor: + Gestor (mais frequente), Em férias hoje, Próximo vencimento; Equipe = Cadastro.
+- Passivo em R$ fica para etapa futura (pagamento não é gerado pelo sistema).
