@@ -1411,6 +1411,7 @@
   .dpx-gr .bar .tx { position:relative; font-size:11.5px; font-weight:600; color:#0F4C5C; padding:0 8px; white-space:nowrap; }
   .dpx-gr .bar.p .tx { color:#0369A1; }
   .dpx-gr .ext { position:absolute; top:17px; font-size:11.5px; font-weight:600; color:#0F4C5C; white-space:nowrap; }
+  .dpx-gr.l2, .dpx-gn.l2 { height:64px; } .dpx-gr .ext.b2 { top:42px; }
   .dpx-gm { border-top:1px solid var(--border-light); padding-top:9px; font-size:12px; color:var(--text-sec); }
   .dpx-lg .lb1::before { background:#E0F2F7; border-left:3px solid #0E7490; width:14px; } .dpx-lg .lb2::before { background:#F0F9FF; border:1px dashed #38BDF8; width:14px; } .dpx-lg .lb3::before { background:#FECACA; width:14px; }
   #gdvCards { grid-template-columns:repeat(5,minmax(0,1fr)); margin-bottom:0; } #gdvCards .dpx-k:not([onclick]) { cursor:default !important; }
@@ -15282,7 +15283,11 @@ function _dvRenderTimeline(cfg) {
   const iniS = ini.toISOString().slice(0, 10), fimS = fim.toISOString().slice(0, 10);
   const D = s => new Date(s + 'T12:00:00'), P = s => Math.max(0, Math.min(100, (D(s) - ini) / (fim - ini) * 100));
   const prox = s => { const d = D(s); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); };
-  const lin = pessoas.map(c => ({ c, ls: _dirLancsAtivos(c).filter(l => l.inicio < fimS && l.fim >= iniS).sort((a, b) => a.inicio.localeCompare(b.inicio)) }))
+  // Une períodos colados (dia seguinte) com o mesmo status numa barra só — apenas visual deste painel
+  const unir = ls => ls.reduce((o, l) => { const u = o[o.length - 1];
+    if (u && u.aprovado === l.aprovado && l.inicio <= prox(u.fim)) { if (l.fim > u.fim) u.fim = l.fim; } else o.push({ inicio: l.inicio, fim: l.fim, aprovado: !!l.aprovado });
+    return o; }, []);
+  const lin = pessoas.map(c => ({ c, ls: unir(_dirLancsAtivos(c).filter(l => l.inicio < fimS && l.fim >= iniS).sort((a, b) => a.inicio.localeCompare(b.inicio))) }))
     .filter(x => x.ls.length).sort((a, b) => a.ls[0].inicio.localeCompare(b.ls[0].inicio));
   const noPer = a => a.fim >= iniS && a.ini < fimS;
   const todosConf = [...new Map(lin.flatMap(x => cfg.conflitos(x.c)).filter(noPer).map(a => [a.ini + a.titulo, a])).values()];
@@ -15307,7 +15312,7 @@ function _dvRenderTimeline(cfg) {
   const seg = [[90, '3 meses'], [180, '6 meses'], [365, 'Ano']].map(([d, t]) => `<span class="${nDias === d ? 'on' : ''}" onclick="_dvTimeline('${W}',${d})">${t}</span>`).join('');
   const sel = cfg.funcoes ? `<select class="dpx-fsel" onchange="_dvTimeline('${W}',0,this.value)"><option value="">Todas as funções</option>${funcoes.map(f => `<option${f === fSel ? ' selected' : ''}>${f}</option>`).join('')}</select>` : '';
   el.innerHTML = `<div class="dpx-gh"><div><div class="dpx-ct" style="margin:0">${cfg.titulo}</div><div class="dpx-gs">${pessoas.length} ${pessoas.length === 1 ? r1 : rN} · ${lin.length} com férias no período${todosConf.length ? ` · <b>⚠️ ${todosConf.length} ${todosConf.length === 1 ? 'conflito' : 'conflitos'}</b>` : ''}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${sel}<div class="dpx-seg">${seg}</div></div></div>
-    ${cfg.avisos ? todosConf.map(a => `<div class="dpx-gal" onclick="_dirAbrirAlerta(${_dirAlertas.indexOf(a)})"><span>⚠️</span><div><b>${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)} — ${a.pico} ${rN} fora ao mesmo tempo</b><small>${[...a.pessoas.values()].map(p => `${p.c.nome.split(' ')[0]}${p.c.setor ? ` (${p.c.setor})` : ''}`).join(', ')} · trecho em vermelho nas barras</small></div></div>`).join('') : ''}
+    ${cfg.avisos ? todosConf.map(a => `<div class="dpx-gal" onclick="_dirAbrirAlerta(${_dirAlertas.indexOf(a)})"><span>⚠️</span><div><b>${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)} — até ${a.pico} ${rN} fora ao mesmo tempo · pico em ${_dirFmtD(a.picoDs)}${a.pessoas.size > a.pico ? ` · ${a.pessoas.size} se revezam` : ''}</b><small>${[...a.pessoas.values()].map(p => `${p.c.nome.split(' ')[0]}${p.c.setor ? ` (${p.c.setor})` : ''}`).join(', ')} · trecho em vermelho nas barras</small></div></div>`).join('') : ''}
     ${lin.length ? `<div class="dpx-gg">
       <div></div><div class="dpx-ru" data-ru="${W}">${regua}</div>
       ${lin.map(({ c, ls }) => `<div class="dpx-gn">${av(c)}<div><b>${c.nome}</b><small>${[c.cargo, c.setor].filter(Boolean).join(' · ')}</small></div></div>
@@ -15322,14 +15327,28 @@ function _dvTlRotulos(W) {
   const ru = document.querySelector(`#${W} [data-ru]`);
   if (!ru) return;
   const L = ru.clientWidth;
-  document.querySelectorAll(`#${W} .bar`).forEach(b => {
-    const t = b.dataset.l, need = t.length * 6.3 + 18, w = +b.dataset.w / 100 * L, a = +b.dataset.a / 100 * L;
-    b.parentElement.querySelectorAll(`.ext[data-for="${b.dataset.a}"]`).forEach(e => e.remove());
-    b.querySelector('.tx')?.remove();
-    if (w >= need) b.insertAdjacentHTML('beforeend', `<span class="tx">${t}</span>`);
-    else b.parentElement.insertAdjacentHTML('beforeend', a + w + 6 + need < L
-      ? `<span class="ext" data-for="${b.dataset.a}" style="left:${a + w + 6}px">${t}</span>`
-      : `<span class="ext" data-for="${b.dataset.a}" style="right:${L - a + 6}px">${t}</span>`);
+  // Por linha: evita sobreposição — rótulo que não cabe ao lado sem colidir vai para uma 2ª linha abaixo da barra
+  document.querySelectorAll(`#${W} .dpx-gr`).forEach(row => {
+    row.querySelectorAll('.ext').forEach(e => e.remove());
+    row.classList.remove('l2'); row.previousElementSibling?.classList.remove('l2');
+    const bars = [...row.querySelectorAll('.bar')];
+    const ocup = bars.map(b => [+b.dataset.a / 100 * L, (+b.dataset.a + +b.dataset.w) / 100 * L]);
+    const livre = (x0, x1, lista) => x0 >= 0 && x1 <= L && !lista.some(([a, b]) => x0 < b + 4 && x1 > a - 4);
+    const linha2 = [];
+    bars.forEach(b => {
+      b.querySelector('.tx')?.remove();
+      const t = b.dataset.l, need = t.length * 6.3 + 18, w = +b.dataset.w / 100 * L, a = +b.dataset.a / 100 * L;
+      if (w >= need) { b.insertAdjacentHTML('beforeend', `<span class="tx">${t}</span>`); return; }
+      const dir = [a + w + 6, a + w + 6 + need], esq = [a - 6 - need, a - 6];
+      const pos = livre(...dir, ocup) ? dir : livre(...esq, ocup) ? esq : null;
+      if (pos) { ocup.push(pos); row.insertAdjacentHTML('beforeend', `<span class="ext" style="left:${pos[0]}px">${t}</span>`); return; }
+      // 2ª linha: alinhado ao início da barra, deslocando se colidir com outro rótulo da 2ª linha
+      let x0 = Math.max(0, Math.min(a, L - need));
+      linha2.forEach(([p, q]) => { if (x0 < q + 8 && x0 + need > p) x0 = q + 8; });
+      linha2.push([x0, x0 + need]);
+      row.classList.add('l2'); row.previousElementSibling?.classList.add('l2');
+      row.insertAdjacentHTML('beforeend', `<span class="ext b2" style="left:${x0}px">${t}</span>`);
+    });
   });
 }
 window.addEventListener('resize', () => Object.keys(_dvTlCfg).forEach(W => { if (document.getElementById(W)?.offsetParent) _dvTlRotulos(W); }));
