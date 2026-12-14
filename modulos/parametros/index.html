@@ -562,6 +562,15 @@
         <p style="font-size:12px;color:var(--text-sec);line-height:1.65;margin-bottom:24px">
           Após o RH aprovar ou rejeitar uma solicitação, o resultado fica visível na Atividade Recente do gestor por este número de dias antes de migrar para Histórico.
         </p>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:8px">
+          <div class="field"><label>🟡 Alerta de Atenção (% da função em férias)</label>
+            <input type="number" id="fcAlertaAtencao" min="1" max="100" step="1" placeholder="25" style="max-width:160px"></div>
+          <div class="field"><label>🔴 Alerta Crítico (% da função em férias)</label>
+            <input type="number" id="fcAlertaCritico" min="1" max="100" step="1" placeholder="50" style="max-width:160px"></div>
+        </div>
+        <p style="font-size:12px;color:var(--text-sec);line-height:1.65;margin-bottom:24px">
+          Usado em "Riscos para a operação" no Painel da Diretoria: quando esse percentual de pessoas da mesma equipe e função estiver em férias ao mesmo tempo, o alerta aparece.
+        </p>
         <button class="btn btn-primary" onclick="salvarFeriasConfig()">Salvar</button>
       </div>
     </div>
@@ -2757,9 +2766,11 @@ async function salvarPermissoes() {
 
 async function carregarFeriasConfig() {
   try {
-    const rows = await sbGet('param_ferias_config', 'select=dias_resposta_visivel&limit=1');
-    const val = rows.length ? rows[0].dias_resposta_visivel : 7;
-    document.getElementById('fcDiasResposta').value = val;
+    const rows = await sbGet('param_ferias_config', 'select=*&limit=1');
+    const r = rows[0] || {};
+    document.getElementById('fcDiasResposta').value = r.dias_resposta_visivel ?? 7;
+    document.getElementById('fcAlertaAtencao').value = r.alerta_atencao_pct ?? 25;
+    document.getElementById('fcAlertaCritico').value = r.alerta_critico_pct ?? 50;
   } catch(e) {
     showToast('Erro ao carregar configurações: ' + (e?.message || e), 'error');
   }
@@ -2768,11 +2779,13 @@ async function carregarFeriasConfig() {
 async function salvarFeriasConfig() {
   const dias = parseInt(document.getElementById('fcDiasResposta').value);
   if (!dias || dias < 1) { showToast('Informe um número de dias válido (mínimo 1).', 'error'); return; }
+  const att = parseInt(document.getElementById('fcAlertaAtencao').value), crit = parseInt(document.getElementById('fcAlertaCritico').value);
+  if (!(att >= 1 && crit <= 100 && att < crit)) { showToast('Alertas: Atenção deve ser menor que Crítico (entre 1 e 100%).', 'error'); return; }
   try {
     const r = await fetch(`${SB_URL}/rest/v1/param_ferias_config?id=eq.1`, {
       method: 'PATCH',
       headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' },
-      body: JSON.stringify({ dias_resposta_visivel: dias }),
+      body: JSON.stringify({ dias_resposta_visivel: dias, alerta_atencao_pct: att, alerta_critico_pct: crit }),
     });
     if (!r.ok) {
       const txt = await r.text();
