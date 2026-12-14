@@ -1227,6 +1227,40 @@ function _pnlEventos(comp) {
 const _pnlEvLocal = e => e.abrangencia === 'global' ? 'Todas as empresas' : (e.empresa?.nome_simplificado || '') + (e.abrangencia === 'setor' && e.setor ? ` · ${e.setor}` : '');
 const _pnlData = d => d ? d.substring(8, 10) + '/' + d.substring(5, 7) : '';
 
+// ─── Sinalizador de eventos (compartilhado: gráfico do Painel e histórico do colaborador) ───
+// Eventos que se aplicam a UM colaborador: global, da empresa do lançamento, ou do setor dele
+function _heEventosColab(comp, emp, setor) {
+  return _allEventos.filter(e => e.ativo && _eventoCobreComp(e, comp) && (e.abrangencia === 'global'
+    || (e.empresa?.nome_simplificado === emp && (e.abrangencia !== 'setor' || !e.setor || e.setor === setor))));
+}
+// Conteúdo do balão de eventos de um mês
+function _heEvTip(comp, evs) {
+  return `<div class="h">${fmtComp(comp)} · ${evs.length} ${evs.length === 1 ? 'evento' : 'eventos'}</div>` +
+    evs.map(e => `<div>${e.titulo} <span style="color:#A9BEE6">· ${_pnlEvLocal(e)} · ${_pnlData(e.data_inicio)}${e.data_fim && e.data_fim !== e.data_inicio ? ' a ' + _pnlData(e.data_fim) : ''}</span></div>`).join('');
+}
+// Bandeirinha (SVG) na posição fx,fy; attrs = atributo do balão (data-tip)
+function _heEvFlag(fx, fy, n, attrs) {
+  return `<g class="pnl-flag"${attrs}>
+      <rect x="${fx - 7}" y="${fy - 2}" width="24" height="20" fill="transparent"/>
+      <path d="M${fx} ${fy}v15" stroke="#D97706" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M${fx} ${fy + 0.5}h9l-2.4 3 2.4 3h-9z" fill="#F59E0B"/>
+      ${n > 1 ? `<text x="${fx + 12}" y="${fy + 15}" font-size="9" font-weight="700" fill="#B45309">${n}</text>` : ''}</g>`;
+}
+// Balão que segue o mouse sobre elementos [data-tip] (tips = lista de HTML indexada)
+function _heTipLigar(el, tip, tips) {
+  el.onmousemove = e => {
+    const t = e.target.closest('[data-tip]');
+    if (!t) { tip.style.display = 'none'; return; }
+    tip.innerHTML = tips()[t.getAttribute('data-tip')] || '';
+    tip.style.display = 'block';
+    const r = el.getBoundingClientRect();
+    let x = e.clientX - r.left + 16, y = e.clientY - r.top + 16;
+    if (x + tip.offsetWidth > r.width) x = e.clientX - r.left - tip.offsetWidth - 16;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  };
+  el.onmouseleave = () => { tip.style.display = 'none'; };
+}
+
 function pnlSet(campo, valor) {
   _pnl[campo] = valor;
   if (campo === 'modo') _pnl.voltar = null;
@@ -1694,13 +1728,7 @@ function _pnlEvChart() {
     const evs = _pnlEventos(c);
     if (!evs.length) return;
     const fx = X(i) - 3, fy = base + (EvB ? 49 : 27);
-    const tipEv = `<div class="h">${fmtComp(c)} · ${evs.length} ${evs.length === 1 ? 'evento' : 'eventos'}</div>` +
-      evs.map(e => `<div>${e.titulo} <span style="color:#A9BEE6">· ${_pnlEvLocal(e)} · ${_pnlData(e.data_inicio)}${e.data_fim && e.data_fim !== e.data_inicio ? ' a ' + _pnlData(e.data_fim) : ''}</span></div>`).join('');
-    s += `<g class="pnl-flag"${_pnlT(tipEv)}>
-      <rect x="${fx - 7}" y="${fy - 2}" width="24" height="20" fill="transparent"/>
-      <path d="M${fx} ${fy}v15" stroke="#D97706" stroke-width="1.6" stroke-linecap="round"/>
-      <path d="M${fx} ${fy + 0.5}h9l-2.4 3 2.4 3h-9z" fill="#F59E0B"/>
-      ${evs.length > 1 ? `<text x="${fx + 12}" y="${fy + 15}" font-size="9" font-weight="700" fill="#B45309">${evs.length}</text>` : ''}</g>`;
+    s += _heEvFlag(fx, fy, evs.length, _pnlT(_heEvTip(c, evs)));
   });
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible;font-family:inherit">${s}</svg>`;
 }
@@ -1708,17 +1736,7 @@ function _pnlEvChart() {
 // Delegação: um único ouvinte para clique e balão em todo o painel
 function _pnlLigar(el) {
   const tip = document.getElementById('pnlTip');
-  el.onmousemove = e => {
-    const t = e.target.closest('[data-tip]');
-    if (!t) { tip.style.display = 'none'; return; }
-    tip.innerHTML = _pnl._tips[t.getAttribute('data-tip')] || '';
-    tip.style.display = 'block';
-    const r = el.getBoundingClientRect();
-    let x = e.clientX - r.left + 16, y = e.clientY - r.top + 16;
-    if (x + tip.offsetWidth > r.width) x = e.clientX - r.left - tip.offsetWidth - 16;
-    tip.style.left = x + 'px'; tip.style.top = y + 'px';
-  };
-  el.onmouseleave = () => { tip.style.display = 'none'; };
+  _heTipLigar(el, tip, () => _pnl._tips || []);
   el.onclick = e => {
     const a = e.target.closest('[data-act]');
     if (!a) return;
@@ -2472,6 +2490,10 @@ function _histDesenharGrafico() {
   document.getElementById('histSegValor')?.classList.toggle('on', modo === 'valor');
   document.getElementById('histSegHoras')?.classList.toggle('on', modo === 'horas');
   box.innerHTML = _histChartHtml(_histColab._view.regs, _histColab._view.regsB, modo);
+  box.style.position = 'relative';
+  const tip = document.getElementById('histTip');
+  if (tip) _heTipLigar(box, tip, () => _histColab?._tips || []);
+  else box.onmousemove = box.onmouseleave = null;
   _histAtualizarPico(modo);
 }
 
@@ -2510,7 +2532,12 @@ function _histChartHtml(regs, regsB, modo) {
   const mapB = {};
   for (const r of regsB) mapB[r.competencia.substring(5, 7)] = r;
 
-  const W = 860, L = isValor ? 78 : 46, T = 22, BH = 130, H = T + BH + 28;
+  // Eventos por mês (abrangência aplicada ao colaborador: empresa do lançamento + setor dele)
+  const setorColab = _colabsMap[_histColab?.colaborador_id]?.setor || '';
+  const evsMes = regs.map(r => _heEventosColab(r.competencia, r.importacao?.empresa?.nome_simplificado, setorColab));
+  const temEv = evsMes.some(e => e.length);
+  const tips = [];
+  const W = 860, L = isValor ? 78 : 46, T = 22, BH = 130, H = T + BH + 28 + (temEv ? 22 : 0);
   const base = T + BH;
   const maxDado = Math.max(...regs.map(med), ...(hasB ? regsB.map(med) : [0]), 1);
   const { max, passo } = _histNiceMax(maxDado);
@@ -2547,7 +2574,9 @@ function _histChartHtml(regs, regsB, modo) {
       if (slot >= (isValor ? 70 : 44)) el += `<text x="${cx}" y="${topo - 8}" text-anchor="middle" font-size="11" font-weight="500" fill="#0F172A">${fmt(v)}</text>`;
       el += `<text x="${cx}" y="${base + 20}" text-anchor="middle" font-size="12" font-weight="500" fill="#64748B">${mes}</text>`;
     }
+    if (evsMes[i].length) { tips.push(_heEvTip(r.competencia, evsMes[i])); el += _heEvFlag(cx - 3, base + 28, evsMes[i].length, ` data-tip="${tips.length - 1}"`); }
   });
+  _histColab._tips = tips;
 
   const sw = c => `<span style="width:9px;height:9px;border-radius:2px;background:${c};display:inline-block"></span>`;
   const legenda = hasB
@@ -2555,7 +2584,8 @@ function _histChartHtml(regs, regsB, modo) {
     : '';
 
   return `${legenda ? `<div class="hist-chart-legenda" style="margin-bottom:4px">${legenda}</div>` : ''}
-    <svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible;font-family:inherit">${el}</svg>`;
+    <svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible;font-family:inherit">${el}</svg>
+    ${temEv ? '<div class="pnl-tip" id="histTip"></div>' : ''}`;
 }
 
 function _histAccHtml(regs) {
