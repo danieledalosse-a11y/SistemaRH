@@ -15202,9 +15202,15 @@ function _dirRenderDestaques(colabs, baseF, m) {
 // Base: os mesmos colaboradores do Painel (_dirFiltrados) e _ganttPrepararLancs(c,'rh'),
 // que já aplica gozo real e traz pedidos pendentes (aprovado=false). Alertas contam só aprovadas;
 // pendentes geram aviso à parte (tipo 'pendente') quando, se aprovadas, pioram o nível da função.
-// Grupos: função dentro do setor (setor × cargo) e função consolidada (mesmo cargo em todas as unidades).
+// Regra (15/12/2026): sempre DENTRO da equipe (setor) e do grupo de função (_dvGrupoFuncao) + duplas motorista/ajudante.
+// Não compara a mesma função entre equipes diferentes.
 const _dirNorm = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const _dirEhGerente = c => _dirNorm(c.cargo).includes('gerente');
+// Grupo de função: cargos que se cobrem, pelo próprio nome (sem cadastro).
+// "Motorista A/B/C/D" → "Motorista" · "Vendedor(a) Júnior/Pleno/Sênior" → "Vendedor(a)". Usado em alertas e calendário.
+const _dvGrupoFuncao = cargo => (cargo || 'Sem cargo').replace(/\s+(j[uú]nior|jr\.?|pleno(\(a\))?|s[eê]nior|[abcd])\s*$/i, '').trim() || 'Sem cargo';
+// Duplas de entrega: o que importa é haver 1 motorista + 1 ajudante (as duplas variam, não são cadastradas)
+const _dvEhMotorista = c => /^motorista/i.test(_dirNorm(c.cargo)), _dvEhAjudEntrega = c => /^ajudante de entrega/i.test(_dirNorm(c.cargo));
 const _dirColabsAlerta = () => _dv.colabs();
 // Dias (AAAA-MM-DD) de hoje até +n
 function _dirDias(n) { const out = []; for (let k = 0; k <= n; k++) out.push(_dirMaisDias(k)); return out; }
@@ -15231,7 +15237,7 @@ function _dirAusPorDia(lista, dias, comPend = false) {
 let _dirAlertas = [];
 function _dirCalcAlertas() {
   const dias = _dirDias(180), cfg = _dirCfg, todos = _dirColabsAlerta();
-  const al = [], stDe = c => c.setor || 'Sem setor', cgDe = c => c.cargo || 'Sem cargo';
+  const al = [], stDe = c => c.setor || 'Sem setor', cgDe = c => _dvGrupoFuncao(c.cargo);
   const agrupar = f => todos.reduce((g, c) => ((g[f(c)] ||= []).push(c), g), {});
   // Nível do dia: ≥2 ausentes E % da função ausente ≥ parâmetros de Atenção/Crítico (Parâmetros Gerais)
   const nivelDe = n => x => { const a = x.aus.length, p = a / n * 100; return a >= 2 && p >= cfg.crit ? 2 : (a >= 2 && p >= cfg.att ? 1 : 0); };
@@ -15257,7 +15263,7 @@ function _dirCalcAlertas() {
     });
     porSol.forEach(a => al.push(a));
   };
-  // 1) Visão local: mesma função dentro do setor
+  // 1) Mesmo grupo de função dentro do setor
   Object.entries(agrupar(c => `${stDe(c)}|${cgDe(c)}`)).forEach(([k, lista]) => {
     const [setor, cargo] = k.split('|'), n = lista.length;
     const porDia = _dirAusPorDia(lista, dias);
@@ -15269,14 +15275,18 @@ function _dirCalcAlertas() {
     _dirIntervalos(porDia, nivelDe(n)).forEach(iv => al.push({ ...esc, n, ...iv }));
     avisosPend(lista, n, porDia, esc);
   });
-  // 2) Visão consolidada: mesma função em todas as empresas/unidades (só funções presentes em 2+ setores;
-  //    intervalos com ausentes de um único setor já aparecem na visão local)
-  Object.entries(agrupar(cgDe)).forEach(([cargo, lista]) => {
-    const setores = new Set(lista.map(stDe));
-    if (setores.size < 2) return;
-    const porDia = _dirAusPorDia(lista, dias), esc = { tipo: 'funcao', titulo: `${cargo} · todas as unidades`, cargo, nSetores: setores.size };
-    _dirIntervalos(porDia, nivelDe(lista.length)).filter(multiSetor).forEach(iv => al.push({ ...esc, n: lista.length, ...iv }));
-    avisosPend(lista, lista.length, porDia, esc, multiSetor);
+  // 2) Duplas de entrega por setor: duplas possíveis = menor nº entre motoristas e ajudantes trabalhando.
+  //    Perda = duplas normais − duplas possíveis; mesma regra de nível sobre o nº normal de duplas.
+  Object.entries(agrupar(stDe)).forEach(([setor, lista]) => {
+    const mot = lista.filter(_dvEhMotorista), aju = lista.filter(_dvEhAjudEntrega), N = Math.min(mot.length, aju.length);
+    if (N < 2) return;
+    const pd = _dirAusPorDia([...mot, ...aju], dias);
+    const perda = x => { const am = x.aus.filter(a => _dvEhMotorista(a.c)).length, aj = x.aus.length - am; return N - Math.min(mot.length - am, aju.length - aj); };
+    const nv = nivelDe(N), porDia = pd.map(x => ({ ...x, perda: perda(x) }));
+    _dirIntervalos(porDia, x => nv({ aus: { length: x.perda } })).forEach(iv => {
+      const ks = porDia.slice(porDia.findIndex(x => x.ds === iv.ini), iv.fimK + 1), top = ks.reduce((m, x) => x.perda > m.perda ? x : m, ks[0]);
+      al.push({ ...iv, tipo: 'duplas', titulo: `${setor} · Duplas de entrega (motorista + ajudante)`, setor, cargo: 'Duplas de entrega', n: N, pico: top.perda, picoDs: top.ds });
+    });
   });
   return al.sort((a, b) => b.nivel - a.nivel || a.ini.localeCompare(b.ini));
 }
@@ -15288,7 +15298,7 @@ function _dirAlertaFrase(a) {
   if (a.tipo === 'unico') return `função com 1 pessoa · sem substituto ${per}${pv}`;
   const base = `${a.pico} de ${a.n} fora ao mesmo tempo ${per} (${Math.round(a.pico / a.n * 100)}%) · ${a.n - a.pico} trabalhando`;
   if (a.tipo === 'pendente') return `se aprovada: ${base} · sem a solicitação: ${['sem alerta', 'Atenção', 'Crítico'][a.nivelAtual]}${pv}`;
-  if (a.tipo === 'funcao') { const lojas = [...new Set([...a.pessoas.values()].map(p => p.c.setor).filter(Boolean))]; return `${base}${lojas.length ? ` · ${lojas.join(', ')}` : ''}${pv}`; }
+  if (a.tipo === 'duplas') return `${a.pico} de ${a.n} duplas a menos ${per} (${Math.round(a.pico / a.n * 100)}%) · ${a.n - a.pico} duplas possíveis${pv}`;
   return `${base}${pv}`;
 }
 
@@ -15327,14 +15337,15 @@ function _dirAbrirAlerta(i) {
   let sug = '';
   if (a.tipo === 'pendente') {
     sug = `<div class="dpx-sug">⏳ Se ${pessoas.filter(p => !p.l.aprovado).length > 1 ? 'as solicitações pendentes forem aprovadas' : 'a solicitação pendente for aprovada'}, a função passa de ${lblN[a.nivelAtual]} para ${lblN[a.nivelPrev]} de ${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)}. Avalie antes de aprovar.</div>`;
-  } else if ((tp === 'equipe' || tp === 'funcao') && a.pico >= 2) {
+  } else if (tp === 'equipe' && a.pico >= 2) {
     const p2 = Math.round((a.pico - 1) / a.n * 100), nv = a.pico - 1 >= 2 && p2 >= _dirCfg.crit ? 'Crítico' : a.pico - 1 >= 2 && p2 >= _dirCfg.att ? 'Atenção' : 'sem alerta';
     sug = `<div class="dpx-sug">💡 Remanejar 1 das férias para fora de ${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)} reduz o pico para ${a.pico - 1} de ${a.n} (${p2}% · ${nv}).</div>`;
   } else if (a.tipo === 'unico') {
     sug = `<div class="dpx-sug">💡 Combine com o gestor quem cobre a função neste período.</div>`;
   }
   const kv = a.tipo === 'unico' ? `<span>👤 função com 1 pessoa</span>`
-    : `<span>👥 ${a.n} na função${tp === 'funcao' ? ` · ${a.nSetores} unidades` : ''}</span><span>🏖️ ${a.pico} fora no pico (${_dirFmtD(a.picoDs)})</span><span>📉 ${pct}% ausentes</span><span>🔁 ${a.n - a.pico} trabalhando</span>`;
+    : tp === 'duplas' ? `<span>🚚 ${a.n} duplas normalmente</span><span>📉 ${a.pico} a menos no pico (${_dirFmtD(a.picoDs)})</span><span>🔁 ${a.n - a.pico} duplas possíveis</span>`
+    : `<span>👥 ${a.n} na função</span><span>🏖️ ${a.pico} fora no pico (${_dirFmtD(a.picoDs)})</span><span>📉 ${pct}% ausentes</span><span>🔁 ${a.n - a.pico} trabalhando</span>`;
   abrirDrawerGenerico(a.titulo, `<div class="dpx-rs">${kv}</div>
     ${_dirBloco(`🏖️ Quem está fora · ${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)}`, pessoas.map(({ c, l }) => {
       return _dirPessoaHtml(c, `${_dirFmtD(l.inicio)} a ${_dirFmtD(l.fim)}${l.aprovado ? '' : ' · previsto'}`, l.aprovado ? 's' : 'g');
@@ -15437,8 +15448,8 @@ function _dvTlRotulos(W) {
 window.addEventListener('resize', () => Object.keys(_dvTlCfg).forEach(W => { if (document.getElementById(W)?.offsetParent) _dvTlRotulos(W); }));
 
 // Diretoria: gerentes (conflitos = alertas do grupo consolidado)
-// Conflitos de uma pessoa: alertas (Atenção/Crítico) da mesma função — local ou consolidada — em que ela está entre os ausentes
-const _dvConflitosDe = c => _dirAlertas.filter(a => a.nivel > 0 && (a.tipo === 'equipe' || a.tipo === 'funcao') && a.cargo === (c.cargo || 'Sem cargo') && a.pessoas.has(c.__key));
+// Conflitos de uma pessoa: alertas (Atenção/Crítico) do grupo de função na equipe (ou duplas) em que ela está entre os ausentes
+const _dvConflitosDe = c => _dirAlertas.filter(a => a.nivel > 0 && (a.tipo === 'equipe' || a.tipo === 'duplas') && a.pessoas.has(c.__key));
 const _dirRenderGerentes = () => _dvRenderTimeline({ wrapId: 'dirGerentes', titulo: '👔 Férias dos gerentes', rotulo: ['gerente', 'gerentes'], filtro: _dirEhGerente,
   conflitos: _dvConflitosDe, avisos: true });
 
@@ -15483,10 +15494,10 @@ function _dvRenderConcentracao(wrapId, ctx) {
       base = cids[0]?.[1] || [];
       outrasCid = cids.slice(1);
     }
-    const unid = c => grupo ? 'g' : (c.setor || 'Sem setor') + '|' + (c.cargo || 'Sem cargo');
-    const funcs = grupo || nav.g === '*' ? [] : [...new Set(base.map(c => c.cargo || 'Sem cargo'))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const unid = c => grupo ? 'g' : (c.setor || 'Sem setor') + '|' + _dvGrupoFuncao(c.cargo);
+    const funcs = grupo || nav.g === '*' ? [] : [...new Set(base.map(c => _dvGrupoFuncao(c.cargo)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     if (nav.f && !funcs.includes(nav.f)) nav.f = '';
-    const sel = nav.f ? base.filter(c => (c.cargo || 'Sem cargo') === nav.f) : base;
+    const sel = nav.f ? base.filter(c => _dvGrupoFuncao(c.cargo) === nav.f) : base;
     const tam = {}; todos.forEach(c => { tam[unid(c)] = (tam[unid(c)] || 0) + 1; });
     if (grupo) tam.g = base.length;
     const L = sel.map(c => ({ c, ls: _dirLancsAtivos(c) }));
@@ -15527,7 +15538,7 @@ function _dvRenderConcentracao(wrapId, ctx) {
     }
     if (funcs.length > 1) {
       topo += `<div class="dpx-nv-l">Função</div><div class="dpx-nv-row">${chip('Todas', !nav.f, ir(nav.g, ''))}` +
-        funcs.map(f => chip(_dvEsc(f), nav.f === f, ir(nav.g, f), nivelSel(Lde(base.filter(c => (c.cargo || 'Sem cargo') === f))))).join('') + '</div>';
+        funcs.map(f => chip(_dvEsc(f), nav.f === f, ir(nav.g, f), nivelSel(Lde(base.filter(c => _dvGrupoFuncao(c.cargo) === f))))).join('') + '</div>';
     }
 
     const titulo = nav.g === '*' ? 'Todas as equipes' : grupo ? grupo.rot.replace(/^\S+\s/, '') + (grupo.cidade && base.length ? ' · ' + grupo.cidade(base[0].setor) : '') : nav.g + (nav.f ? ' · ' + nav.f : '');
