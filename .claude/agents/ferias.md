@@ -5127,3 +5127,12 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - Aba Timeline INTOCADA (md5 de renderTimeline, _ganttRenderContent, _ganttPrepararLancs, renderDirTimeline, calcSaldo, isRiscoDobra etc. conferidos).
 - Teste com dados reais: harness node em %TEMP%/fe_real*.js (eval do script inteiro com DOM proxy + JSON do supabase db query).
 - PENDENTES (aguardam autorização): risco de dobra com 3 situações (pendente que cobre saldo = aguardando aprovação; alerta de aprovação próxima 15 dias); concentração usando só aprovados (pendentes como aviso à parte); Etapa 2 do calendário; compras de férias ADIADAS (código no ramo local ferias-compras-adiado: ae95afe + a8de74c, migration 161 não executada).
+
+## Concentração só com aprovadas + aviso de pendentes (15/12/2026 — publicado 8bd6f94)
+- `_dirAusPorDia(lista, dias, comPend=false)`: por padrão conta só `l.aprovado` (lançamento oficial ou gozo real via `_ganttPrepararLancs`, que NÃO foi alterada). Alertas Atenção/Crítico (equipe e funcao), Situação por setor (coluna cobertura), Cobertura por setor, `_dirAbrirCobertura` e destaques contam só aprovadas.
+- Pendentes (aprovado=false): `avisosPend` em `_dirCalcAlertas` simula a aprovação com o mesmo `nivelDe` e gera alerta `tipo:'pendente'` (nivel 0, `escopo` = equipe|funcao, `nivelPrev` = nível se aprovada, `nivelAtual` = nível só com aprovadas), apenas nos dias em que a pendente ELEVA o nível; trechos com as mesmas pendentes são agrupados num único aviso por solicitação.
+- Exibição: botão "⏳ N solicitações pendentes aumentam o risco" em Riscos para a operação → drawer `_dirAbrirAlertas('pendentes')`; cartão cinza `.dpx-gal.pd` nas timelines de Gerentes/Equipe; selo `.dpx-pl.p` "Aguardando aprovação · Crítico"; `_dirAlertaLinha` é a linha única de alerta (painel e drawer).
+- Como nivel=0, pendentes não entram em `graves`, `_dvConflitosDe` (barras vermelhas) nem destaques do Gestor.
+- Listas informativas (em férias hoje, saídas 30 dias, barras tracejadas) continuam mostrando pendentes.
+- Risco de dobra: NÃO mudou. `isRiscoDobra` é função única usada por lista RH, filtros, Dashboard e Diretoria; considera só colaboradores ativos (c.ativo, contratos antigos com outra matrícula ficam fora) e só lançamentos oficiais. Ao analisar com harness, SEMPRE filtrar `c.ativo !== false` (erro de análise do caso Fagner, matrícula antiga 119).
+- Item 3 (dobra com 3 situações) não muda ninguém hoje — reavaliar com a usuária. Próximo: Etapa 2 (calendário de concentração).
