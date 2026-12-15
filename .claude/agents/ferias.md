@@ -5143,3 +5143,22 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - Por função: cor Atenção/Crítico só com pico >= 2 (função de 1 pessoa não pinta).
 - `_dirCarregarCfg()` = loader único de param_ferias_config (Diretoria recarrega sempre; RH carrega uma vez).
 - Nada removido: Calendário antigo, Mapa anual e Cobertura por setor aguardam validação da usuária para decidir retirada.
+
+## 15/12/2026 — Calendário por Equipe → Função e nova regra de alertas (6b1ffee, ea7b7a9, 2518664, fd0d50b)
+**Calendário (`_dvRenderConcentracao`, mesma função nos 3 perfis; substitui a versão da Etapa 2):**
+- Estado por wrapId em `_dvNav[wrapId] = { g, f, dia, mes, ano }`. `g`: `'*'` (Todas), nome do setor, ou `'g:<id>'` (grupo de cobertura).
+- Linha de botões Equipe (setor do cadastro, com bolinha verde/amarela/vermelha) + grupos `_DV_GRUPOS` (Gestores, Zeladoria) só em Diretoria/RH (`ctx.abre`). Gestor: só os setores da equipe dele; se 1 setor, entra direto.
+- Botões de Função = `_dvGrupoFuncao(cargo)` dentro da equipe.
+- Ano civil Jan–Dez com setas ‹ ›, abre no ano atual, mês atual com borda. Nenhum mês abre sozinho (clique abre/fecha).
+- "Todas": cor = volume (pessoas/dias de férias = custo previsto, sem R$) + 🔴/🟡 se algum conflito; clique no mês lista equipes que saem.
+- Equipe/grupo: cor do mês = situação (azul sem conflito, amarelo, vermelho); clique no mês → calendário dia a dia com nomes (até 2 + "+N", nome repetido ganha inicial; pendente em cinza itálico); clique no dia → lista completa embaixo (`_dvConcDia` só alterna `nav.dia`).
+- Zeladoria por cidade: `_dvCidadeSetor` (Pvai/Paranavaí → Paranavaí, Porto Rico → Porto Rico, resto Maringá). Não existe campo de cidade de trabalho; `colaboradores.cidade` é residência. Cidades com 1 pessoa aparecem só como nota.
+- Ocultos com código mantido até fim dos testes (depois remover): `#dirGerentes`, `#dirCobertura` (Diretoria) e card Calendário + Ausentes por setor do Dashboard RH (`display:none`). Mapa anual (`_renderGdashMapa`) já era código morto.
+
+**Regra de alertas (`_dirCalcAlertas`) — decidida com a usuária:**
+- Sempre dentro da equipe (setor) e do grupo de função `_dvGrupoFuncao` (remove sufixo Júnior/Pleno/Sênior/Jr./A-D: Motorista A-D → Motorista, Vendedor(a) Pleno(a) → Vendedor(a)). Promotor ≠ Vendedor.
+- Removida a visão consolidada (mesma função em equipes diferentes — tipo 'funcao').
+- Novo tipo `'duplas'`: por setor, duplas possíveis = min(motoristas trabalhando, ajudantes de entrega trabalhando); perda vs nº normal com a mesma regra de nível. Duplas NÃO são cadastradas (variam; gestor da Expedição controla).
+- Limites = Parâmetros (param_ferias_config att/crit) com mínimo 2 fora. Sem parâmetros novos.
+- NÃO comparar a equipe inteira: setores administrativos misturam áreas (financeiro, TI, manutenção) que não se cobrem; zeladora/gerente não cobrem vendedor. Se surgir risco real de área (ex.: financeiro), avaliar campo "Área" no cadastro.
+- `_dvConflitosDe` = alertas 'equipe'/'duplas' em que a pessoa está entre os ausentes.
