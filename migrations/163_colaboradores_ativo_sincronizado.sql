@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS backup_163_colaboradores_ativo AS
 SELECT id, matricula, nome, setor, cargo, data_demissao, ativo, now() AS copiado_em
 FROM colaboradores
 WHERE ativo IS DISTINCT FROM (data_demissao IS NULL);
+ALTER TABLE backup_163_colaboradores_ativo ENABLE ROW LEVEL SECURITY;   -- sem policies: só o painel do Supabase acessa
 
 -- 2) Gatilho: mantém ativo sempre coerente com data_demissao, venha a alteração de onde vier
 CREATE OR REPLACE FUNCTION fn_colaboradores_sync_ativo()
