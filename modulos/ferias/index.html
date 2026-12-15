@@ -7888,7 +7888,7 @@ function renderAnalytics() {
   renderDashAnoChart();
   renderDashCalendar();
   // bloco adicional: protegido para nunca afetar o restante do Dashboard
-  try { _dvRenderConcentracao('dashConc', _DV_RH); _dirCarregarCfg().then(() => { try { _dvRenderConcentracao('dashConc'); } catch (e) { console.error(e); } }); }   // cores por função seguem os parâmetros
+  try { _dvRenderConcentracao('dashConc', _DV_RH); Promise.all([_dirCarregarCfg(), _dirGarantirBase()]).then(() => { try { _dvRenderConcentracao('dashConc'); } catch (e) { console.error(e); } }); }   // cores por função seguem os parâmetros
   catch (e) { console.error('Concentração (RH):', e); }
 }
 
@@ -14534,10 +14534,13 @@ const _dirCarregarCfg = () => _dirCfgP ||= sbGet('param_ferias_config', 'select=
 }).catch(() => {});
 async function _dirCarregarBase() {
   _dirCfgP = null; _dirCarregarCfg();   // recarrega sempre, como antes
-  const rows = await sbGet('colaboradores', 'data_admissao=not.is.null&data_demissao=is.null&select=id,setor,empresa_atuacao,empresa_registro,tipo_vinculo').catch(() => null);
+  const rows = await sbGet('colaboradores', 'data_admissao=not.is.null&data_demissao=is.null&select=id,setor,cargo,empresa_atuacao,empresa_registro,tipo_vinculo').catch(() => null);
   _dirBase = rows ? rows.filter(r => (r.tipo_vinculo || 'clt').toLowerCase() === 'clt')
-    .map(r => ({ id: String(r.id), setor: r.setor || '', empresa: r.empresa_atuacao || r.empresa_registro || '' })) : null;
+    .map(r => ({ id: String(r.id), setor: r.setor || '', cargo: r.cargo || '', empresa: r.empresa_atuacao || r.empresa_registro || '' })) : null;
 }
+// Base do cadastro carregada uma vez (RH); a Diretoria recarrega em _dirCarregarBase
+let _dirBaseP = null;
+const _dirGarantirBase = () => _dirBase ? Promise.resolve() : (_dirBaseP ||= _dirCarregarBase().catch(() => {}));
 const _dirBaseMap = () => new Map((_dirBase || []).map(b => [b.id, b]));
 const _dirEmpresaDe = (c, mp) => mp.get(String(c._sbColabId))?.empresa || c.empresa || '';
 
@@ -15103,6 +15106,14 @@ const _dirFmtMA = d => { const x = typeof d === 'string' ? d : new Date(d).toISO
 // Contexto de dados das funções de análise (_dv): Diretoria (fonte rh) ou Gestor (fonte gestor).
 // Cada visão define o contexto no início do seu render; as funções abaixo só leem _dv.
 const _DV_DIR = { colabs: () => _dirFiltrados(), lancs: c => _ganttPrepararLancs(c, 'rh').filter(l => l.inicio && l.fim), abre: true };
+// Tamanho real das equipes vem do cadastro (ativos CLT), não só de quem tem registro de férias:
+// recém-admitidos ainda sem férias também trabalham e cobrem. base() = [{setor,cargo}] ou null.
+const _dvTamanhos = (colabs, base) => { const t = {}, add = (s, cg) => { const k = (s || 'Sem setor') + '|' + _dvGrupoFuncao(cg); t[k] = (t[k] || 0) + 1; };
+  const tc = {}; colabs.forEach(c => { const k = (c.setor || 'Sem setor') + '|' + _dvGrupoFuncao(c.cargo); tc[k] = (tc[k] || 0) + 1; });
+  (base || []).forEach(b => add(b.setor, b.cargo));
+  Object.keys(tc).forEach(k => { t[k] = Math.max(t[k] || 0, tc[k]); });   // nunca menor que quem está na lista
+  return t; };
+_DV_DIR.base = () => _dirBase ? _dirBaseFiltrada() : null;
 const _DV_GES = { colabs: () => GESTOR_COLABS.map(c => (c.__key ||= 'g' + c.id, c)), lancs: c => _ganttPrepararLancs(c, 'gestor').filter(l => l.inicio && l.fim), abre: false };
 let _dv = _DV_DIR;
 const _dirLancsAtivos = c => _dv.lancs(c);
@@ -15239,6 +15250,7 @@ function _dirCalcAlertas() {
   const dias = _dirDias(180), cfg = _dirCfg, todos = _dirColabsAlerta();
   const al = [], stDe = c => c.setor || 'Sem setor', cgDe = c => _dvGrupoFuncao(c.cargo);
   const agrupar = f => todos.reduce((g, c) => ((g[f(c)] ||= []).push(c), g), {});
+  const tam = _dvTamanhos(todos, _dv.base?.());   // tamanho real da equipe+função (cadastro)
   // Nível do dia: ≥2 ausentes E % da função ausente ≥ parâmetros de Atenção/Crítico (Parâmetros Gerais)
   const nivelDe = n => x => { const a = x.aus.length, p = a / n * 100; return a >= 2 && p >= cfg.crit ? 2 : (a >= 2 && p >= cfg.att ? 1 : 0); };
   // Alertas = só férias aprovadas. Solicitação pendente: simula a aprovação com a mesma regra e gera
@@ -15265,7 +15277,7 @@ function _dirCalcAlertas() {
   };
   // 1) Mesmo grupo de função dentro do setor
   Object.entries(agrupar(c => `${stDe(c)}|${cgDe(c)}`)).forEach(([k, lista]) => {
-    const [setor, cargo] = k.split('|'), n = lista.length;
+    const [setor, cargo] = k.split('|'), n = tam[k] || lista.length;
     const porDia = _dirAusPorDia(lista, dias);
     if (n === 1) {
       _dirIntervalos(porDia, x => x.aus.length ? 1 : 0).forEach(iv => al.push({ ...iv, tipo: 'unico', nivel: 0, titulo: `${setor} · ${cargo}`, setor, cargo, n }));
@@ -15278,10 +15290,13 @@ function _dirCalcAlertas() {
   // 2) Duplas de entrega por setor: duplas possíveis = menor nº entre motoristas e ajudantes trabalhando.
   //    Perda = duplas normais − duplas possíveis; mesma regra de nível sobre o nº normal de duplas.
   Object.entries(agrupar(stDe)).forEach(([setor, lista]) => {
-    const mot = lista.filter(_dvEhMotorista), aju = lista.filter(_dvEhAjudEntrega), N = Math.min(mot.length, aju.length);
+    const mot = lista.filter(_dvEhMotorista), aju = lista.filter(_dvEhAjudEntrega);
+    const tM = Object.entries(tam).filter(([k]) => k.startsWith(setor + '|') && /^motorista/i.test(_dirNorm(k.split('|')[1]))).reduce((t, [, v]) => t + v, 0) || mot.length;
+    const tA = Object.entries(tam).filter(([k]) => k.startsWith(setor + '|') && /^ajudante de entrega/i.test(_dirNorm(k.split('|')[1]))).reduce((t, [, v]) => t + v, 0) || aju.length;
+    const N = Math.min(tM, tA);
     if (N < 2) return;
     const pd = _dirAusPorDia([...mot, ...aju], dias);
-    const perda = x => { const am = x.aus.filter(a => _dvEhMotorista(a.c)).length, aj = x.aus.length - am; return N - Math.min(mot.length - am, aju.length - aj); };
+    const perda = x => { const am = x.aus.filter(a => _dvEhMotorista(a.c)).length, aj = x.aus.length - am; return N - Math.min(tM - am, tA - aj); };
     const nv = nivelDe(N), porDia = pd.map(x => ({ ...x, perda: perda(x) }));
     _dirIntervalos(porDia, x => nv({ aus: { length: x.perda } })).forEach(iv => {
       const ks = porDia.slice(porDia.findIndex(x => x.ds === iv.ini), iv.fimK + 1), top = ks.reduce((m, x) => x.perda > m.perda ? x : m, ks[0]);
@@ -15461,7 +15476,7 @@ const _dirRenderGerentes = () => _dvRenderTimeline({ wrapId: 'dirGerentes', titu
 // Cores/alertas contam só férias aprovadas; pedidos pendentes aparecem com o nome em cinza/itálico.
 let _dvConcMes = null;
 const _dvConcCtx = {}, _dvNav = {};
-const _DV_RH = { colabs: () => COLABORADORES.filter(c => c.ativo !== false), lancs: _DV_DIR.lancs, abre: true };
+const _DV_RH = { colabs: () => COLABORADORES.filter(c => c.ativo !== false), lancs: _DV_DIR.lancs, abre: true, base: () => _dirBase };
 // Para criar outro grupo: acrescentar uma linha. cidade(setor) separa quem não se cobre (outra cidade).
 const _dvCidadeSetor = s => /^(pvai|paranava)/i.test(s || '') ? 'Paranavaí' : /^porto rico/i.test(s || '') ? 'Porto Rico' : 'Maringá';
 const _DV_GRUPOS = [
@@ -15498,7 +15513,7 @@ function _dvRenderConcentracao(wrapId, ctx) {
     const funcs = grupo || nav.g === '*' ? [] : [...new Set(base.map(c => _dvGrupoFuncao(c.cargo)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     if (nav.f && !funcs.includes(nav.f)) nav.f = '';
     const sel = nav.f ? base.filter(c => _dvGrupoFuncao(c.cargo) === nav.f) : base;
-    const tam = {}; todos.forEach(c => { tam[unid(c)] = (tam[unid(c)] || 0) + 1; });
+    const tam = _dvTamanhos(todos, _dv.base?.());   // tamanho real (cadastro), mesma regra dos alertas
     if (grupo) tam.g = base.length;
     const L = sel.map(c => ({ c, ls: _dirLancsAtivos(c) }));
 
@@ -15564,6 +15579,7 @@ function _dvRenderConcentracao(wrapId, ctx) {
       // calendário com nomes (até 2 + "+N"); clique no dia lista todos embaixo
       const prim = {}; sel.forEach(c => { const p = (c.nome || '').toLowerCase().split(' ')[0]; prim[p] = (prim[p] || 0) + 1; });
       const curto = c => { const w = (c.nome || '').toLowerCase().split(' ').filter(Boolean).map(x => x[0].toUpperCase() + x.slice(1)); return prim[(w[0] || '').toLowerCase()] > 1 && w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}.` : w[0] || ''; };
+      const nTot = grupo ? sel.length : Object.entries(tam).filter(([k]) => k.startsWith(nav.g + '|') && (!nav.f || k === nav.g + '|' + nav.f)).reduce((t, [, v]) => t + v, 0) || sel.length;
       const first = (new Date(mes.ano, mes.mi, 1).getDay() + 6) % 7;
       const cal = ['S','T','Q','Q','S','S','D'].map(x => `<div class="h">${x}</div>`).join('') + '<div></div>'.repeat(first) +
         dias.map((ds, k) => {
@@ -15582,10 +15598,10 @@ function _dvRenderConcentracao(wrapId, ctx) {
       if (nav.dia) {
         const it = L.map(x => ({ c: x.c, l: x.ls.find(l => l.inicio <= nav.dia && l.fim >= nav.dia) })).filter(x => x.l);
         const nAp = it.filter(x => x.l.aprovado).length, nPd = it.length - nAp;
-        lista = _dirBloco(`🏖️ ${_dirFmtD(nav.dia)} · ${nAp} de ${sel.length} em férias${nPd ? ` · ${nPd} ${nPd === 1 ? 'pedido pendente' : 'pedidos pendentes'}` : ''}`,
+        lista = _dirBloco(`🏖️ ${_dirFmtD(nav.dia)} · ${nAp} de ${nTot} em férias${nPd ? ` · ${nPd} ${nPd === 1 ? 'pedido pendente' : 'pedidos pendentes'}` : ''}`,
           it.map(({ c, l }) => _dirPessoaHtml(c, `${_dirFmtD(l.inicio)} a ${_dirFmtD(l.fim)}${l.aprovado ? '' : ' · aguardando aprovação'}`, l.aprovado ? 's' : 'g')), 'Ninguém em férias neste dia.');
       }
-      corpo = `<div class="dpx-st">${MESF[mes.mi]} ${mes.ano} · ${_dvEsc(titulo)} <small>${sel.length} ${sel.length === 1 ? 'pessoa' : 'pessoas'} · clique no dia para ver todos${temPend ? ' · <i style="color:#94A3B8">nome em cinza = aguardando aprovação</i>' : ''}</small></div>
+      corpo = `<div class="dpx-st">${MESF[mes.mi]} ${mes.ano} · ${_dvEsc(titulo)} <small>${nTot} ${nTot === 1 ? 'pessoa' : 'pessoas'} na equipe · clique no dia para ver todos${temPend ? ' · <i style="color:#94A3B8">nome em cinza = aguardando aprovação</i>' : ''}</small></div>
         <div class="dpx-nv-cal">${cal}</div>
         ${avisos.map(a => `<div class="dpx-nv-av n${a.nv}">${a.nv === 2 ? '🔴 Crítico' : '🟡 Atenção'} de ${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)}: ${grupo ? '' : _dvEsc(a.u.split('|')[1]) + ' — '}${a.v} de ${a.n} fora ao mesmo tempo.</div>`).join('')}
         ${outrasCid.length ? `<div class="dpx-nv-ob">${outrasCid.map(([cid, l]) => `${_dvEsc(cid)}: ${l.length} ${l.length === 1 ? 'pessoa' : 'pessoas'}`).join(' · ')} — outra cidade, sem cobertura com este grupo.</div>` : ''}
