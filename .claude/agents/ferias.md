@@ -5162,3 +5162,10 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - Limites = Parâmetros (param_ferias_config att/crit) com mínimo 2 fora. Sem parâmetros novos.
 - NÃO comparar a equipe inteira: setores administrativos misturam áreas (financeiro, TI, manutenção) que não se cobrem; zeladora/gerente não cobrem vendedor. Se surgir risco real de área (ex.: financeiro), avaliar campo "Área" no cadastro.
 - `_dvConflitosDe` = alertas 'equipe'/'duplas' em que a pessoa está entre os ausentes.
+
+## 15/12/2026 — Tamanho real da equipe (0c3e2a1) e `ativo` sincronizado (migration 163)
+- Tamanho da equipe+função vem do cadastro: `_dvTamanhos(colabs, base)` (máx entre base do cadastro e lista). `_dirBase` agora traz `cargo`.
+  Contextos: `_DV_DIR.base = _dirBaseFiltrada()`, `_DV_RH.base = _dirBase` (carregada via `_dirGarantirBase()` no Dashboard RH), Gestor sem base (GESTOR_COLABS já vem do cadastro).
+  Motivo: COLABORADORES nasce dos registros de férias; recém-admitidos sem férias ficavam fora (Matriz Vendas 26 em vez de 35; CD motoristas 14 em vez de 20).
+  Usado em `_dirCalcAlertas` (n e duplas) e no calendário ("N pessoas na equipe").
+- `colaboradores.ativo` agora = `(data_demissao IS NULL)` por trigger `trg_colaboradores_sync_ativo` (migration 163; backup `backup_163_colaboradores_ativo` com RLS). Antes, o desligamento gravava só data_demissao e 19 desligados ficavam ativo=true (afetava visão RH/admin de equipe do Férias, D&P, busca de indicador e checagem de matrícula do Cadastro). Não era erro de operação dos usuários.
