@@ -1436,6 +1436,7 @@
   .dpx-nv-yr { display:flex; align-items:center; gap:8px; margin:2px 0 8px; } .dpx-nv-yr b { font-size:15px; min-width:44px; text-align:center; color:var(--text); }
   .dpx-nv-yr button { font:inherit; font-size:16px; width:30px; height:28px; border-radius:8px; border:1px solid var(--border); background:var(--surface); cursor:pointer; color:var(--text); }
   .dpx-nv-yr a { font-size:12px; color:#0E7490; cursor:pointer; text-decoration:underline; } .dpx-nv-ano > div.hj { box-shadow:inset 0 0 0 2px #0E7490; }
+  .dpx-nv-ch.un { border:1.5px solid rgba(0,0,0,.12); } .dpx-nv-ch.un.on { border-color:#0F172A; box-shadow:inset 0 0 0 2px #fff; } .dpx-nv-ch.un i { border:1.5px solid #fff; }
   .dpx-nv-eq > div { display:flex; justify-content:space-between; align-items:center; padding:9px 4px; border-top:1px solid var(--border); font-size:13px; cursor:pointer; color:var(--text); }
   .dpx-nv-eq > div:hover { background:var(--bg); } .dpx-nv-eq i { width:9px; height:9px; border-radius:50%; display:inline-block; margin-right:8px; } .dpx-nv-eq small { color:var(--text-sec); font-size:12px; }
   .dpx-nv-cal { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
@@ -15483,6 +15484,11 @@ const _DV_GRUPOS = [
   { id: 'gestores',  rot: '👔 Gestores',  filtro: c => _dirEhGerente(c) },
   { id: 'zeladoria', rot: '🧹 Zeladoria', filtro: c => /^zelador/i.test(c.cargo || ''), cidade: _dvCidadeSetor },
 ];
+// Unidade = setor sem o sufixo Adm/Vendas (Red Adm + Red Vendas → Red); Pvai→Paranavaí, SDI→Sarandi.
+const _dvUnidade = st => { const s = (st || 'Sem setor').trim(); if (/^(pvai|paranava)/i.test(s)) return 'Paranavaí'; if (/^(sdi|sarandi)/i.test(s)) return 'Sarandi';
+  return s.replace(/\s+(adm|administrativo|vendas)$/i, '').trim() || s; };
+// Cor da unidade = mesma tabela do relatório de férias (_corSetor / _SETOR_CORES)
+const _dvCorUnidade = u => _corSetor(/^paranava/i.test(u) ? 'pvai' : /^e-?commerce/i.test(u) ? 'e-commerce' : u);
 const _dvEsc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const _dvNivel = (aus, n) => aus >= 2 && aus / n * 100 >= _dirCfg.crit ? 2 : aus >= 2 && aus / n * 100 >= _dirCfg.att ? 1 : 0;
 
@@ -15495,13 +15501,17 @@ function _dvRenderConcentracao(wrapId, ctx) {
     const nav = _dvNav[wrapId] ||= { g: null, f: '', dia: null, mes: null };
     const todos = _dv.colabs();
     const setores = [...new Set(todos.map(c => c.setor || 'Sem setor'))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const unidades = [...new Set(setores.map(_dvUnidade))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const stDaUn = u => setores.filter(s => _dvUnidade(s) === u);
     const grupos = _dv.abre ? _DV_GRUPOS.filter(g => todos.some(g.filtro)) : [];
-    if (nav.g == null || (!nav.g.startsWith('g:') && nav.g !== '*' && !setores.includes(nav.g)) || (nav.g.startsWith('g:') && !grupos.some(g => 'g:' + g.id === nav.g)))
-      nav.g = setores.length === 1 ? setores[0] : '*';
+    if (nav.g == null || (!/^[gu]:/.test(nav.g) && nav.g !== '*' && !setores.includes(nav.g)) || (nav.g.startsWith('g:') && !grupos.some(g => 'g:' + g.id === nav.g)) || (nav.g.startsWith('u:') && !unidades.includes(nav.g.slice(2))))
+      nav.g = setores.length === 1 ? setores[0] : unidades.length === 1 ? 'u:' + unidades[0] : '*';
+    const unSel = nav.g.startsWith('u:') ? nav.g.slice(2) : nav.g !== '*' && !nav.g.startsWith('g:') ? _dvUnidade(nav.g) : null;   // unidade em foco
+    const stSel = nav.g.startsWith('u:') ? stDaUn(unSel) : unSel ? [nav.g] : null;   // setores da seleção
     const grupo = nav.g.startsWith('g:') ? grupos.find(g => 'g:' + g.id === nav.g) : null;
 
     // pessoas da seleção + unidades de comparação (equipe+função, ou grupo+cidade)
-    let base = nav.g === '*' ? todos : grupo ? todos.filter(grupo.filtro) : todos.filter(c => (c.setor || 'Sem setor') === nav.g);
+    let base = nav.g === '*' ? todos : grupo ? todos.filter(grupo.filtro) : todos.filter(c => stSel.includes(c.setor || 'Sem setor'));
     let outrasCid = [];
     if (grupo?.cidade) {
       const porCid = {}; base.forEach(c => (porCid[grupo.cidade(c.setor)] ||= []).push(c));
@@ -15510,7 +15520,7 @@ function _dvRenderConcentracao(wrapId, ctx) {
       outrasCid = cids.slice(1);
     }
     const unid = c => grupo ? 'g' : (c.setor || 'Sem setor') + '|' + _dvGrupoFuncao(c.cargo);
-    const funcs = grupo || nav.g === '*' ? [] : [...new Set(base.map(c => _dvGrupoFuncao(c.cargo)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const funcs = grupo || nav.g === '*' || nav.g.startsWith('u:') ? [] : [...new Set(base.map(c => _dvGrupoFuncao(c.cargo)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     if (nav.f && !funcs.includes(nav.f)) nav.f = '';
     const sel = nav.f ? base.filter(c => _dvGrupoFuncao(c.cargo) === nav.f) : base;
     const tam = _dvTamanhos(todos, _dv.base?.());   // tamanho real (cadastro), mesma regra dos alertas
@@ -15544,19 +15554,26 @@ function _dvRenderConcentracao(wrapId, ctx) {
     const ir = (g, f) => `_dvNav['${wrapId}'].g=${JSON.stringify(g).replace(/"/g, '&quot;')};_dvNav['${wrapId}'].f=${JSON.stringify(f).replace(/"/g, '&quot;')};_dvNav['${wrapId}'].dia=null;_dvRenderConcentracao('${wrapId}')`;
     const Lde = lst => lst.map(c => ({ c, ls: _dirLancsAtivos(c) }));
 
-    // linha 1: equipes (+ grupos)
+    // linha 1: unidades (cor do relatório de férias) + grupos · linha 2: setores da unidade (Vendas/Adm)
     let topo = '';
-    if (setores.length > 1 || grupos.length) {
-      topo += `<div class="dpx-nv-l">Equipe</div><div class="dpx-nv-row">${chip('Todas', nav.g === '*', ir('*', ''))}` +
-        setores.map(s => chip(_dvEsc(s), nav.g === s, ir(s, ''), nivelSel(Lde(todos.filter(c => (c.setor || 'Sem setor') === s))))).join('') +
-        grupos.map(g => chip(g.rot, nav.g === 'g:' + g.id, ir('g:' + g.id, ''))).join('') + '</div>';
+    if (unidades.length > 1 || grupos.length) {
+      const chipU = u => { const cu = _dvCorUnidade(u), sts = stDaUn(u), on = unSel === u, nv = nivelSel(Lde(todos.filter(c => sts.includes(c.setor || 'Sem setor'))));
+        return `<button class="dpx-nv-ch un${on ? ' on' : ''}" style="background:${cu.bg};color:${cu.text}" onclick="${ir(sts.length === 1 ? sts[0] : 'u:' + u, '')}"><i style="background:${CORN[nv]}"></i>${_dvEsc(u)}</button>`; };
+      topo += `<div class="dpx-nv-l">Unidade</div><div class="dpx-nv-row">${chip('Todas', nav.g === '*', ir('*', ''))}` +
+        unidades.map(chipU).join('') + grupos.map(g => chip(g.rot, nav.g === 'g:' + g.id, ir('g:' + g.id, ''))).join('') + '</div>';
+    }
+    if (unSel && stDaUn(unSel).length > 1) {
+      // rótulo curto: "Red Vendas" → "Vendas", "Pvai Adm" → "Adm"
+      const sts = stDaUn(unSel), suf = st => /\s/.test(st) ? st.replace(/^\S+\s+/, '') : st;
+      topo += `<div class="dpx-nv-l">Setor da unidade</div><div class="dpx-nv-row">${chip('Todos', nav.g === 'u:' + unSel, ir('u:' + unSel, ''))}` +
+        sts.map(st => chip(_dvEsc(suf(st)), nav.g === st, ir(st, ''), nivelSel(Lde(todos.filter(c => (c.setor || 'Sem setor') === st))))).join('') + '</div>';
     }
     if (funcs.length > 1) {
       topo += `<div class="dpx-nv-l">Função</div><div class="dpx-nv-row">${chip('Todas', !nav.f, ir(nav.g, ''))}` +
         funcs.map(f => chip(_dvEsc(f), nav.f === f, ir(nav.g, f), nivelSel(Lde(base.filter(c => _dvGrupoFuncao(c.cargo) === f))))).join('') + '</div>';
     }
 
-    const titulo = nav.g === '*' ? 'Todas as equipes' : grupo ? grupo.rot.replace(/^\S+\s/, '') + (grupo.cidade && base.length ? ' · ' + grupo.cidade(base[0].setor) : '') : nav.g + (nav.f ? ' · ' + nav.f : '');
+    const titulo = nav.g === '*' ? 'Todas as equipes' : grupo ? grupo.rot.replace(/^\S+\s/, '') + (grupo.cidade && base.length ? ' · ' + grupo.cidade(base[0].setor) : '') : nav.g.startsWith('u:') ? unSel + ' · ' + stSel.map(st => /\s/.test(st) ? st.replace(/^\S+\s+/, '') : st).join(' + ') : nav.g + (nav.f ? ' · ' + nav.f : '');
     // Ano: "Todas" = volume (custo previsto) · equipe/grupo = situação (azul sem conflito, amarelo atenção, vermelho crítico)
     const CORS = [['#E0F2FE', '#075985'], ['#FEF3C7', '#92400E'], ['#FEE2E2', '#991B1B']];
     const trocaAno = d => `_dvNav['${wrapId}'].ano+=${d};_dvNav['${wrapId}'].mes=null;_dvNav['${wrapId}'].dia=null;_dvRenderConcentracao('${wrapId}')`;
@@ -15579,7 +15596,7 @@ function _dvRenderConcentracao(wrapId, ctx) {
       // calendário com nomes (até 2 + "+N"); clique no dia lista todos embaixo
       const prim = {}; sel.forEach(c => { const p = (c.nome || '').toLowerCase().split(' ')[0]; prim[p] = (prim[p] || 0) + 1; });
       const curto = c => { const w = (c.nome || '').toLowerCase().split(' ').filter(Boolean).map(x => x[0].toUpperCase() + x.slice(1)); return prim[(w[0] || '').toLowerCase()] > 1 && w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}.` : w[0] || ''; };
-      const nTot = grupo ? sel.length : Object.entries(tam).filter(([k]) => k.startsWith(nav.g + '|') && (!nav.f || k === nav.g + '|' + nav.f)).reduce((t, [, v]) => t + v, 0) || sel.length;
+      const nTot = grupo ? sel.length : Object.entries(tam).filter(([k]) => stSel.includes(k.split('|')[0]) && (!nav.f || k.split('|')[1] === nav.f)).reduce((t, [, v]) => t + v, 0) || sel.length;
       const first = (new Date(mes.ano, mes.mi, 1).getDay() + 6) % 7;
       const cal = ['S','T','Q','Q','S','S','D'].map(x => `<div class="h">${x}</div>`).join('') + '<div></div>'.repeat(first) +
         dias.map((ds, k) => {
