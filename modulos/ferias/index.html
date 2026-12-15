@@ -7860,10 +7860,16 @@ function renderAnalytics() {
       ${maisRisco}
     </div>
 
+    <!-- Calendário de concentração (mesma função do Gestor e da Diretoria) -->
+    <div class="dpx-card" id="dashConc" style="margin-top:16px"></div>
+
   </div>`;
   _dashAnoWrapId = 'dashAnoWrap';
   renderDashAnoChart();
   renderDashCalendar();
+  // bloco adicional: protegido para nunca afetar o restante do Dashboard
+  try { _dvRenderConcentracao('dashConc', _DV_RH); _dirCarregarCfg().then(() => { try { _dvRenderConcentracao('dashConc'); } catch (e) { console.error(e); } }); }   // cores por função seguem os parâmetros
+  catch (e) { console.error('Concentração (RH):', e); }
 }
 
 // ─── Gráfico anual do Dashboard ───────────────────────────────────────────────
@@ -14499,12 +14505,15 @@ function gestorFmtData(str) {
 // Ativo = admitido, sem data de demissão, vínculo CLT. Empresa = onde trabalha (atuação), senão registro.
 let _dirBase = null;   // [{ id, setor, empresa }]
 let _dirCfg = { att: 25, crit: 50 };   // % da função ausente — param_ferias_config (alerta_atencao_pct / alerta_critico_pct)
+// Parâmetros Atenção/Crítico (carrega uma vez; usado pela Diretoria e pelo Dashboard do RH)
+let _dirCfgP = null;
+const _dirCarregarCfg = () => _dirCfgP ||= sbGet('param_ferias_config', 'select=*&limit=1').then(r => {
+  const c = r?.[0] || {};
+  if (c.alerta_atencao_pct) _dirCfg.att = +c.alerta_atencao_pct;
+  if (c.alerta_critico_pct) _dirCfg.crit = +c.alerta_critico_pct;
+}).catch(() => {});
 async function _dirCarregarBase() {
-  sbGet('param_ferias_config', 'select=*&limit=1').then(r => {
-    const c = r?.[0] || {};
-    if (c.alerta_atencao_pct) _dirCfg.att = +c.alerta_atencao_pct;
-    if (c.alerta_critico_pct) _dirCfg.crit = +c.alerta_critico_pct;
-  }).catch(() => {});
+  _dirCfgP = null; _dirCarregarCfg();   // recarrega sempre, como antes
   const rows = await sbGet('colaboradores', 'data_admissao=not.is.null&data_demissao=is.null&select=id,setor,empresa_atuacao,empresa_registro,tipo_vinculo').catch(() => null);
   _dirBase = rows ? rows.filter(r => (r.tipo_vinculo || 'clt').toLowerCase() === 'clt')
     .map(r => ({ id: String(r.id), setor: r.setor || '', empresa: r.empresa_atuacao || r.empresa_registro || '' })) : null;
@@ -15003,6 +15012,7 @@ function _dirRenderPainel(colabs, baseF, m) {
   _dirRenderAcoes(colabs);
   _dirRenderRiscos();
   _dirRenderGerentes();
+  _dvRenderConcentracao('dirConc', _DV_DIR);
 }
 
 // Casos mais urgentes de risco de dobra (mesma regra do drawer de Risco de Dobra)
@@ -15413,11 +15423,18 @@ const _dirRenderGerentes = () => _dvRenderTimeline({ wrapId: 'dirGerentes', titu
   conflitos: _dvConflitosDe, avisos: true });
 
 // ─── Calendário de concentração (12 meses + dia a dia do mês escolhido + por função) ───
+// Mesma função no Gestor (gdvConc), Diretoria (dirConc) e Dashboard do RH (dashConc).
+// ctx: contexto de dados do painel (_DV_GES/_DV_DIR/_DV_RH), guardado por wrapId para os cliques.
+// Números e cores contam só férias aprovadas; o detalhe do dia também lista pendentes (etiqueta "pendente").
 let _dvConcMes = null;
-function _dvRenderConcentracao(wrapId) {
+const _dvConcCtx = {};
+const _DV_RH = { colabs: () => COLABORADORES.filter(c => c.ativo !== false), lancs: _DV_DIR.lancs, abre: true };
+function _dvRenderConcentracao(wrapId, ctx) {
   const el = document.getElementById(wrapId);
   if (!el) return;
-  const colabs = _dv.colabs(), L = colabs.map(c => ({ c, ls: _dirLancsAtivos(c) }));
+  const _dvAnt = _dv;   // restaurado no fim: não altera o contexto dos outros painéis
+  _dv = _dvConcCtx[wrapId] = ctx || _dvConcCtx[wrapId] || _dv;
+  const colabs = _dv.colabs(), L = colabs.map(c => ({ c, ls: _dirLancsAtivos(c).filter(l => l.aprovado) }));
   const h = new Date(HOJE + 'T12:00:00'), MESF = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   const p2 = n => String(n).padStart(2, '0');
   const meses = [...Array(12)].map((_, i) => { const d = new Date(h.getFullYear(), h.getMonth() + i, 1), n = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
@@ -15436,21 +15453,26 @@ function _dvRenderConcentracao(wrapId) {
   const fn = {};
   colabs.forEach(c => { const k = c.cargo || 'Sem cargo'; (fn[k] ||= { n: 0, pico: 0 }).n++; });
   porDia.forEach(d => { const cnt = {}; d.aus.forEach(x => { const k = x.c.cargo || 'Sem cargo'; cnt[k] = (cnt[k] || 0) + 1; }); Object.entries(cnt).forEach(([k, v]) => { fn[k].pico = Math.max(fn[k].pico, v); }); });
-  const fns = Object.entries(fn).filter(([, v]) => v.pico).map(([k, v]) => ({ k, ...v, p: Math.round(v.pico / v.n * 100) })).sort((a, b) => b.p - a.p || b.pico - a.pico).slice(0, 8);
-  const cf = p => p >= _dirCfg.crit ? '#EF4444' : p >= _dirCfg.att ? '#F59E0B' : '#0E7490';
+  const fns = Object.entries(fn).filter(([, v]) => v.pico).map(([k, v]) => ({ k, ...v, p: Math.round(v.pico / v.n * 100) })).sort((a, b) => (b.pico >= 2) - (a.pico >= 2) || b.p - a.p || b.pico - a.pico).slice(0, 8);
+  // Mesma regra dos Riscos: Atenção/Crítico só com 2 ou mais pessoas fora (função de 1 pessoa não pinta)
+  const cf = (p, n) => n >= 2 && p >= _dirCfg.crit ? '#EF4444' : n >= 2 && p >= _dirCfg.att ? '#F59E0B' : '#0E7490';
   el.innerHTML = `<div class="dpx-ct">🗓️ Quando a equipe sai de férias <small>pessoas em férias em cada mês · clique para ver o mês</small></div>
     <div class="dpx-hm">${meses.map((m, i) => { const [bg, fg] = cor(m.qtd, mx); return `<div class="${i === _dvConcMes ? 'sel' : ''}" style="background:${bg};color:${fg}" onclick="_dvConcMes=${i};_dvRenderConcentracao('${wrapId}')"><span>${MESF[m.mi].slice(0, 3)}${m.mi === 0 || i === 0 ? ` ${String(m.ano).slice(2)}` : ''}</span><b>${m.qtd}</b></div>`; }).join('')}</div>
     <div class="dpx-esc">menos <i style="background:#ECFEFF"></i><i style="background:#A5F3FC"></i><i style="background:#22D3EE"></i><i style="background:#0E7490"></i><i style="background:#164E63"></i> mais</div>
     <div class="dpx-cg">
       <div><div class="dpx-st">${MESF[sel.mi]} ${sel.ano} · dia a dia <small>nº de pessoas em férias · clique no dia</small></div><div class="dpx-cal">${cal}</div></div>
       <div><div class="dpx-st">Por função no mês <small>maior % da função fora no mesmo dia</small></div>
-        ${fns.length ? `<div class="dpx-fn">${fns.map(f => `<div><span title="${f.k}">${f.k}</span><i><em style="width:${f.p}%;background:${cf(f.p)}"></em></i><b>${f.pico}/${f.n}</b></div>`).join('')}</div>` : '<div class="dpx-vazio">Ninguém em férias neste mês.</div>'}</div>
+        ${fns.length ? `<div class="dpx-fn">${fns.map(f => `<div><span title="${f.k}">${f.k}</span><i><em style="width:${f.p}%;background:${cf(f.p, f.pico)}"></em></i><b>${f.pico}/${f.n}</b></div>`).join('')}</div>` : '<div class="dpx-vazio">Ninguém em férias neste mês.</div>'}</div>
     </div>`;
+  _dv = _dvAnt;
 }
 function _dvConcDia(wrapId, ds) {
-  const it = [];
+  const it = [], _dvAnt = _dv;
+  _dv = _dvConcCtx[wrapId] || _dv;
   _dv.colabs().forEach(c => { const l = _dirLancsAtivos(c).find(l => l.inicio <= ds && l.fim >= ds); if (l) it.push({ c, l }); });
-  abrirDrawerGenerico(`Em férias em ${ds.slice(8, 10)}/${ds.slice(5, 7)}/${ds.slice(0, 4)}`, _dirBloco(`🏖️ ${it.length} em férias`, it.map(({ c, l }) => _dirPessoaHtml(c, `${_dirFmtD(l.inicio)} a ${_dirFmtD(l.fim)}${l.aprovado ? '' : ' · pendente'}`, l.aprovado ? 's' : 'g')), 'Ninguém em férias neste dia.'));
+  const nAp = it.filter(x => x.l.aprovado).length, nPd = it.length - nAp;
+  abrirDrawerGenerico(`Em férias em ${ds.slice(8, 10)}/${ds.slice(5, 7)}/${ds.slice(0, 4)}`, _dirBloco(`🏖️ ${nAp} em férias${nPd ? ` · ${nPd} ${nPd === 1 ? 'pedido pendente' : 'pedidos pendentes'}` : ''}`, it.map(({ c, l }) => _dirPessoaHtml(c, `${_dirFmtD(l.inicio)} a ${_dirFmtD(l.fim)}${l.aprovado ? '' : ' · pendente'}`, l.aprovado ? 's' : 'g')), 'Ninguém em férias neste dia.'));
+  _dv = _dvAnt;
 }
 
 // ─── Dashboard do Gestor (nova): cards, destaques, riscos, concentração, linha do tempo ───
@@ -15480,7 +15502,7 @@ function _dvRenderGestorDash() {
   it.push(dobra ? box('#FEE2E2', '⚠️', `${dobra} em risco de dobra${dobraCrit ? ` · ${dobraCrit} ${dobraCrit === 1 ? 'crítico' : 'críticos'}` : ''}`, 'clique para ver os casos', "_dirAbrirLista('gdobra')") : box('#DCFCE7', '✅', 'Nenhum risco de dobra', 'todos dentro do prazo'));
   document.getElementById('gdvDestaques').innerHTML = it.slice(0, 3).join('');
   _dvConcMes = null;
-  _dvRenderConcentracao('gdvConc');
+  _dvRenderConcentracao('gdvConc', _DV_GES);
   _dvRenderTimeline({ wrapId: 'gdvTimeline', titulo: '📊 Linha do tempo da equipe', rotulo: ['colaborador', 'colaboradores'], filtro: () => true, funcoes: true,
     conflitos: _dvConflitosDe, avisos: true });
 }
@@ -15975,6 +15997,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="dpx-ins" id="dirDestaques"></div>
       <div class="dpx-card" id="dirRiscos" style="margin-bottom:16px;"></div>
       <div class="dpx-card" id="dirGerentes" style="margin-bottom:16px;"></div>
+      <div class="dpx-card" id="dirConc" style="margin-bottom:16px;"></div>
       <div class="dpx-g2">
         <div class="dpx-card" id="dirAcoes"></div>
         <div class="dpx-card" id="dirCobertura"></div>
