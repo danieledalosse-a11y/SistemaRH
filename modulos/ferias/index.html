@@ -1437,6 +1437,7 @@
   .dpx-nv-yr button { font:inherit; font-size:16px; width:30px; height:28px; border-radius:8px; border:1px solid var(--border); background:var(--surface); cursor:pointer; color:var(--text); }
   .dpx-nv-yr a { font-size:12px; color:#0E7490; cursor:pointer; text-decoration:underline; } .dpx-nv-ano > div.hj { box-shadow:inset 0 0 0 2px #0E7490; }
   .dpx-nv-ch.un { border:1.5px solid rgba(0,0,0,.12); } .dpx-nv-ch.un.on { border-color:#0F172A; box-shadow:inset 0 0 0 2px #fff; } .dpx-nv-ch.un i { border:1.5px solid #fff; }
+  .dpx-nv-ano small.va { opacity:.8; font-size:10.5px; margin-top:1px; }
   .dpx-nv-eq > div { display:flex; justify-content:space-between; align-items:center; padding:9px 4px; border-top:1px solid var(--border); font-size:13px; cursor:pointer; color:var(--text); }
   .dpx-nv-eq > div:hover { background:var(--bg); } .dpx-nv-eq i { width:9px; height:9px; border-radius:50%; display:inline-block; margin-right:8px; } .dpx-nv-eq small { color:var(--text-sec); font-size:12px; }
   .dpx-nv-cal { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
@@ -14851,10 +14852,15 @@ function _dirRenderSetorTable() {
   _dirBaseFiltrada().forEach(b => { const k = b.setor || 'Sem setor'; eqBase[k] = (eqBase[k] || 0) + 1; });
   // Status: risco de dobra + cobertura (maior nº da equipe fora no mesmo dia, próximos 30 dias),
   // com os parâmetros de Atenção/Crítico dos Riscos (≥2 ausentes); setor de 1 pessoa → "Sem substituto"
+  // 15/12: concentração = mesmos alertas dos Riscos (grupo de função na equipe + duplas), próximos 30 dias
+  const _dvAntST = _dv; let _alST = [];
+  try { _dv = _DV_DIR; _alST = _dirCalcAlertas().filter(a => a.nivel > 0 && a.ini <= _dirMaisDias(30)); } catch (e) { console.error(e); } finally { _dv = _dvAntST; }
   Object.entries(setores).forEach(([st, d]) => {
     const eq = eqBase[st] ?? d.total, maxA = Math.max(0, ...Object.values(d.aus).map(x => x.size));
-    d.pctFora = eq ? Math.round(maxA / eq * 100) : 0;
-    d.cob = maxA >= 2 && d.pctFora >= _dirCfg.crit ? 2 : (maxA >= 2 && d.pctFora >= _dirCfg.att ? 1 : 0);
+    const pior = _alST.filter(a => a.setor === st).sort((a, b) => b.nivel - a.nivel || b.pico / b.n - a.pico / a.n)[0];
+    d.cob = pior ? pior.nivel : 0;
+    d.pctFora = pior ? Math.round(pior.pico / pior.n * 100) : 0;
+    d.cobRot = pior ? pior.cargo : '';
     const dob = d.risco > 0 && d.piorDpd < 60 ? 2 : (d.risco > 0 ? 1 : 0);
     d.nivel = 2 - Math.max(d.cob, dob);
     d.semSub = d.nivel === 2 && eq === 1 && maxA === 1;
@@ -14864,7 +14870,7 @@ function _dirRenderSetorTable() {
 
   const rows = sorted.map(([setor, d]) => {
     const badgeCss = d.semSub ? 'background:#EEF2FF;color:#3730A3;' : ['background:#FEE2E2;color:#7F1D1D;', 'background:#FDE68A;color:#78350F;', 'background:#ECFDF3;color:#027A48;'][d.nivel];
-    const nivelLabel = d.semSub ? 'Sem substituto' : ['Crítico', 'Atenção', 'OK'][d.nivel] + (d.cob ? ` · ${d.pctFora}% fora` : '');
+    const nivelLabel = d.semSub ? 'Sem substituto' : ['Crítico', 'Atenção', 'OK'][d.nivel] + (d.cob && 2 - d.nivel === d.cob ? ` · ${d.cobRot} ${d.pctFora}%` : d.nivel < 2 ? ' · risco de dobra' : '');
     return `<tr style="cursor:pointer;" onclick="_dirAbrirSetor('${setor.replace(/'/g, "\\'")}')">
       <td style="padding:8px 12px;font-size:13px;font-weight:600;color:var(--text);">${setor}</td>
       <td style="padding:8px 12px;font-size:12px;color:var(--text-sec);">${Object.entries(d.gest).sort((a,b)=>b[1]-a[1])[0]?.[0] || '—'}</td>
@@ -15029,7 +15035,7 @@ function _dirRenderPainel(colabs, baseF, m) {
   if (elC) elC.innerHTML =
     card('b', '👥', 'Colaboradores ativos', totAtivos, `mesma base do Cadastro · ${colabs.length} com período de férias`) +
     card('r', '⚠️', 'Risco de dobra', m.riscoDobra, m.riscoCritico ? `<b>${m.riscoCritico} ${m.riscoCritico === 1 ? 'crítico' : 'críticos'}</b> · vencem em menos de 60 dias` : 'nenhum crítico', "abrirDrawerGenerico('Risco de Dobra', _dirHtmlRiscoDobra())") +
-    card('c', '🏖️', 'Em férias hoje', m.emFerias, `${pct(m.emFerias)}% do quadro ausente`, "_dirAbrirLista('hoje')") +
+    card('c', '🏖️', 'Em férias hoje', m.emFerias, `${pct(m.emFerias)}% do quadro ausente${(() => { const r = _dirEmFeriasHoje(colabs).filter(x => x.l.fim <= _dirMaisDias(7)).length; return r ? ` · ${r} ${r === 1 ? 'retorna' : 'retornam'} esta semana` : ''; })()}`, "_dirAbrirLista('hoje')") +
     card('a', '📅', 'Sem programação', m.semProg, 'saldo aberto, nada agendado', "_dirAbrirLista('semprog')");
   _dirRenderCobertura(colabs, baseF);
   _dirRenderDestaques(colabs, baseF, m);
@@ -15057,12 +15063,12 @@ function _dirRenderAcoes(colabs) {
     if (minDpd !== Infinity) items.push({ c, dpd: minDpd });
   });
   items.sort((a, b) => a.dpd - b.dpd);
-  const lista = items.slice(0, 6).map(({ c, dpd }) => `<div class="dpx-ac" onclick="abrirDrawer('${c.__key}')">
+  const lista = items.slice(0, 5).map(({ c, dpd }) => `<div class="dpx-ac" onclick="abrirDrawer('${c.__key}')">
       <div style="min-width:0"><b>${c.nome}</b><small>${[c.setor, c.gestor ? 'Gestor: ' + c.gestor : ''].filter(Boolean).join(' · ')}</small></div>
       <span class="dpx-pl ${nivelRisco(dpd) === 'critico' ? 'c' : 'a'}">${dpd < 0 ? `venceu há ${-dpd} ${dpd === -1 ? 'dia' : 'dias'}` : dpd === 0 ? 'vence hoje' : `vence em ${dpd} ${dpd === 1 ? 'dia' : 'dias'}`}</span></div>`).join('');
-  el.innerHTML = `<div class="dpx-ct">🚨 Ações necessárias <small>mais urgentes primeiro</small></div>
+  el.innerHTML = `<div class="dpx-ct">⚠️ Risco de dobra <small>mais urgentes primeiro</small></div>
     ${lista || '<div class="dpx-vazio">Nenhum colaborador em risco de dobra. 👍</div>'}
-    ${items.length > 6 ? `<button class="dpx-mais" onclick="abrirDrawerGenerico('Risco de Dobra', _dirHtmlRiscoDobra())">Ver todos os ${items.length} casos</button>` : ''}`;
+    ${items.length > 5 ? `<button class="dpx-mais" onclick="abrirDrawerGenerico('Risco de Dobra', _dirHtmlRiscoDobra())">Ver todos os ${items.length} casos</button>` : ''}`;
 }
 
 // % da equipe de cada setor com férias em cada um dos próximos 6 meses
@@ -15539,7 +15545,9 @@ function _dvRenderConcentracao(wrapId, ctx) {
     nav.ano ||= h.getFullYear();
     const meses = [...Array(12)].map((_, i) => { const d = new Date(nav.ano, i, 1), n = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
       const ini = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-01`, fim = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(n)}`;
+      const iniA = `${d.getFullYear() - 1}${ini.slice(4)}`, fimA = `${d.getFullYear() - 1}-${p2(d.getMonth() + 1)}-${p2(new Date(d.getFullYear() - 1, d.getMonth() + 1, 0).getDate())}`;
       return { ini, fim, n, ano: d.getFullYear(), mi: d.getMonth(), qtd: L.filter(x => x.ls.some(l => l.aprovado && l.inicio <= fim && l.fim >= ini)).length,
+      qtdAnt: L.filter(x => x.ls.some(l => l.aprovado && l.inicio <= fimA && l.fim >= iniA)).length,   // mesmo mês do ano anterior
       dd: L.reduce((t, x) => t + x.ls.filter(l => l.aprovado && l.inicio <= fim && l.fim >= ini).reduce((u, l) => u + Math.round((new Date((l.fim < fim ? l.fim : fim) + 'T12:00:00') - new Date((l.inicio > ini ? l.inicio : ini) + 'T12:00:00')) / 864e5) + 1, 0), 0) }; });
     const mx = Math.max(1, ...meses.map(m => m.qtd));
     const cor = (v, max) => { const t = v / max; return !v ? ['#F1F5F9', '#64748B'] : t > .8 ? ['#164E63', '#fff'] : t > .6 ? ['#0E7490', '#fff'] : t > .4 ? ['#22D3EE', '#083344'] : t > .2 ? ['#A5F3FC', '#083344'] : ['#ECFEFF', '#155E75']; };
@@ -15585,7 +15593,7 @@ function _dvRenderConcentracao(wrapId, ctx) {
     const faixa = `<div class="dpx-nv-yr"><button onclick="${trocaAno(-1)}" title="Ano anterior">‹</button><b>${nav.ano}</b><button onclick="${trocaAno(1)}" title="Próximo ano">›</button>${nav.ano !== h.getFullYear() ? `<a onclick="_dvNav['${wrapId}'].ano=${h.getFullYear()};_dvNav['${wrapId}'].mes=null;_dvNav['${wrapId}'].dia=null;_dvRenderConcentracao('${wrapId}')">voltar para ${h.getFullYear()}</a>` : ''}</div><div class="dpx-nv-ano">${meses.map((m, i) => { const nv = m.qtd ? nivelMes(L, m) : 0;
       const [bg, fg] = nav.g === '*' ? cor(m.qtd, mx) : m.qtd ? CORS[nv] : ['#F1F5F9', '#94A3B8'];
       const sub = !m.qtd ? '—' : nav.g === '*' ? `${m.dd} dias${nv ? (nv === 2 ? ' · 🔴' : ' · 🟡') : ''}` : nv === 2 ? 'crítico' : nv === 1 ? 'atenção' : 'sem conflito';
-      return `<div class="${i === nav.mes ? 'sel' : ''}${m.ini.slice(0, 7) === HOJE.slice(0, 7) ? ' hj' : ''}" style="background:${bg};color:${fg}" onclick="_dvNav['${wrapId}'].mes=${i === nav.mes ? 'null' : i};_dvNav['${wrapId}'].dia=null;_dvRenderConcentracao('${wrapId}')"><span>${MESF[m.mi].slice(0, 3)}</span><b>${m.qtd}</b><small>${sub}</small></div>`; }).join('')}</div>`;
+      return `<div class="${i === nav.mes ? 'sel' : ''}${m.ini.slice(0, 7) === HOJE.slice(0, 7) ? ' hj' : ''}" style="background:${bg};color:${fg}" onclick="_dvNav['${wrapId}'].mes=${i === nav.mes ? 'null' : i};_dvNav['${wrapId}'].dia=null;_dvRenderConcentracao('${wrapId}')"><span>${MESF[m.mi].slice(0, 3)}</span><b>${m.qtd}</b><small>${sub}</small><small class="va">${m.qtd || m.qtdAnt ? (m.qtd > m.qtdAnt ? '▲ ' + (m.qtd - m.qtdAnt) : m.qtd < m.qtdAnt ? '▼ ' + (m.qtdAnt - m.qtd) : '=') + ' vs ' + (nav.ano - 1) : ''}</small></div>`; }).join('')}</div>`;
 
     let corpo;
     if (!mes) {
@@ -16161,16 +16169,19 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>
     <div id="dirDashboard">
       <div class="dpx-kpis" id="dirPnlCards"></div>
-      <div class="dpx-ins" id="dirDestaques"></div>
-      <div class="dpx-card" id="dirRiscos" style="margin-bottom:16px;"></div>
+      <div class="dpx-ins" id="dirDestaques" hidden></div><!-- 15/12: destaques repetiam os cards/regra antiga; código mantido até fim dos testes -->
+      <!-- 2 · O que exige decisão: riscos para a operação + risco de dobra lado a lado -->
+      <div class="dpx-g2">
+        <div class="dpx-card" id="dirRiscos"></div>
+        <div class="dpx-card" id="dirAcoes"></div>
+      </div>
       <div class="dpx-card" id="dirGerentes" style="margin-bottom:16px;" hidden></div><!-- 15/12: substituído pelo botão Gestores do calendário; código mantido até fim dos testes -->
       <div class="dpx-card" id="dirConc" style="margin-bottom:16px;"></div>
-      <div class="dpx-g2" style="grid-template-columns:1fr">
-        <div class="dpx-card" id="dirAcoes"></div>
+      <div hidden>
         <div class="dpx-card" id="dirCobertura" hidden></div><!-- 15/12: oculto (calendário por equipe cobre); código mantido até fim dos testes -->
       </div>
       <!-- Gráfico comparativo de férias por ano — usa renderDashAnoChart() (fonte única) -->
-      <div class="dir-card" style="margin-bottom:22px;">
+      <div class="dir-card" style="margin-bottom:22px;" hidden><!-- 15/12: substituído pelo "vs ano anterior" do calendário; código mantido até fim dos testes -->
         <div id="dirAnoWrap"></div>
       </div>
       <!-- Tabela por setor — renderizada por _dirRenderSetorTable() -->
