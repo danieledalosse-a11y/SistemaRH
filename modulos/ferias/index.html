@@ -1445,6 +1445,8 @@
   .dpx-ac small { display:block; font-size:11.5px; color:var(--text-sec); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .dpx-pl { font-size:11px; font-weight:600; border-radius:999px; padding:3px 9px; white-space:nowrap; flex-shrink:0; }
   .dpx-pl.c { background:#FEE2E2; color:#B91C1C; } .dpx-pl.a { background:#FEF3C7; color:#B45309; }
+  .dpx-pl.p { background:#F1F5F9; color:#475569; }
+  .dpx-gal.pd { background:#F8FAFC; border-color:#CBD5E1; } .dpx-gal.pd b { color:#334155; } .dpx-gal.pd small { color:#475569; }
   .dpx-mais { margin-top:8px; border:none; background:none; color:var(--blue); font-family:inherit; font-size:12px; font-weight:600; cursor:pointer; padding:4px; }
   .dpx-vazio { font-size:13px; color:var(--text-sec); padding:12px 4px; }
   .dpx-mp-wrap { max-height:300px; overflow:auto; }
@@ -14793,7 +14795,7 @@ function _dirRenderSetorTable() {
     if (!setores[s]) setores[s] = { total:0, risco:0, agendados:0, piorDpd:Infinity, hoje:0, gest:{}, prox30:0, aus:{} };
     _dirLancsAtivos(c).forEach(l => {
       if (l.inicio > HOJE && l.inicio <= _dirMaisDias(30)) setores[s].prox30++;
-      for (let k = 0; k <= 30; k++) { const ds = _dirMaisDias(k); if (l.inicio <= ds && l.fim >= ds) (setores[s].aus[ds] ||= new Set()).add(c.__key); }
+      if (l.aprovado) for (let k = 0; k <= 30; k++) { const ds = _dirMaisDias(k); if (l.inicio <= ds && l.fim >= ds) (setores[s].aus[ds] ||= new Set()).add(c.__key); }   // cobertura: só aprovadas
     });
     setores[s].total++;
     if (c.gestor) setores[s].gest[c.gestor] = (setores[s].gest[c.gestor] || 0) + 1;
@@ -15041,7 +15043,7 @@ function _dirRenderCobertura(colabs, baseF) {
   const fora = {};   // setor → [Set por mês]
   colabs.forEach(c => {
     const st = c.setor || 'Sem setor';
-    const lancs = _ganttPrepararLancs(c, 'rh');
+    const lancs = _ganttPrepararLancs(c, 'rh').filter(l => l.aprovado);   // concentração: só aprovadas
     meses.forEach((mm, i) => {
       if (lancs.some(l => l.inicio && l.fim && l.inicio <= mm.fim && l.fim >= mm.ini)) ((fora[st] ||= meses.map(() => new Set()))[i]).add(c.__key);
     });
@@ -15143,7 +15145,7 @@ function _dirAbrirLista(tipo) {
 // Quem do setor está em férias no mês (célula da Cobertura)
 function _dirAbrirCobertura(setor, ini, fim) {
   const itens = [];
-  _dirFiltrados().filter(c => (c.setor || 'Sem setor') === setor).forEach(c => _dirLancsAtivos(c).filter(l => l.inicio <= fim && l.fim >= ini).forEach(l => itens.push({ c, l })));
+  _dirFiltrados().filter(c => (c.setor || 'Sem setor') === setor).forEach(c => _dirLancsAtivos(c).filter(l => l.aprovado && l.inicio <= fim && l.fim >= ini).forEach(l => itens.push({ c, l })));
   itens.sort((a, b) => a.l.inicio.localeCompare(b.l.inicio));
   const MES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   abrirDrawerGenerico(`${setor} · ${MES[parseInt(ini.slice(5, 7)) - 1]}/${ini.slice(0, 4)}`,
@@ -15168,8 +15170,9 @@ function _dirRenderDestaques(colabs, baseF, m) {
 
 // ─── Alertas de concentração de férias (Diretoria) ───────────────────────────
 // Base: os mesmos colaboradores do Painel (_dirFiltrados) e _ganttPrepararLancs(c,'rh'),
-// que já aplica gozo real e traz pedidos pendentes (aprovado=false → "previsto").
-// Grupos: equipe+função (setor × cargo) e o grupo consolidado de gerentes (cargo contém "gerente").
+// que já aplica gozo real e traz pedidos pendentes (aprovado=false). Alertas contam só aprovadas;
+// pendentes geram aviso à parte (tipo 'pendente') quando, se aprovadas, pioram o nível da função.
+// Grupos: função dentro do setor (setor × cargo) e função consolidada (mesmo cargo em todas as unidades).
 const _dirNorm = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const _dirEhGerente = c => _dirNorm(c.cargo).includes('gerente');
 const _dirColabsAlerta = () => _dv.colabs();
@@ -15189,8 +15192,9 @@ function _dirIntervalos(porDia, nivelDe) {
   return out;
 }
 // Ausências por dia de uma lista de colaboradores
-function _dirAusPorDia(lista, dias) {
-  const L = lista.map(c => ({ c, ls: _dirLancsAtivos(c).filter(l => l.inicio && l.fim) }));
+// Padrão: só férias aprovadas (lançamentos oficiais / gozo real); comPend = true inclui solicitações pendentes
+function _dirAusPorDia(lista, dias, comPend = false) {
+  const L = lista.map(c => ({ c, ls: _dirLancsAtivos(c).filter(l => l.inicio && l.fim && (l.aprovado || comPend)) }));
   return dias.map(ds => ({ ds, aus: L.flatMap(({ c, ls }) => { const l = ls.find(l => l.inicio <= ds && l.fim >= ds); return l ? [{ c, l }] : []; }) }));
 }
 
@@ -15201,6 +15205,28 @@ function _dirCalcAlertas() {
   const agrupar = f => todos.reduce((g, c) => ((g[f(c)] ||= []).push(c), g), {});
   // Nível do dia: ≥2 ausentes E % da função ausente ≥ parâmetros de Atenção/Crítico (Parâmetros Gerais)
   const nivelDe = n => x => { const a = x.aus.length, p = a / n * 100; return a >= 2 && p >= cfg.crit ? 2 : (a >= 2 && p >= cfg.att ? 1 : 0); };
+  // Alertas = só férias aprovadas. Solicitação pendente: simula a aprovação com a mesma regra e gera
+  // aviso à parte (tipo 'pendente', nivel 0, nivelPrev = nível se aprovada) quando piora o nível da função.
+  const multiSetor = iv => new Set([...iv.pessoas.values()].map(p => stDe(p.c))).size > 1;
+  const avisosPend = (lista, n, base, escopo, filtro = () => true) => {
+    if (!lista.some(c => _dirLancsAtivos(c).some(l => !l.aprovado))) return;
+    const nv = nivelDe(n), atual = new Map(base.map(x => [x.ds, nv(x)]));
+    // Só os dias em que a pendente eleva o nível (aprovadas sozinhas ficariam abaixo)
+    const piora = x => x.aus.some(a => !a.l.aprovado) && nv(x) > atual.get(x.ds) ? nv(x) : 0;
+    // Um aviso por solicitação: trechos com as mesmas pendentes são agrupados
+    const porSol = new Map();
+    _dirIntervalos(_dirAusPorDia(lista, dias, true), piora).filter(filtro).forEach(iv => {
+      const nivelAtual = Math.min(...dias.slice(dias.indexOf(iv.ini), iv.fimK + 1).map(d => atual.get(d)));
+      const chave = [...iv.pessoas.values()].filter(p => !p.l.aprovado).map(p => p.c.__key + p.l.inicio).sort().join('|');
+      const u = porSol.get(chave);
+      if (!u) { porSol.set(chave, { ...escopo, n, ...iv, tipo: 'pendente', escopo: escopo.tipo, nivel: 0, nivelPrev: iv.nivel, nivelAtual }); return; }
+      if (iv.fim > u.fim) u.fim = iv.fim;
+      if (iv.pico > u.pico) { u.pico = iv.pico; u.picoDs = iv.picoDs; }
+      u.nivelPrev = Math.max(u.nivelPrev, iv.nivel); u.nivelAtual = Math.min(u.nivelAtual, nivelAtual);
+      iv.pessoas.forEach((v, k) => u.pessoas.set(k, v));
+    });
+    porSol.forEach(a => al.push(a));
+  };
   // 1) Visão local: mesma função dentro do setor
   Object.entries(agrupar(c => `${stDe(c)}|${cgDe(c)}`)).forEach(([k, lista]) => {
     const [setor, cargo] = k.split('|'), n = lista.length;
@@ -15209,16 +15235,18 @@ function _dirCalcAlertas() {
       _dirIntervalos(porDia, x => x.aus.length ? 1 : 0).forEach(iv => al.push({ ...iv, tipo: 'unico', nivel: 0, titulo: `${setor} · ${cargo}`, setor, cargo, n }));
       return;
     }
-    _dirIntervalos(porDia, nivelDe(n)).forEach(iv => al.push({ tipo: 'equipe', titulo: `${setor} · ${cargo}`, setor, cargo, n, ...iv }));
+    const esc = { tipo: 'equipe', titulo: `${setor} · ${cargo}`, setor, cargo };
+    _dirIntervalos(porDia, nivelDe(n)).forEach(iv => al.push({ ...esc, n, ...iv }));
+    avisosPend(lista, n, porDia, esc);
   });
   // 2) Visão consolidada: mesma função em todas as empresas/unidades (só funções presentes em 2+ setores;
   //    intervalos com ausentes de um único setor já aparecem na visão local)
   Object.entries(agrupar(cgDe)).forEach(([cargo, lista]) => {
     const setores = new Set(lista.map(stDe));
     if (setores.size < 2) return;
-    _dirIntervalos(_dirAusPorDia(lista, dias), nivelDe(lista.length))
-      .filter(iv => new Set([...iv.pessoas.values()].map(p => stDe(p.c))).size > 1)
-      .forEach(iv => al.push({ tipo: 'funcao', titulo: `${cargo} · todas as unidades`, cargo, n: lista.length, nSetores: setores.size, ...iv }));
+    const porDia = _dirAusPorDia(lista, dias), esc = { tipo: 'funcao', titulo: `${cargo} · todas as unidades`, cargo, nSetores: setores.size };
+    _dirIntervalos(porDia, nivelDe(lista.length)).filter(multiSetor).forEach(iv => al.push({ ...esc, n: lista.length, ...iv }));
+    avisosPend(lista, lista.length, porDia, esc, multiSetor);
   });
   return al.sort((a, b) => b.nivel - a.nivel || a.ini.localeCompare(b.ini));
 }
@@ -15229,6 +15257,7 @@ function _dirAlertaFrase(a) {
   const pv = prev ? `<span class="dpx-pv">${prev} previsto${prev > 1 ? 's' : ''}</span>` : '';
   if (a.tipo === 'unico') return `função com 1 pessoa · sem substituto ${per}${pv}`;
   const base = `${a.pico} de ${a.n} fora ao mesmo tempo ${per} (${Math.round(a.pico / a.n * 100)}%) · ${a.n - a.pico} trabalhando`;
+  if (a.tipo === 'pendente') return `se aprovada: ${base} · sem a solicitação: ${['sem alerta', 'Atenção', 'Crítico'][a.nivelAtual]}${pv}`;
   if (a.tipo === 'funcao') { const lojas = [...new Set([...a.pessoas.values()].map(p => p.c.setor).filter(Boolean))]; return `${base}${lojas.length ? ` · ${lojas.join(', ')}` : ''}${pv}`; }
   return `${base}${pv}`;
 }
@@ -15237,21 +15266,26 @@ function _dirRenderRiscos(cfg = {}) {
   const el = document.getElementById(cfg.wrapId || 'dirRiscos');
   if (!el) return;
   _dirAlertas = _dirCalcAlertas();
-  const graves = _dirAlertas.filter(a => a.nivel > 0), unicos = _dirAlertas.filter(a => a.tipo === 'unico');
-  const lbl = ['Sem substituto', 'Atenção', 'Crítico'], cls = ['in', 'a', 'c'], cor = ['#6366F1', '#F59E0B', '#EF4444'];
-  const linha = a => `<div class="dpx-al" onclick="_dirAbrirAlerta(${_dirAlertas.indexOf(a)})"><span class="dpx-al-b" style="background:${cor[a.nivel]}"></span><div style="min-width:0"><b>${a.titulo}</b><small>${_dirAlertaFrase(a)}</small></div><span class="dpx-pl ${cls[a.nivel]}">${lbl[a.nivel]}</span></div>`;
+  const graves = _dirAlertas.filter(a => a.nivel > 0), unicos = _dirAlertas.filter(a => a.tipo === 'unico'), pends = _dirAlertas.filter(a => a.tipo === 'pendente');
+  const linha = _dirAlertaLinha;
   const MAX = 5;
   el.innerHTML = `<div class="dpx-ct">${cfg.titulo || '🚨 Riscos para a operação'} <small>próximos 6 meses · Atenção a partir de ${_dirCfg.att}% e Crítico a partir de ${_dirCfg.crit}% da função ausente</small></div>
     ${graves.length ? graves.slice(0, MAX).map(linha).join('') : '<div class="dpx-vazio">✅ Nenhuma concentração de férias que comprometa as equipes nos próximos 6 meses.</div>'}
     ${graves.length > MAX ? `<button class="dpx-mais" onclick="_dirAbrirAlertas('graves')">Ver todos os ${graves.length} alertas</button>` : ''}
-    ${unicos.length ? `<button class="dpx-mais" style="display:block" onclick="_dirAbrirAlertas('unicos')">ℹ️ ${unicos.length} ${unicos.length === 1 ? 'período' : 'períodos'} em que uma função de 1 pessoa fica sem substituto</button>` : ''}`;
+    ${unicos.length ? `<button class="dpx-mais" style="display:block" onclick="_dirAbrirAlertas('unicos')">ℹ️ ${unicos.length} ${unicos.length === 1 ? 'período' : 'períodos'} em que uma função de 1 pessoa fica sem substituto</button>` : ''}
+    ${pends.length ? `<button class="dpx-mais" style="display:block" onclick="_dirAbrirAlertas('pendentes')">⏳ ${pends.length} ${pends.length === 1 ? 'solicitação pendente aumenta' : 'solicitações pendentes aumentam'} o risco se ${pends.length === 1 ? 'aprovada' : 'aprovadas'}</button>` : ''}`;
 }
 
 function _dirAbrirAlertas(tipo) {
-  const lista = _dirAlertas.filter(a => tipo === 'unicos' ? a.tipo === 'unico' : a.nivel > 0);
-  const lbl = ['Sem substituto', 'Atenção', 'Crítico'], cls = ['in', 'a', 'c'];
-  abrirDrawerGenerico(tipo === 'unicos' ? 'Funções sem substituto' : 'Riscos para a operação',
-    lista.map(a => `<div class="dpx-al" onclick="_dirAbrirAlerta(${_dirAlertas.indexOf(a)})"><span class="dpx-al-b" style="background:${['#6366F1','#F59E0B','#EF4444'][a.nivel]}"></span><div style="min-width:0"><b>${a.titulo}</b><small>${_dirAlertaFrase(a)}</small></div><span class="dpx-pl ${cls[a.nivel]}">${lbl[a.nivel]}</span></div>`).join(''));
+  const lista = _dirAlertas.filter(a => tipo === 'unicos' ? a.tipo === 'unico' : tipo === 'pendentes' ? a.tipo === 'pendente' : a.nivel > 0);
+  abrirDrawerGenerico(tipo === 'unicos' ? 'Funções sem substituto' : tipo === 'pendentes' ? 'Solicitações aguardando aprovação' : 'Riscos para a operação',
+    lista.map(_dirAlertaLinha).join(''));
+}
+
+// Linha de alerta (painel e drawer) — pendente usa selo neutro com o nível que teria se aprovada
+function _dirAlertaLinha(a) {
+  const lbl = ['Sem substituto', 'Atenção', 'Crítico'], cls = ['in', 'a', 'c'], cor = ['#6366F1', '#F59E0B', '#EF4444'], pd = a.tipo === 'pendente';
+  return `<div class="dpx-al" onclick="_dirAbrirAlerta(${_dirAlertas.indexOf(a)})"><span class="dpx-al-b" style="background:${pd ? '#94A3B8' : cor[a.nivel]}"></span><div style="min-width:0"><b>${pd ? '⏳ ' : ''}${a.titulo}</b><small>${_dirAlertaFrase(a)}</small></div><span class="dpx-pl ${pd ? 'p' : cls[a.nivel]}">${pd ? `Aguardando aprovação · ${lbl[a.nivelPrev]}` : lbl[a.nivel]}</span></div>`;
 }
 
 function _dirAbrirAlerta(i) {
@@ -15259,15 +15293,18 @@ function _dirAbrirAlerta(i) {
   if (!a) return;
   const pessoas = [...a.pessoas.values()].sort((x, y) => x.l.inicio.localeCompare(y.l.inicio));
   const pct = a.n ? Math.round(a.pico / a.n * 100) : 0;
+  const tp = a.tipo === 'pendente' ? a.escopo : a.tipo, lblN = ['sem alerta', 'Atenção', 'Crítico'];
   let sug = '';
-  if ((a.tipo === 'equipe' || a.tipo === 'funcao') && a.pico >= 2) {
+  if (a.tipo === 'pendente') {
+    sug = `<div class="dpx-sug">⏳ Se ${pessoas.filter(p => !p.l.aprovado).length > 1 ? 'as solicitações pendentes forem aprovadas' : 'a solicitação pendente for aprovada'}, a função passa de ${lblN[a.nivelAtual]} para ${lblN[a.nivelPrev]} de ${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)}. Avalie antes de aprovar.</div>`;
+  } else if ((tp === 'equipe' || tp === 'funcao') && a.pico >= 2) {
     const p2 = Math.round((a.pico - 1) / a.n * 100), nv = a.pico - 1 >= 2 && p2 >= _dirCfg.crit ? 'Crítico' : a.pico - 1 >= 2 && p2 >= _dirCfg.att ? 'Atenção' : 'sem alerta';
     sug = `<div class="dpx-sug">💡 Remanejar 1 das férias para fora de ${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)} reduz o pico para ${a.pico - 1} de ${a.n} (${p2}% · ${nv}).</div>`;
   } else if (a.tipo === 'unico') {
     sug = `<div class="dpx-sug">💡 Combine com o gestor quem cobre a função neste período.</div>`;
   }
   const kv = a.tipo === 'unico' ? `<span>👤 função com 1 pessoa</span>`
-    : `<span>👥 ${a.n} na função${a.tipo === 'funcao' ? ` · ${a.nSetores} unidades` : ''}</span><span>🏖️ ${a.pico} fora no pico (${_dirFmtD(a.picoDs)})</span><span>📉 ${pct}% ausentes</span><span>🔁 ${a.n - a.pico} trabalhando</span>`;
+    : `<span>👥 ${a.n} na função${tp === 'funcao' ? ` · ${a.nSetores} unidades` : ''}</span><span>🏖️ ${a.pico} fora no pico (${_dirFmtD(a.picoDs)})</span><span>📉 ${pct}% ausentes</span><span>🔁 ${a.n - a.pico} trabalhando</span>`;
   abrirDrawerGenerico(a.titulo, `<div class="dpx-rs">${kv}</div>
     ${_dirBloco(`🏖️ Quem está fora · ${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)}`, pessoas.map(({ c, l }) => {
       return _dirPessoaHtml(c, `${_dirFmtD(l.inicio)} a ${_dirFmtD(l.fim)}${l.aprovado ? '' : ' · previsto'}`, l.aprovado ? 's' : 'g');
@@ -15327,6 +15364,8 @@ function _dvRenderTimeline(cfg) {
   el.innerHTML = `<div class="dpx-gh"><div><div class="dpx-ct" style="margin:0">${cfg.titulo}</div><div class="dpx-gs">${pessoas.length} ${pessoas.length === 1 ? r1 : rN} · ${lin.length} com férias no período${todosConf.length ? ` · <b>⚠️ ${todosConf.length} ${todosConf.length === 1 ? 'conflito' : 'conflitos'}</b>` : ''}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${sel}<div class="dpx-seg">${seg}</div></div></div>
     ${cfg.avisos ? Object.entries(todosConf.reduce((g, a) => ((g[a.cargo] ||= []).push(a), g), {})).map(([cargo, as]) => `<div class="dpx-gal" style="cursor:default"><span>⚠️</span><div style="min-width:0"><b>${cargo} — ${as.length} ${as.length === 1 ? 'período' : 'períodos'} com sobreposição</b>
       ${as.sort((x, y) => x.ini.localeCompare(y.ini)).map(a => `<small class="dpx-gal-i" onclick="_dirAbrirAlerta(${_dirAlertas.indexOf(a)})">${a.ini === a.fim ? _dirFmtD(a.ini) : `${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)}`} · ${a.pico} de ${a.n} fora${a.tipo === 'equipe' ? ` em ${a.setor}` : ' (todas as unidades)'} · ${a.n - a.pico} trabalhando — ${[...a.pessoas.values()].map(p => `${p.c.nome.split(' ')[0]}${p.c.setor ? ` (${p.c.setor})` : ''}`).join(', ')}</small>`).join('')}</div></div>`).join('') : ''}
+    ${cfg.avisos ? _dirAlertas.filter(a => a.tipo === 'pendente' && noPer(a) && lin.some(x => a.pessoas.has(x.c.__key))).sort((x, y) => x.ini.localeCompare(y.ini)).map(a => `<div class="dpx-gal pd" onclick="_dirAbrirAlerta(${_dirAlertas.indexOf(a)})"><span>⏳</span><div style="min-width:0"><b>${a.cargo} — solicitação pendente: se aprovada, fica em ${['', 'Atenção', 'Crítico'][a.nivelPrev]}</b>
+      <small>${a.ini === a.fim ? _dirFmtD(a.ini) : `${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)}`} · ${a.pico} de ${a.n} fora${a.escopo === 'equipe' ? ` em ${a.setor}` : ' (todas as unidades)'} · ${a.n - a.pico} trabalhando — ${[...a.pessoas.values()].map(p => `${p.c.nome.split(' ')[0]}${p.l.aprovado ? '' : ' (pendente)'}`).join(', ')}</small></div></div>`).join('') : ''}
     ${lin.length ? `<div class="dpx-gg">
       <div></div><div class="dpx-ru" data-ru="${W}">${regua}</div>
       ${lin.map(({ c, ls }, i) => `${i === 0 || (lin[i - 1].c.cargo || '') !== (c.cargo || '') ? `<div class="dpx-gf">${c.cargo || 'Sem cargo'} <small>${lin.filter(x => (x.c.cargo || '') === (c.cargo || '')).length} de ${nFunc[c.cargo || 'Sem cargo']} com férias no período</small></div>` : ''}<div class="dpx-gn">${av(c)}<div><b>${c.nome}</b><small>${[c.cargo, c.setor].filter(Boolean).join(' · ')}</small></div></div>
