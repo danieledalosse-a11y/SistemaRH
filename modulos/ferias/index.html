@@ -1433,6 +1433,9 @@
   .dpx-nv-ano { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; }
   .dpx-nv-ano > div { border-radius:10px; padding:8px 4px; text-align:center; cursor:pointer; border:2px solid transparent; }
   .dpx-nv-ano > div.sel { border-color:#0F172A; } .dpx-nv-ano span { display:block; font-size:11px; font-weight:600; } .dpx-nv-ano b { display:block; font-size:18px; font-weight:700; } .dpx-nv-ano small { display:block; font-size:11px; }
+  .dpx-nv-yr { display:flex; align-items:center; gap:8px; margin:2px 0 8px; } .dpx-nv-yr b { font-size:15px; min-width:44px; text-align:center; color:var(--text); }
+  .dpx-nv-yr button { font:inherit; font-size:16px; width:30px; height:28px; border-radius:8px; border:1px solid var(--border); background:var(--surface); cursor:pointer; color:var(--text); }
+  .dpx-nv-yr a { font-size:12px; color:#0E7490; cursor:pointer; text-decoration:underline; } .dpx-nv-ano > div.hj { box-shadow:inset 0 0 0 2px #0E7490; }
   .dpx-nv-eq > div { display:flex; justify-content:space-between; align-items:center; padding:9px 4px; border-top:1px solid var(--border); font-size:13px; cursor:pointer; color:var(--text); }
   .dpx-nv-eq > div:hover { background:var(--bg); } .dpx-nv-eq i { width:9px; height:9px; border-radius:50%; display:inline-block; margin-right:8px; } .dpx-nv-eq small { color:var(--text-sec); font-size:12px; }
   .dpx-nv-cal { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
@@ -15491,7 +15494,9 @@ function _dvRenderConcentracao(wrapId, ctx) {
     // meses
     const h = new Date(HOJE + 'T12:00:00'), MESF = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
     const p2 = n => String(n).padStart(2, '0');
-    const meses = [...Array(12)].map((_, i) => { const d = new Date(h.getFullYear(), h.getMonth() + i, 1), n = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    // ano civil completo (Jan–Dez); abre no ano atual, setas trocam o ano
+    nav.ano ||= h.getFullYear();
+    const meses = [...Array(12)].map((_, i) => { const d = new Date(nav.ano, i, 1), n = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
       const ini = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-01`, fim = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(n)}`;
       return { ini, fim, n, ano: d.getFullYear(), mi: d.getMonth(), qtd: L.filter(x => x.ls.some(l => l.aprovado && l.inicio <= fim && l.fim >= ini)).length,
       dd: L.reduce((t, x) => t + x.ls.filter(l => l.aprovado && l.inicio <= fim && l.fim >= ini).reduce((u, l) => u + Math.round((new Date((l.fim < fim ? l.fim : fim) + 'T12:00:00') - new Date((l.inicio > ini ? l.inicio : ini) + 'T12:00:00')) / 864e5) + 1, 0), 0) }; });
@@ -15528,10 +15533,11 @@ function _dvRenderConcentracao(wrapId, ctx) {
     const titulo = nav.g === '*' ? 'Todas as equipes' : grupo ? grupo.rot.replace(/^\S+\s/, '') + (grupo.cidade && base.length ? ' · ' + grupo.cidade(base[0].setor) : '') : nav.g + (nav.f ? ' · ' + nav.f : '');
     // Ano: "Todas" = volume (custo previsto) · equipe/grupo = situação (azul sem conflito, amarelo atenção, vermelho crítico)
     const CORS = [['#E0F2FE', '#075985'], ['#FEF3C7', '#92400E'], ['#FEE2E2', '#991B1B']];
-    const faixa = `<div class="dpx-nv-ano">${meses.map((m, i) => { const nv = m.qtd ? nivelMes(L, m) : 0;
+    const trocaAno = d => `_dvNav['${wrapId}'].ano+=${d};_dvNav['${wrapId}'].mes=null;_dvNav['${wrapId}'].dia=null;_dvRenderConcentracao('${wrapId}')`;
+    const faixa = `<div class="dpx-nv-yr"><button onclick="${trocaAno(-1)}" title="Ano anterior">‹</button><b>${nav.ano}</b><button onclick="${trocaAno(1)}" title="Próximo ano">›</button>${nav.ano !== h.getFullYear() ? `<a onclick="_dvNav['${wrapId}'].ano=${h.getFullYear()};_dvNav['${wrapId}'].mes=null;_dvNav['${wrapId}'].dia=null;_dvRenderConcentracao('${wrapId}')">voltar para ${h.getFullYear()}</a>` : ''}</div><div class="dpx-nv-ano">${meses.map((m, i) => { const nv = m.qtd ? nivelMes(L, m) : 0;
       const [bg, fg] = nav.g === '*' ? cor(m.qtd, mx) : m.qtd ? CORS[nv] : ['#F1F5F9', '#94A3B8'];
       const sub = !m.qtd ? '—' : nav.g === '*' ? `${m.dd} dias${nv ? (nv === 2 ? ' · 🔴' : ' · 🟡') : ''}` : nv === 2 ? 'crítico' : nv === 1 ? 'atenção' : 'sem conflito';
-      return `<div class="${i === nav.mes ? 'sel' : ''}" style="background:${bg};color:${fg}" onclick="_dvNav['${wrapId}'].mes=${i === nav.mes ? 'null' : i};_dvNav['${wrapId}'].dia=null;_dvRenderConcentracao('${wrapId}')"><span>${MESF[m.mi].slice(0, 3)}${m.mi === 0 || i === 0 ? ` ${String(m.ano).slice(2)}` : ''}</span><b>${m.qtd}</b><small>${sub}</small></div>`; }).join('')}</div>`;
+      return `<div class="${i === nav.mes ? 'sel' : ''}${m.ini.slice(0, 7) === HOJE.slice(0, 7) ? ' hj' : ''}" style="background:${bg};color:${fg}" onclick="_dvNav['${wrapId}'].mes=${i === nav.mes ? 'null' : i};_dvNav['${wrapId}'].dia=null;_dvRenderConcentracao('${wrapId}')"><span>${MESF[m.mi].slice(0, 3)}</span><b>${m.qtd}</b><small>${sub}</small></div>`; }).join('')}</div>`;
 
     let corpo;
     if (!mes) {
