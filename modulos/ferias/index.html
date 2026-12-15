@@ -1426,6 +1426,20 @@
   .dpx-esc { display:flex; gap:4px; align-items:center; font-size:11px; color:var(--text-sec); margin:8px 0 14px; } .dpx-esc i { width:22px; height:10px; border-radius:3px; display:inline-block; }
   .dpx-cg { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:20px; }
   .dpx-st { font-size:13px; font-weight:700; color:var(--text); margin-bottom:8px; } .dpx-st small { font-weight:400; font-size:11.5px; color:var(--text-sec); margin-left:6px; }
+  .dpx-nv-l { font-size:11px; color:var(--text-sec); font-weight:600; margin:2px 0 6px; }
+  .dpx-nv-row { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .dpx-nv-ch { font:inherit; font-size:12px; padding:5px 12px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--text); cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+  .dpx-nv-ch.on { background:#0F172A; color:#fff; border-color:#0F172A; } .dpx-nv-ch i { width:8px; height:8px; border-radius:50%; display:inline-block; }
+  .dpx-nv-eq > div { display:flex; justify-content:space-between; align-items:center; padding:9px 4px; border-top:1px solid var(--border); font-size:13px; cursor:pointer; color:var(--text); }
+  .dpx-nv-eq > div:hover { background:var(--bg); } .dpx-nv-eq i { width:9px; height:9px; border-radius:50%; display:inline-block; margin-right:8px; } .dpx-nv-eq small { color:var(--text-sec); font-size:12px; }
+  .dpx-nv-cal { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+  .dpx-nv-cal .h { font-size:11px; color:var(--text-sec); text-align:center; font-weight:600; }
+  .dpx-nv-cal .d { border-radius:8px; min-height:58px; padding:4px 6px; font-size:11px; line-height:1.35; cursor:pointer; overflow:hidden; color:var(--text); }
+  .dpx-nv-cal .d b { display:block; font-size:12px; } .dpx-nv-cal .d span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dpx-nv-cal .d span.p { color:#94A3B8; font-style:italic; } .dpx-nv-cal .d em { font-style:normal; color:var(--text-sec); font-weight:600; }
+  .dpx-nv-cal .d.hj { outline:2px solid #0F172A; outline-offset:-2px; } .dpx-nv-cal .d.sl { outline:2px solid #0E7490; outline-offset:-2px; }
+  .dpx-nv-av { margin-top:10px; padding:9px 12px; border-radius:8px; font-size:12px; } .dpx-nv-av.n2 { background:#FEE2E2; color:#991B1B; } .dpx-nv-av.n1 { background:#FEF3C7; color:#92400E; }
+  .dpx-nv-ob { margin-top:10px; font-size:12px; color:var(--text-sec); }
   .dpx-cal { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
   .dpx-cal .h { font-size:11px; color:var(--text-sec); text-align:center; font-weight:600; }
   .dpx-cal .d { border-radius:8px; height:42px; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:12px; font-weight:600; cursor:pointer; }
@@ -7823,8 +7837,8 @@ function renderAnalytics() {
       <div id="dashAnoWrap"></div>
     </div>
 
-    <!-- Calendário + Ausentes por setor — dois cards lado a lado -->
-    <div style="display:flex;gap:16px;margin-bottom:10px;align-items:stretch">
+    <!-- Calendário + Ausentes por setor — 15/12: oculto (substituído pelo calendário por equipe no fim); código mantido até fim dos testes -->
+    <div style="display:none;gap:16px;margin-bottom:10px;align-items:stretch">
       <div class="an-card" style="flex:0 0 calc(50% - 8px);width:calc(50% - 8px);overflow:hidden">
         <div class="an-cal-card-hdr">
           <span class="an-cal-card-hdr-title">Calendário de férias</span>
@@ -15422,57 +15436,141 @@ const _dvConflitosDe = c => _dirAlertas.filter(a => a.nivel > 0 && (a.tipo === '
 const _dirRenderGerentes = () => _dvRenderTimeline({ wrapId: 'dirGerentes', titulo: '👔 Férias dos gerentes', rotulo: ['gerente', 'gerentes'], filtro: _dirEhGerente,
   conflitos: _dvConflitosDe, avisos: true });
 
-// ─── Calendário de concentração (12 meses + dia a dia do mês escolhido + por função) ───
+// ─── Calendário de concentração — navegação Equipe → Função (15/12/2026) ───
 // Mesma função no Gestor (gdvConc), Diretoria (dirConc) e Dashboard do RH (dashConc).
 // ctx: contexto de dados do painel (_DV_GES/_DV_DIR/_DV_RH), guardado por wrapId para os cliques.
-// Números e cores contam só férias aprovadas; o detalhe do dia também lista pendentes (etiqueta "pendente").
+// Regra: a comparação é sempre DENTRO da equipe (setor do cadastro) e da função — nunca entre equipes.
+// Grupos de cobertura (_DV_GRUPOS): pessoas de setores diferentes que se cobrem (comparadas juntas, por cidade).
+// Cores/alertas contam só férias aprovadas; pedidos pendentes aparecem com o nome em cinza/itálico.
 let _dvConcMes = null;
-const _dvConcCtx = {};
+const _dvConcCtx = {}, _dvNav = {};
 const _DV_RH = { colabs: () => COLABORADORES.filter(c => c.ativo !== false), lancs: _DV_DIR.lancs, abre: true };
+// Para criar outro grupo: acrescentar uma linha. cidade(setor) separa quem não se cobre (outra cidade).
+const _dvCidadeSetor = s => /^(pvai|paranava)/i.test(s || '') ? 'Paranavaí' : /^porto rico/i.test(s || '') ? 'Porto Rico' : 'Maringá';
+const _DV_GRUPOS = [
+  { id: 'gestores',  rot: '👔 Gestores',  filtro: c => _dirEhGerente(c) },
+  { id: 'zeladoria', rot: '🧹 Zeladoria', filtro: c => /^zelador/i.test(c.cargo || ''), cidade: _dvCidadeSetor },
+];
+const _dvEsc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const _dvNivel = (aus, n) => aus >= 2 && aus / n * 100 >= _dirCfg.crit ? 2 : aus >= 2 && aus / n * 100 >= _dirCfg.att ? 1 : 0;
+
 function _dvRenderConcentracao(wrapId, ctx) {
   const el = document.getElementById(wrapId);
   if (!el) return;
   const _dvAnt = _dv;   // restaurado no fim: não altera o contexto dos outros painéis
-  _dv = _dvConcCtx[wrapId] = ctx || _dvConcCtx[wrapId] || _dv;
-  const colabs = _dv.colabs(), L = colabs.map(c => ({ c, ls: _dirLancsAtivos(c).filter(l => l.aprovado) }));
-  const h = new Date(HOJE + 'T12:00:00'), MESF = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-  const p2 = n => String(n).padStart(2, '0');
-  const meses = [...Array(12)].map((_, i) => { const d = new Date(h.getFullYear(), h.getMonth() + i, 1), n = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-    const ini = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-01`, fim = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(n)}`;
-    return { ini, fim, n, ano: d.getFullYear(), mi: d.getMonth(), qtd: L.filter(x => x.ls.some(l => l.inicio <= fim && l.fim >= ini)).length }; });
-  const mx = Math.max(1, ...meses.map(m => m.qtd));
-  const cor = (v, max) => { const t = v / max; return !v ? ['#F1F5F9', '#64748B'] : t > .8 ? ['#164E63', '#fff'] : t > .6 ? ['#0E7490', '#fff'] : t > .4 ? ['#22D3EE', '#083344'] : t > .2 ? ['#A5F3FC', '#083344'] : ['#ECFEFF', '#155E75']; };
-  if (_dvConcMes == null || _dvConcMes >= 12) _dvConcMes = meses.reduce((bi, m, i) => m.qtd > meses[bi].qtd ? i : bi, 0);
-  const sel = meses[_dvConcMes];
-  // dia a dia
-  const porDia = [...Array(sel.n)].map((_, k) => { const ds = `${sel.ini.slice(0, 8)}${p2(k + 1)}`; return { ds, aus: L.filter(x => x.ls.some(l => l.inicio <= ds && l.fim >= ds)) }; });
-  const mxD = Math.max(1, ...porDia.map(d => d.aus.length)), first = (new Date(sel.ano, sel.mi, 1).getDay() + 6) % 7;
-  const cal = ['S','T','Q','Q','S','S','D'].map(x => `<div class="h">${x}</div>`).join('') + '<div></div>'.repeat(first) +
-    porDia.map((d, k) => { const [bg, fg] = cor(d.aus.length, mxD); return `<div class="d${d.ds === HOJE ? ' hj' : ''}" style="background:${bg};color:${fg}" title="${d.aus.length} em férias" onclick="_dvConcDia('${wrapId}','${d.ds}')">${k + 1}<small>${d.aus.length || ''}</small></div>`; }).join('');
-  // por função: pico de % da função fora no mês
-  const fn = {};
-  colabs.forEach(c => { const k = c.cargo || 'Sem cargo'; (fn[k] ||= { n: 0, pico: 0 }).n++; });
-  porDia.forEach(d => { const cnt = {}; d.aus.forEach(x => { const k = x.c.cargo || 'Sem cargo'; cnt[k] = (cnt[k] || 0) + 1; }); Object.entries(cnt).forEach(([k, v]) => { fn[k].pico = Math.max(fn[k].pico, v); }); });
-  const fns = Object.entries(fn).filter(([, v]) => v.pico).map(([k, v]) => ({ k, ...v, p: Math.round(v.pico / v.n * 100) })).sort((a, b) => (b.pico >= 2) - (a.pico >= 2) || b.p - a.p || b.pico - a.pico).slice(0, 8);
-  // Mesma regra dos Riscos: Atenção/Crítico só com 2 ou mais pessoas fora (função de 1 pessoa não pinta)
-  const cf = (p, n) => n >= 2 && p >= _dirCfg.crit ? '#EF4444' : n >= 2 && p >= _dirCfg.att ? '#F59E0B' : '#0E7490';
-  el.innerHTML = `<div class="dpx-ct">🗓️ Quando a equipe sai de férias <small>pessoas em férias em cada mês · clique para ver o mês</small></div>
-    <div class="dpx-hm">${meses.map((m, i) => { const [bg, fg] = cor(m.qtd, mx); return `<div class="${i === _dvConcMes ? 'sel' : ''}" style="background:${bg};color:${fg}" onclick="_dvConcMes=${i};_dvRenderConcentracao('${wrapId}')"><span>${MESF[m.mi].slice(0, 3)}${m.mi === 0 || i === 0 ? ` ${String(m.ano).slice(2)}` : ''}</span><b>${m.qtd}</b></div>`; }).join('')}</div>
-    <div class="dpx-esc">menos <i style="background:#ECFEFF"></i><i style="background:#A5F3FC"></i><i style="background:#22D3EE"></i><i style="background:#0E7490"></i><i style="background:#164E63"></i> mais</div>
-    <div class="dpx-cg">
-      <div><div class="dpx-st">${MESF[sel.mi]} ${sel.ano} · dia a dia <small>nº de pessoas em férias · clique no dia</small></div><div class="dpx-cal">${cal}</div></div>
-      <div><div class="dpx-st">Por função no mês <small>maior % da função fora no mesmo dia</small></div>
-        ${fns.length ? `<div class="dpx-fn">${fns.map(f => `<div><span title="${f.k}">${f.k}</span><i><em style="width:${f.p}%;background:${cf(f.p, f.pico)}"></em></i><b>${f.pico}/${f.n}</b></div>`).join('')}</div>` : '<div class="dpx-vazio">Ninguém em férias neste mês.</div>'}</div>
-    </div>`;
-  _dv = _dvAnt;
+  try {
+    _dv = _dvConcCtx[wrapId] = ctx || _dvConcCtx[wrapId] || _dv;
+    const nav = _dvNav[wrapId] ||= { g: null, f: '', dia: null };
+    const todos = _dv.colabs();
+    const setores = [...new Set(todos.map(c => c.setor || 'Sem setor'))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const grupos = _dv.abre ? _DV_GRUPOS.filter(g => todos.some(g.filtro)) : [];
+    if (nav.g == null || (!nav.g.startsWith('g:') && nav.g !== '*' && !setores.includes(nav.g)) || (nav.g.startsWith('g:') && !grupos.some(g => 'g:' + g.id === nav.g)))
+      nav.g = setores.length === 1 ? setores[0] : '*';
+    const grupo = nav.g.startsWith('g:') ? grupos.find(g => 'g:' + g.id === nav.g) : null;
+
+    // pessoas da seleção + unidades de comparação (equipe+função, ou grupo+cidade)
+    let base = nav.g === '*' ? todos : grupo ? todos.filter(grupo.filtro) : todos.filter(c => (c.setor || 'Sem setor') === nav.g);
+    let outrasCid = [];
+    if (grupo?.cidade) {
+      const porCid = {}; base.forEach(c => (porCid[grupo.cidade(c.setor)] ||= []).push(c));
+      const cids = Object.entries(porCid).sort((a, b) => b[1].length - a[1].length);
+      base = cids[0]?.[1] || [];
+      outrasCid = cids.slice(1);
+    }
+    const unid = c => grupo ? 'g' : (c.setor || 'Sem setor') + '|' + (c.cargo || 'Sem cargo');
+    const funcs = grupo || nav.g === '*' ? [] : [...new Set(base.map(c => c.cargo || 'Sem cargo'))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    if (nav.f && !funcs.includes(nav.f)) nav.f = '';
+    const sel = nav.f ? base.filter(c => (c.cargo || 'Sem cargo') === nav.f) : base;
+    const tam = {}; todos.forEach(c => { tam[unid(c)] = (tam[unid(c)] || 0) + 1; });
+    if (grupo) tam.g = base.length;
+    const L = sel.map(c => ({ c, ls: _dirLancsAtivos(c) }));
+
+    // meses
+    const h = new Date(HOJE + 'T12:00:00'), MESF = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+    const p2 = n => String(n).padStart(2, '0');
+    const meses = [...Array(12)].map((_, i) => { const d = new Date(h.getFullYear(), h.getMonth() + i, 1), n = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      const ini = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-01`, fim = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(n)}`;
+      return { ini, fim, n, ano: d.getFullYear(), mi: d.getMonth(), qtd: L.filter(x => x.ls.some(l => l.aprovado && l.inicio <= fim && l.fim >= ini)).length }; });
+    const mx = Math.max(1, ...meses.map(m => m.qtd));
+    const cor = (v, max) => { const t = v / max; return !v ? ['#F1F5F9', '#64748B'] : t > .8 ? ['#164E63', '#fff'] : t > .6 ? ['#0E7490', '#fff'] : t > .4 ? ['#22D3EE', '#083344'] : t > .2 ? ['#A5F3FC', '#083344'] : ['#ECFEFF', '#155E75']; };
+    if (_dvConcMes == null || _dvConcMes >= 12) _dvConcMes = meses.reduce((bi, m, i) => m.qtd > meses[bi].qtd ? i : bi, 0);
+    const mes = meses[_dvConcMes];
+    const dias = [...Array(mes.n)].map((_, k) => `${mes.ini.slice(0, 8)}${p2(k + 1)}`);
+
+    // nível de um conjunto de pessoas num dia (pior unidade; só aprovadas)
+    const nivelDia = (lst, ds) => { const cnt = {}; lst.forEach(x => { if (x.ls.some(l => l.aprovado && l.inicio <= ds && l.fim >= ds)) { const u = unid(x.c); cnt[u] = (cnt[u] || 0) + 1; } });
+      let r = { nv: 0 }; Object.entries(cnt).forEach(([u, v]) => { const nv = _dvNivel(v, tam[u] || v); if (nv > r.nv || (nv && nv === r.nv && v > r.v)) r = { nv, u, v, n: tam[u] || v }; }); return r; };
+    const nivelMes = lst => Math.max(0, ...dias.map(ds => nivelDia(lst, ds).nv));
+    const CORN = ['#16A34A', '#F59E0B', '#EF4444'];
+    const chip = (rot, on, click, nv) => `<button class="dpx-nv-ch${on ? ' on' : ''}" onclick="${click}">${nv != null ? `<i style="background:${CORN[nv]}"></i>` : ''}${rot}</button>`;
+    const ir = (g, f) => `_dvNav['${wrapId}'].g=${JSON.stringify(g).replace(/"/g, '&quot;')};_dvNav['${wrapId}'].f=${JSON.stringify(f).replace(/"/g, '&quot;')};_dvNav['${wrapId}'].dia=null;_dvRenderConcentracao('${wrapId}')`;
+    const Lde = lst => lst.map(c => ({ c, ls: _dirLancsAtivos(c) }));
+
+    // linha 1: equipes (+ grupos)
+    let topo = '';
+    if (setores.length > 1 || grupos.length) {
+      topo += `<div class="dpx-nv-l">Equipe</div><div class="dpx-nv-row">${chip('Todas', nav.g === '*', ir('*', ''))}` +
+        setores.map(s => chip(_dvEsc(s), nav.g === s, ir(s, ''), nivelMes(Lde(todos.filter(c => (c.setor || 'Sem setor') === s))))).join('') +
+        grupos.map(g => chip(g.rot, nav.g === 'g:' + g.id, ir('g:' + g.id, ''))).join('') + '</div>';
+    }
+    if (funcs.length > 1) {
+      topo += `<div class="dpx-nv-l">Função</div><div class="dpx-nv-row">${chip('Todas', !nav.f, ir(nav.g, ''))}` +
+        funcs.map(f => chip(_dvEsc(f), nav.f === f, ir(nav.g, f), nivelMes(Lde(base.filter(c => (c.cargo || 'Sem cargo') === f))))).join('') + '</div>';
+    }
+
+    const titulo = nav.g === '*' ? 'Todas as equipes' : grupo ? grupo.rot.replace(/^\S+\s/, '') + (grupo.cidade && base.length ? ' · ' + grupo.cidade(base[0].setor) : '') : nav.g + (nav.f ? ' · ' + nav.f : '');
+    const faixa = `<div class="dpx-hm">${meses.map((m, i) => { const [bg, fg] = cor(m.qtd, mx); return `<div class="${i === _dvConcMes ? 'sel' : ''}" style="background:${bg};color:${fg}" onclick="_dvConcMes=${i};_dvNav['${wrapId}'].dia=null;_dvRenderConcentracao('${wrapId}')"><span>${MESF[m.mi].slice(0, 3)}${m.mi === 0 || i === 0 ? ` ${String(m.ano).slice(2)}` : ''}</span><b>${m.qtd}</b></div>`; }).join('')}</div>`;
+
+    let corpo;
+    if (nav.g === '*') {
+      // resumo: uma linha por equipe com o pico do mês e a situação
+      const linhas = setores.map(s => { const lst = Lde(todos.filter(c => (c.setor || 'Sem setor') === s));
+        const pico = Math.max(0, ...dias.map(ds => lst.filter(x => x.ls.some(l => l.aprovado && l.inicio <= ds && l.fim >= ds)).length));
+        return { s, n: lst.length, pico, nv: nivelMes(lst) }; }).sort((a, b) => b.nv - a.nv || b.pico - a.pico || a.s.localeCompare(b.s, 'pt-BR'));
+      corpo = `<div class="dpx-st">${MESF[mes.mi]} ${mes.ano} · situação das equipes <small>maior nº de pessoas fora no mesmo dia · clique para abrir</small></div>
+        <div class="dpx-nv-eq">${linhas.map(x => `<div onclick="${ir(x.s, '')}"><span><i style="background:${CORN[x.nv]}"></i>${_dvEsc(x.s)}</span><small>${x.pico ? `${x.pico} de ${x.n} fora no pico` : 'ninguém fora'} ›</small></div>`).join('')}</div>`;
+    } else {
+      // calendário com nomes (até 2 + "+N"); clique no dia lista todos embaixo
+      const prim = {}; sel.forEach(c => { const p = (c.nome || '').toLowerCase().split(' ')[0]; prim[p] = (prim[p] || 0) + 1; });
+      const curto = c => { const w = (c.nome || '').toLowerCase().split(' ').filter(Boolean).map(x => x[0].toUpperCase() + x.slice(1)); return prim[(w[0] || '').toLowerCase()] > 1 && w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}.` : w[0] || ''; };
+      const first = (new Date(mes.ano, mes.mi, 1).getDay() + 6) % 7;
+      const cal = ['S','T','Q','Q','S','S','D'].map(x => `<div class="h">${x}</div>`).join('') + '<div></div>'.repeat(first) +
+        dias.map((ds, k) => {
+          const q = L.map(x => ({ c: x.c, l: x.ls.find(l => l.inicio <= ds && l.fim >= ds) })).filter(x => x.l).sort((a, b) => b.l.aprovado - a.l.aprovado);
+          const nv = nivelDia(L, ds).nv, nAp = q.filter(x => x.l.aprovado).length;
+          const bg = nv === 2 ? '#FEE2E2' : nv === 1 ? '#FEF3C7' : nAp ? '#E0F2FE' : '#F8FAFC';
+          const nomes = q.slice(0, 2).map(x => `<span class="${x.l.aprovado ? '' : 'p'}">${_dvEsc(curto(x.c))}</span>`).join('') + (q.length > 2 ? `<em>+${q.length - 2}</em>` : '');
+          return `<div class="d${ds === HOJE ? ' hj' : ''}${ds === nav.dia ? ' sl' : ''}" style="background:${bg}" onclick="_dvConcDia('${wrapId}','${ds}')"><b>${k + 1}</b>${nomes}</div>`;
+        }).join('');
+      // alertas do mês nesta seleção (intervalos com nível > 0)
+      const avisos = []; let cur = null;
+      dias.forEach(ds => { const r = nivelDia(L, ds); if (r.nv && cur && cur.nv === r.nv && cur.u === r.u) { cur.fim = ds; cur.v = Math.max(cur.v, r.v); } else { if (cur) avisos.push(cur); cur = r.nv ? { ...r, ini: ds, fim: ds } : null; } });
+      if (cur) avisos.push(cur);
+      const temPend = L.some(x => x.ls.some(l => !l.aprovado && l.inicio <= mes.fim && l.fim >= mes.ini));
+      let lista = '';
+      if (nav.dia) {
+        const it = L.map(x => ({ c: x.c, l: x.ls.find(l => l.inicio <= nav.dia && l.fim >= nav.dia) })).filter(x => x.l);
+        const nAp = it.filter(x => x.l.aprovado).length, nPd = it.length - nAp;
+        lista = _dirBloco(`🏖️ ${_dirFmtD(nav.dia)} · ${nAp} de ${sel.length} em férias${nPd ? ` · ${nPd} ${nPd === 1 ? 'pedido pendente' : 'pedidos pendentes'}` : ''}`,
+          it.map(({ c, l }) => _dirPessoaHtml(c, `${_dirFmtD(l.inicio)} a ${_dirFmtD(l.fim)}${l.aprovado ? '' : ' · aguardando aprovação'}`, l.aprovado ? 's' : 'g')), 'Ninguém em férias neste dia.');
+      }
+      corpo = `<div class="dpx-st">${MESF[mes.mi]} ${mes.ano} · ${_dvEsc(titulo)} <small>${sel.length} ${sel.length === 1 ? 'pessoa' : 'pessoas'} · clique no dia para ver todos${temPend ? ' · <i style="color:#94A3B8">nome em cinza = aguardando aprovação</i>' : ''}</small></div>
+        <div class="dpx-nv-cal">${cal}</div>
+        ${avisos.map(a => `<div class="dpx-nv-av n${a.nv}">${a.nv === 2 ? '🔴 Crítico' : '🟡 Atenção'} de ${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)}: ${grupo ? '' : _dvEsc(a.u.split('|')[1]) + ' — '}${a.v} de ${a.n} fora ao mesmo tempo.</div>`).join('')}
+        ${outrasCid.length ? `<div class="dpx-nv-ob">${outrasCid.map(([cid, l]) => `${_dvEsc(cid)}: ${l.length} ${l.length === 1 ? 'pessoa' : 'pessoas'}`).join(' · ')} — outra cidade, sem cobertura com este grupo.</div>` : ''}
+        ${lista ? `<div style="margin-top:12px">${lista}</div>` : ''}`;
+    }
+    el.innerHTML = `<div class="dpx-ct">🗓️ Quando a equipe sai de férias <small>escolha a equipe e a função · a comparação é sempre dentro da equipe</small></div>
+      ${topo}${faixa}
+      <div class="dpx-esc">menos <i style="background:#ECFEFF"></i><i style="background:#A5F3FC"></i><i style="background:#22D3EE"></i><i style="background:#0E7490"></i><i style="background:#164E63"></i> mais</div>
+      <div>${corpo}</div>`;
+  } finally { _dv = _dvAnt; }
 }
+// Clique no dia: lista completa embaixo do calendário (clicar de novo fecha)
 function _dvConcDia(wrapId, ds) {
-  const it = [], _dvAnt = _dv;
-  _dv = _dvConcCtx[wrapId] || _dv;
-  _dv.colabs().forEach(c => { const l = _dirLancsAtivos(c).find(l => l.inicio <= ds && l.fim >= ds); if (l) it.push({ c, l }); });
-  const nAp = it.filter(x => x.l.aprovado).length, nPd = it.length - nAp;
-  abrirDrawerGenerico(`Em férias em ${ds.slice(8, 10)}/${ds.slice(5, 7)}/${ds.slice(0, 4)}`, _dirBloco(`🏖️ ${nAp} em férias${nPd ? ` · ${nPd} ${nPd === 1 ? 'pedido pendente' : 'pedidos pendentes'}` : ''}`, it.map(({ c, l }) => _dirPessoaHtml(c, `${_dirFmtD(l.inicio)} a ${_dirFmtD(l.fim)}${l.aprovado ? '' : ' · pendente'}`, l.aprovado ? 's' : 'g')), 'Ninguém em férias neste dia.'));
-  _dv = _dvAnt;
+  const nav = _dvNav[wrapId] ||= { g: null, f: '', dia: null };
+  nav.dia = nav.dia === ds ? null : ds;
+  _dvRenderConcentracao(wrapId);
 }
 
 // ─── Dashboard do Gestor (nova): cards, destaques, riscos, concentração, linha do tempo ───
@@ -15996,11 +16094,11 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="dpx-kpis" id="dirPnlCards"></div>
       <div class="dpx-ins" id="dirDestaques"></div>
       <div class="dpx-card" id="dirRiscos" style="margin-bottom:16px;"></div>
-      <div class="dpx-card" id="dirGerentes" style="margin-bottom:16px;"></div>
+      <div class="dpx-card" id="dirGerentes" style="margin-bottom:16px;" hidden></div><!-- 15/12: substituído pelo botão Gestores do calendário; código mantido até fim dos testes -->
       <div class="dpx-card" id="dirConc" style="margin-bottom:16px;"></div>
-      <div class="dpx-g2">
+      <div class="dpx-g2" style="grid-template-columns:1fr">
         <div class="dpx-card" id="dirAcoes"></div>
-        <div class="dpx-card" id="dirCobertura"></div>
+        <div class="dpx-card" id="dirCobertura" hidden></div><!-- 15/12: oculto (calendário por equipe cobre); código mantido até fim dos testes -->
       </div>
       <!-- Gráfico comparativo de férias por ano — usa renderDashAnoChart() (fonte única) -->
       <div class="dir-card" style="margin-bottom:22px;">
