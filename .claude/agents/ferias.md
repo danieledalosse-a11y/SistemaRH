@@ -5136,3 +5136,10 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - Listas informativas (em férias hoje, saídas 30 dias, barras tracejadas) continuam mostrando pendentes.
 - Risco de dobra: NÃO mudou. `isRiscoDobra` é função única usada por lista RH, filtros, Dashboard e Diretoria; considera só colaboradores ativos (c.ativo, contratos antigos com outra matrícula ficam fora) e só lançamentos oficiais. Ao analisar com harness, SEMPRE filtrar `c.ativo !== false` (erro de análise do caso Fagner, matrícula antiga 119).
 - Item 3 (dobra com 3 situações) não muda ninguém hoje — reavaliar com a usuária. Próximo: Etapa 2 (calendário de concentração).
+
+## Etapa 2 — calendário de concentração em todos os perfis (15/12/2026 — publicado a1ebf7b)
+- `_dvRenderConcentracao(wrapId, ctx)` única: Gestor `gdvConc` (_DV_GES), Diretoria `dirConc` (_DV_DIR, abaixo de Férias dos gerentes), Dashboard do RH `dashConc` (_DV_RH = COLABORADORES ativos, bloco no FINAL do renderAnalytics, em try/catch). Contexto guardado em `_dvConcCtx[wrapId]` para os cliques; `_dv` é restaurado ao fim (não interfere nos outros painéis).
+- Conta só aprovadas; `_dvConcDia` mostra "N em férias · M pedidos pendentes".
+- Por função: cor Atenção/Crítico só com pico >= 2 (função de 1 pessoa não pinta).
+- `_dirCarregarCfg()` = loader único de param_ferias_config (Diretoria recarrega sempre; RH carrega uma vez).
+- Nada removido: Calendário antigo, Mapa anual e Cobertura por setor aguardam validação da usuária para decidir retirada.
