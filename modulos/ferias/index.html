@@ -15335,7 +15335,7 @@ function _dirRenderRiscos(cfg = {}) {
   el.innerHTML = `<div class="dpx-ct">${cfg.titulo || '🚨 Riscos para a operação'} <small>próximos 6 meses · Atenção a partir de ${_dirCfg.att}% e Crítico a partir de ${_dirCfg.crit}% da função ausente</small></div>
     ${graves.length ? graves.slice(0, MAX).map(linha).join('') : '<div class="dpx-vazio">✅ Nenhuma concentração de férias que comprometa as equipes nos próximos 6 meses.</div>'}
     ${graves.length > MAX ? `<button class="dpx-mais" onclick="_dirAbrirAlertas('graves')">Ver todos os ${graves.length} alertas</button>` : ''}
-    ${unicos.length ? `<button class="dpx-mais" style="display:block" onclick="_dirAbrirAlertas('unicos')">ℹ️ ${unicos.length} ${unicos.length === 1 ? 'período' : 'períodos'} em que uma função de 1 pessoa fica sem substituto</button>` : ''}
+    ${''/* 15/12: lista 'funções sem substituto' retirada — vira etiqueta no detalhe do dia e do alerta */}
     ${pends.length ? `<button class="dpx-mais" style="display:block" onclick="_dirAbrirAlertas('pendentes')">⏳ ${pends.length} ${pends.length === 1 ? 'solicitação pendente aumenta' : 'solicitações pendentes aumentam'} o risco se ${pends.length === 1 ? 'aprovada' : 'aprovadas'}</button>` : ''}`;
 }
 
@@ -15496,6 +15496,10 @@ const _dvUnidade = st => { const s = (st || 'Sem setor').trim(); if (/^(pvai|par
   return s.replace(/\s+(adm|administrativo|vendas)$/i, '').trim() || s; };
 // Cor da unidade = mesma tabela do relatório de férias (_corSetor / _SETOR_CORES)
 const _dvCorUnidade = u => _corSetor(/^paranava/i.test(u) ? 'pvai' : /^e-?commerce/i.test(u) ? 'e-commerce' : u);
+// Única pessoa da função na equipe (pelo cadastro) — etiqueta informativa, não é alerta.
+// Zeladora e gerentes ficam de fora: já são analisados nos grupos Zeladoria e Gestores.
+const _dvSemSubst = (c, tam) => !_dirEhGerente(c) && !/^zelador/i.test(c.cargo || '') && (tam[(c.setor || 'Sem setor') + '|' + _dvGrupoFuncao(c.cargo)] || 1) === 1;
+const _dvTagSemSubst = (c, tam) => _dvSemSubst(c, tam) ? ' · sem substituto na função' : '';
 const _dvEsc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const _dvNivel = (aus, n) => aus >= 2 && aus / n * 100 >= _dirCfg.crit ? 2 : aus >= 2 && aus / n * 100 >= _dirCfg.att ? 1 : 0;
 
@@ -15630,7 +15634,7 @@ function _dvRenderConcentracao(wrapId, ctx) {
         const it = L.map(x => ({ c: x.c, l: x.ls.find(l => l.inicio <= nav.dia && l.fim >= nav.dia) })).filter(x => x.l);
         const nAp = it.filter(x => x.l.aprovado).length, nPd = it.length - nAp;
         lista = _dirBloco(`🏖️ ${_dirFmtD(nav.dia)} · ${nAp} de ${nTot} em férias${nPd ? ` · ${nPd} ${nPd === 1 ? 'pedido pendente' : 'pedidos pendentes'}` : ''}`,
-          it.map(({ c, l }) => _dirPessoaHtml(c, `${_dirFmtD(l.inicio)} a ${_dirFmtD(l.fim)}${l.aprovado ? '' : ' · aguardando aprovação'}`, l.aprovado ? 's' : 'g')), 'Ninguém em férias neste dia.');
+          it.map(({ c, l }) => _dirPessoaHtml(c, `${_dirFmtD(l.inicio)} a ${_dirFmtD(l.fim)}${l.aprovado ? '' : ' · aguardando aprovação'}${_dvTagSemSubst(c, tam)}`, l.aprovado ? 's' : 'g')), 'Ninguém em férias neste dia.');
       }
       corpo = `<div class="dpx-st">${MESF[mes.mi]} ${mes.ano} · ${_dvEsc(titulo)} <small>${nTot} ${nTot === 1 ? 'pessoa' : 'pessoas'} na equipe · clique no dia para ver todos${temPend ? ' · <i style="color:#94A3B8">nome em cinza = aguardando aprovação</i>' : ''}</small></div>
         <div class="dpx-nv-cal">${cal}</div>
