@@ -5169,3 +5169,11 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
   Motivo: COLABORADORES nasce dos registros de férias; recém-admitidos sem férias ficavam fora (Matriz Vendas 26 em vez de 35; CD motoristas 14 em vez de 20).
   Usado em `_dirCalcAlertas` (n e duplas) e no calendário ("N pessoas na equipe").
 - `colaboradores.ativo` agora = `(data_demissao IS NULL)` por trigger `trg_colaboradores_sync_ativo` (migration 163; backup `backup_163_colaboradores_ativo` com RLS). Antes, o desligamento gravava só data_demissao e 19 desligados ficavam ativo=true (afetava visão RH/admin de equipe do Férias, D&P, busca de indicador e checagem de matrícula do Cadastro). Não era erro de operação dos usuários.
+
+## 15/12/2026 — Calendário por unidade e funções pelo cadastro
+- Botões de **Unidade** (`_dvUnidade(setor)`: tira sufixo Adm/Vendas; Pvai→Paranavaí, SDI→Sarandi). `nav.g = 'u:<Unidade>'` = unidade inteira; unidade com 1 setor vai direto ao setor.
+- Linha "Setor da unidade" (Todos · Adm · Vendas) quando a unidade tem 2+ setores; rótulo curto = setor sem a 1ª palavra.
+- Cor do botão = `_dvCorUnidade(u)` → `_corSetor` / `_SETOR_CORES` (mesma tabela do relatório de férias; aliases Paranavaí→'pvai', Ecommerce→'e-commerce'). Bolinha de situação com borda branca.
+- Alertas não mudam com a unidade: `unid` continua setor|grupo de função.
+- Funções da equipe vêm de `tam` (cadastro ∪ lista), não só de quem tem férias; linha de funções aparece com 1+ função. Tamanho de grupo (Zeladoria/Gestores) = máx(lista, cadastro filtrado pelo grupo e cidade).
+- Recém-admitido sem registro de férias conta no tamanho e aparece na função, mas não em dias do calendário (ex.: zeladora Atelier Adm admitida 12/11/2026).
