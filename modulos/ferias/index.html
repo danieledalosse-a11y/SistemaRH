@@ -15520,11 +15520,16 @@ function _dvRenderConcentracao(wrapId, ctx) {
       outrasCid = cids.slice(1);
     }
     const unid = c => grupo ? 'g' : (c.setor || 'Sem setor') + '|' + _dvGrupoFuncao(c.cargo);
-    const funcs = grupo || nav.g === '*' || nav.g.startsWith('u:') ? [] : [...new Set(base.map(c => _dvGrupoFuncao(c.cargo)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const tam = _dvTamanhos(todos, _dv.base?.());   // tamanho real (cadastro), mesma regra dos alertas
+    // funções da equipe pelo cadastro (inclui recém-admitidos ainda sem registro de férias)
+    const funcs = grupo || nav.g === '*' || nav.g.startsWith('u:') ? [] : [...new Set(Object.keys(tam).filter(k => stSel.includes(k.split('|')[0])).map(k => k.split('|')[1]))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     if (nav.f && !funcs.includes(nav.f)) nav.f = '';
     const sel = nav.f ? base.filter(c => _dvGrupoFuncao(c.cargo) === nav.f) : base;
-    const tam = _dvTamanhos(todos, _dv.base?.());   // tamanho real (cadastro), mesma regra dos alertas
-    if (grupo) tam.g = base.length;
+    if (grupo) {   // tamanho do grupo pelo cadastro (mesma cidade, se o grupo separa por cidade)
+      const cid = grupo.cidade && base.length ? grupo.cidade(base[0].setor) : null;
+      const nCad = (_dv.base?.() || []).filter(b => grupo.filtro(b) && (!cid || grupo.cidade(b.setor) === cid)).length;
+      tam.g = Math.max(base.length, nCad);
+    }
     const L = sel.map(c => ({ c, ls: _dirLancsAtivos(c) }));
 
     // meses
@@ -15568,7 +15573,7 @@ function _dvRenderConcentracao(wrapId, ctx) {
       topo += `<div class="dpx-nv-l">Setor da unidade</div><div class="dpx-nv-row">${chip('Todos', nav.g === 'u:' + unSel, ir('u:' + unSel, ''))}` +
         sts.map(st => chip(_dvEsc(suf(st)), nav.g === st, ir(st, ''), nivelSel(Lde(todos.filter(c => (c.setor || 'Sem setor') === st))))).join('') + '</div>';
     }
-    if (funcs.length > 1) {
+    if (funcs.length) {
       topo += `<div class="dpx-nv-l">Função</div><div class="dpx-nv-row">${chip('Todas', !nav.f, ir(nav.g, ''))}` +
         funcs.map(f => chip(_dvEsc(f), nav.f === f, ir(nav.g, f), nivelSel(Lde(base.filter(c => _dvGrupoFuncao(c.cargo) === f))))).join('') + '</div>';
     }
@@ -15596,7 +15601,7 @@ function _dvRenderConcentracao(wrapId, ctx) {
       // calendário com nomes (até 2 + "+N"); clique no dia lista todos embaixo
       const prim = {}; sel.forEach(c => { const p = (c.nome || '').toLowerCase().split(' ')[0]; prim[p] = (prim[p] || 0) + 1; });
       const curto = c => { const w = (c.nome || '').toLowerCase().split(' ').filter(Boolean).map(x => x[0].toUpperCase() + x.slice(1)); return prim[(w[0] || '').toLowerCase()] > 1 && w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}.` : w[0] || ''; };
-      const nTot = grupo ? sel.length : Object.entries(tam).filter(([k]) => stSel.includes(k.split('|')[0]) && (!nav.f || k.split('|')[1] === nav.f)).reduce((t, [, v]) => t + v, 0) || sel.length;
+      const nTot = grupo ? tam.g : Object.entries(tam).filter(([k]) => stSel.includes(k.split('|')[0]) && (!nav.f || k.split('|')[1] === nav.f)).reduce((t, [, v]) => t + v, 0) || sel.length;
       const first = (new Date(mes.ano, mes.mi, 1).getDay() + 6) % 7;
       const cal = ['S','T','Q','Q','S','S','D'].map(x => `<div class="h">${x}</div>`).join('') + '<div></div>'.repeat(first) +
         dias.map((ds, k) => {
