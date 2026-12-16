@@ -5201,3 +5201,5 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - PDF (RH e Gestor): barra `.rel-bar` (zoom −/+/100%, Ctrl±, "Imprimir / Salvar PDF" = window.print), conteúdo em `#relConteudo`; some na impressão. ATENÇÃO: dentro do template, fechar script como `<\/script>` no ARQUIVO (senão quebra a página inteira).
 - Excel: coluna Cargo 230pt, nowrap (RH e Gestor).
 - Validação: RH filtrado por gestor × Gestor idênticos (6 gestores × 2 meses). Cuidado em harness: nunca escrever saída em process.argv[2] (é o caminho do HTML).
+- 16/12 (cont.): ordenação do Relatório do Mês/Escala (principal e acordos, PDF e Excel) = empresa → nome (setor removido do critério; colunas inalteradas).
+- PDF na tela: `#relConteudo` é folha A4 deitada fixa (1123px, fundo cinza) para o `zoom` ser proporcional (com largura 100% o zoom só reduzia a altura); `relZoom(d, abs)` também aplica no `.rel-footer`; ao abrir ajusta para caber na tela (mín. 30%). `@media print` volta ao layout original.
