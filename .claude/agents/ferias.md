@@ -5204,3 +5204,12 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - 16/12 (cont.): ordenação do Relatório do Mês/Escala (principal e acordos, PDF e Excel) = empresa → nome (setor removido do critério; colunas inalteradas).
 - PDF na tela: `#relConteudo` é folha A4 deitada fixa (1123px, fundo cinza) para o `zoom` ser proporcional (com largura 100% o zoom só reduzia a altura); `relZoom(d, abs)` também aplica no `.rel-footer`; ao abrir ajusta para caber na tela (mín. 30%). `@media print` volta ao layout original.
 - 16/12: REGRESSÃO corrigida — renderGestorGantt usava _dirLancsAtivos (depende de _dv) desde 7428282; voltou a _ganttPrepararLancs(c,'gestor'). Timeline (Gestor/Diretoria) NÃO pode usar helpers _dv*; conferir contra a versão pré-14/12 (7428282^), não contra o último deploy.
+
+## RESUMO 15–16/12/2026 (estado atual)
+- **Painel Diretoria/Gestor**: cards (Diretoria: ativos, risco de dobra, em férias hoje + retornos da semana, sem programação, Riscos para a operação; Gestor: + "Riscos na equipe") → Risco de dobra (lista, 5 itens) → calendário "Quando a equipe sai de férias" → Situação por setor (Diretoria).
+- **Calendário** (`_dvRenderConcentracao`, fonte única p/ Diretoria/RH/Gestor): unidades com cor do relatório + badges de risco; Gestores/Zeladoria; ano civil com setas; só férias gozadas; "▲/▼ vs ano anterior"; mês da equipe com nomes no dia, lista do dia (etiqueta "sem substituto na função") e "Cobertura por função".
+- **Alertas**: equipe (setor) + grupo de função, tamanho pelo cadastro, duplas motorista/ajudante; sem parâmetros novos.
+- **Ocultos até fim dos testes** (remover depois): #dirDestaques, #dirRiscos, #gdvRiscos, #dirGerentes, #dirCobertura, gráfico comparativo (#dirAnoWrap), card RH "Calendário + Ausentes por setor".
+- **Relatórios**: Relatório do Mês (RH) e Escala por Período (Gestor) com o mesmo coletor/builders; cor por empresa; ordem empresa→nome; PDF em folha A4 com zoom e Imprimir/Salvar.
+- **Timeline**: intocável — ver regressão corrigida acima.
+- **Pendências**: validação da Dani; aviso "única da função" na janela de aprovação do RH (adiado); compras de férias (adiado, 161 reservada); próxima migration livre 164.
