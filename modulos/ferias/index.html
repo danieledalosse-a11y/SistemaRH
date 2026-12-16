@@ -1439,6 +1439,13 @@
   .dpx-nv-yr a { font-size:12px; color:#0E7490; cursor:pointer; text-decoration:underline; } .dpx-nv-ano > div.hj { box-shadow:inset 0 0 0 2px #0E7490; }
   .dpx-nv-ch.un { border:1.5px solid rgba(0,0,0,.12); } .dpx-nv-ch.un.on { border-color:#0F172A; box-shadow:inset 0 0 0 2px #fff; } .dpx-nv-ch.un i { border:1.5px solid #fff; }
   .dpx-nv-ano small.va { opacity:.8; font-size:10.5px; margin-top:1px; }
+  .dpx-nv-bd { font-size:10.5px; font-weight:700; border-radius:999px; padding:0 6px; margin-left:5px; line-height:16px; display:inline-block; }
+  .dpx-nv-bd.c { background:#FEE2E2; color:#B42318; } .dpx-nv-bd.a { background:#FEF3C7; color:#B54708; }
+  .dpx-nv-ln { display:grid; grid-template-columns:200px minmax(0,1fr); gap:10px; align-items:center; padding:6px 0; border-top:1px solid #EEF2F6; font-size:12.5px; font-weight:600; color:var(--text); }
+  .dpx-nv-ln small { display:block; font-weight:400; font-size:11px; color:var(--text-sec); }
+  .dpx-nv-bar { display:grid; gap:2px; height:22px; } .dpx-nv-bar i { border-radius:3px; cursor:pointer; } .dpx-nv-bar i:hover { outline:2px solid #0E7490; }
+  .dpx-nv-lg { display:flex; flex-wrap:wrap; gap:14px; font-size:11px; color:var(--text-sec); margin-top:8px; } .dpx-nv-lg i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+  @media(max-width:700px){ .dpx-nv-ln { grid-template-columns:1fr; } }
   .dpx-nv-eq > div { display:flex; justify-content:space-between; align-items:center; padding:9px 4px; border-top:1px solid var(--border); font-size:13px; cursor:pointer; color:var(--text); }
   .dpx-nv-eq > div:hover { background:var(--bg); } .dpx-nv-eq i { width:9px; height:9px; border-radius:50%; display:inline-block; margin-right:8px; } .dpx-nv-eq small { color:var(--text-sec); font-size:12px; }
   .dpx-nv-cal { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
@@ -15037,7 +15044,9 @@ function _dirRenderPainel(colabs, baseF, m) {
     card('b', '👥', 'Colaboradores ativos', totAtivos, `mesma base do Cadastro · ${colabs.length} com período de férias`) +
     card('r', '⚠️', 'Risco de dobra', m.riscoDobra, m.riscoCritico ? `<b>${m.riscoCritico} ${m.riscoCritico === 1 ? 'crítico' : 'críticos'}</b> · vencem em menos de 60 dias` : 'nenhum crítico', "abrirDrawerGenerico('Risco de Dobra', _dirHtmlRiscoDobra())") +
     card('c', '🏖️', 'Em férias hoje', m.emFerias, `${pct(m.emFerias)}% do quadro ausente${(() => { const r = _dirEmFeriasHoje(colabs).filter(x => x.l.fim <= _dirMaisDias(7)).length; return r ? ` · ${r} ${r === 1 ? 'retorna' : 'retornam'} esta semana` : ''; })()}`, "_dirAbrirLista('hoje')") +
-    card('a', '📅', 'Sem programação', m.semProg, 'saldo aberto, nada agendado', "_dirAbrirLista('semprog')");
+    card('a', '📅', 'Sem programação', m.semProg, 'saldo aberto, nada agendado', "_dirAbrirLista('semprog')") +
+    (() => { const al = _dvAlertasCtx(_DV_DIR), nc = al.filter(a => a.nivel === 2).length, na = al.length - nc;
+      return card('r', '🚨', 'Riscos para a operação', al.length ? `<span style="color:#B42318">${nc}</span> <small style="font-size:13px;font-weight:500">${nc === 1 ? 'crítico' : 'críticos'} ·</small> <span style="color:#B54708">${na}</span> <small style="font-size:13px;font-weight:500">atenção</small>` : '0', al.length ? 'próximos 6 meses · clique para analisar' : 'nenhum conflito nas equipes', al.length ? "_dvIrPiorRisco('dirConc')" : ''); })();
   _dirRenderCobertura(colabs, baseF);
   _dirRenderDestaques(colabs, baseF, m);
   _dirRenderAcoes(colabs);
@@ -15571,12 +15580,15 @@ function _dvRenderConcentracao(wrapId, ctx) {
     const chip = (rot, on, click, nv) => `<button class="dpx-nv-ch${on ? ' on' : ''}" onclick="${click}">${nv != null ? `<i style="background:${CORN[nv]}"></i>` : ''}${rot}</button>`;
     const ir = (g, f) => `_dvNav['${wrapId}'].g=${JSON.stringify(g).replace(/"/g, '&quot;')};_dvNav['${wrapId}'].f=${JSON.stringify(f).replace(/"/g, '&quot;')};_dvNav['${wrapId}'].dia=null;_dvRenderConcentracao('${wrapId}')`;
     const Lde = lst => lst.map(c => ({ c, ls: _dirLancsAtivos(c) }));
+    // nº de riscos (mesma regra dos alertas, próximos 6 meses) por unidade — mostrado nos botões
+    const alR = _dirCalcAlertas().filter(a => a.nivel > 0), bdg = sts => { const x = alR.filter(a => sts.includes(a.setor)), c = x.filter(a => a.nivel === 2).length, t = x.length - c;
+      return (c ? `<span class="dpx-nv-bd c" title="${c} crítico(s)">${c}</span>` : '') + (t ? `<span class="dpx-nv-bd a" title="${t} atenção">${t}</span>` : ''); };
 
     // linha 1: unidades (cor do relatório de férias) + grupos · linha 2: setores da unidade (Vendas/Adm)
     let topo = '';
     if (unidades.length > 1 || grupos.length) {
       const chipU = u => { const cu = _dvCorUnidade(u), sts = stDaUn(u), on = unSel === u, nv = nivelSel(Lde(todos.filter(c => sts.includes(c.setor || 'Sem setor'))));
-        return `<button class="dpx-nv-ch un${on ? ' on' : ''}" style="background:${cu.bg};color:${cu.text}" onclick="${ir(sts.length === 1 ? sts[0] : 'u:' + u, '')}"><i style="background:${CORN[nv]}"></i>${_dvEsc(u)}</button>`; };
+        return `<button class="dpx-nv-ch un${on ? ' on' : ''}" style="background:${cu.bg};color:${cu.text}" onclick="${ir(sts.length === 1 ? sts[0] : 'u:' + u, '')}"><i style="background:${CORN[nv]}"></i>${_dvEsc(u)}${bdg(sts)}</button>`; };
       topo += `<div class="dpx-nv-l">Unidade</div><div class="dpx-nv-row">${chip('Todas', nav.g === '*', ir('*', ''))}` +
         unidades.map(chipU).join('') + grupos.map(g => chip(g.rot, nav.g === 'g:' + g.id, ir('g:' + g.id, ''))).join('') + '</div>';
     }
@@ -15628,6 +15640,15 @@ function _dvRenderConcentracao(wrapId, ctx) {
       const avisos = []; let cur = null;
       dias.forEach(ds => { const r = nivelDia(L, ds); if (r.nv && cur && cur.nv === r.nv && cur.u === r.u) { cur.fim = ds; cur.v = Math.max(cur.v, r.v); } else { if (cur) avisos.push(cur); cur = r.nv ? { ...r, ini: ds, fim: ds } : null; } });
       if (cur) avisos.push(cur);
+      // cobertura por função: uma faixa por função com alguém fora no mês; cor = % da função fora no dia
+      const fx = grupo ? [] : Object.keys(tam).filter(k => stSel.includes(k.split('|')[0]) && (!nav.f || k.split('|')[1] === nav.f)).map(k => {
+        const n = tam[k], cnt = dias.map(ds => L.filter(x => unid(x.c) === k && x.ls.some(l => l.aprovado && l.inicio <= ds && l.fim >= ds)).length);
+        const info = n === 1 && !/^(gerente|zelador)/i.test(k.split('|')[1]);
+        return { k, n, cnt, info, nv: Math.max(0, ...cnt.map(v => _dvNivel(v, n))) }; }).filter(x => x.cnt.some(Boolean))
+        .sort((a, b) => b.nv - a.nv || a.k.localeCompare(b.k, 'pt-BR'));
+      const faixas = fx.length ? `<div class="dpx-st" style="margin-top:14px">Cobertura por função <small>cada coluna é um dia · clique para ver quem</small></div>` + fx.map(x => `<div class="dpx-nv-ln"><div>${_dvEsc(stSel.length > 1 ? x.k.replace('|', ' · ') : x.k.split('|')[1])}<small>${x.n} ${x.n === 1 ? 'pessoa' : 'pessoas'}${x.info ? ' · sem substituto' : ''}</small></div><div class="dpx-nv-bar" style="grid-template-columns:repeat(${dias.length},1fr)">${x.cnt.map((v, k) => { const nv = _dvNivel(v, x.n), bg = !v ? '#F1F5F9' : nv === 2 ? '#EF4444' : nv === 1 ? '#F59E0B' : x.info ? '#BFDBFE' : '#CBD5E1';
+          return `<i style="background:${bg}" title="${_dirFmtD(dias[k])}: ${v} de ${x.n} fora" onclick="_dvConcDia('${wrapId}','${dias[k]}')"></i>`; }).join('')}</div></div>`).join('') +
+        '<div class="dpx-nv-lg"><span><i style="background:#EF4444"></i>Crítico</span><span><i style="background:#F59E0B"></i>Atenção</span><span><i style="background:#CBD5E1"></i>fora, sem conflito</span><span><i style="background:#BFDBFE"></i>sem substituto (informativo)</span></div>' : '';
       const temPend = L.some(x => x.ls.some(l => !l.aprovado && l.inicio <= mes.fim && l.fim >= mes.ini));
       let lista = '';
       if (nav.dia) {
@@ -15638,6 +15659,7 @@ function _dvRenderConcentracao(wrapId, ctx) {
       }
       corpo = `<div class="dpx-st">${MESF[mes.mi]} ${mes.ano} · ${_dvEsc(titulo)} <small>${nTot} ${nTot === 1 ? 'pessoa' : 'pessoas'} na equipe · clique no dia para ver todos${temPend ? ' · <i style="color:#94A3B8">nome em cinza = aguardando aprovação</i>' : ''}</small></div>
         <div class="dpx-nv-cal">${cal}</div>
+        ${faixas}
         ${avisos.map(a => `<div class="dpx-nv-av n${a.nv}">${a.nv === 2 ? '🔴 Crítico' : '🟡 Atenção'} de ${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)}: ${grupo ? '' : _dvEsc(a.u.split('|')[1]) + ' — '}${a.v} de ${a.n} fora ao mesmo tempo.</div>`).join('')}
         ${outrasCid.length ? `<div class="dpx-nv-ob">${outrasCid.map(([cid, l]) => `${_dvEsc(cid)}: ${l.length} ${l.length === 1 ? 'pessoa' : 'pessoas'}`).join(' · ')} — outra cidade, sem cobertura com este grupo.</div>` : ''}
         ${lista ? `<div style="margin-top:12px">${lista}</div>` : ''}`;
@@ -15647,6 +15669,20 @@ function _dvRenderConcentracao(wrapId, ctx) {
       ${nav.g === '*' ? '<div class="dpx-esc">cor mais forte = mais pessoas em férias no mês (maior custo previsto) · número = pessoas · embaixo, dias de férias <i style="background:#ECFEFF"></i><i style="background:#A5F3FC"></i><i style="background:#22D3EE"></i><i style="background:#0E7490"></i><i style="background:#164E63"></i></div>' : '<div class="dpx-esc"><i style="background:#E0F2FE"></i> sem conflito <i style="background:#FEF3C7"></i> atenção: 2 ou mais do mesmo cargo juntos <i style="background:#FEE2E2"></i> crítico</div>'}
       <div>${corpo}</div>`;
   } finally { _dv = _dvAnt; }
+}
+// Alertas (mesma regra dos Riscos) calculados num contexto, sem alterar o contexto atual
+function _dvAlertasCtx(ctx) {
+  const ant = _dv;
+  try { _dv = ctx; return _dirCalcAlertas().filter(a => a.nivel > 0); } catch (e) { console.error(e); return []; } finally { _dv = ant; }
+}
+// Card "Riscos para a operação": abre o calendário na unidade e no mês do risco mais grave
+function _dvIrPiorRisco(wrapId) {
+  const a = _dvAlertasCtx(_dvConcCtx[wrapId] || _DV_DIR)[0];
+  if (!a) return;
+  const u = _dvUnidade(a.setor), d = new Date(a.ini + 'T12:00:00');
+  _dvNav[wrapId] = { g: a.setor, f: '', dia: null, mes: d.getMonth(), ano: d.getFullYear() };
+  _dvRenderConcentracao(wrapId);
+  document.getElementById(wrapId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 // Clique no dia: lista completa embaixo do calendário (clicar de novo fecha)
 function _dvConcDia(wrapId, ds) {
@@ -16173,13 +16209,11 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
     </div>
     <div id="dirDashboard">
-      <div class="dpx-kpis" id="dirPnlCards"></div>
+      <div class="dpx-kpis" id="dirPnlCards" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))"></div>
       <div class="dpx-ins" id="dirDestaques" hidden></div><!-- 15/12: destaques repetiam os cards/regra antiga; código mantido até fim dos testes -->
       <!-- 2 · O que exige decisão: riscos para a operação + risco de dobra lado a lado -->
-      <div class="dpx-g2">
-        <div class="dpx-card" id="dirRiscos"></div>
-        <div class="dpx-card" id="dirAcoes"></div>
-      </div>
+      <div class="dpx-card" id="dirRiscos" hidden></div><!-- 16/12: riscos vão para o calendário (card no topo + cobertura por função); código mantido até fim dos testes -->
+      <div class="dpx-card" id="dirAcoes" style="margin-bottom:22px;"></div>
       <div class="dpx-card" id="dirGerentes" style="margin-bottom:16px;" hidden></div><!-- 15/12: substituído pelo botão Gestores do calendário; código mantido até fim dos testes -->
       <div class="dpx-card" id="dirConc" style="margin-bottom:16px;"></div>
       <div hidden>
