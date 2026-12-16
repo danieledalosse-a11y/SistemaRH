@@ -516,3 +516,11 @@ Componentes disponíveis em `shared.css`:
 - **Apresentar proposta antes de implementar — aguardar aprovação**
 - Respostas curtas e diretas
 - Soluções simples que possam evoluir
+
+## Organização do repositório (16/12/2026)
+- **Repositório PÚBLICO** (GitHub Pages): tudo que é commitado fica visível na internet. Nunca commitar chaves, backups ou planilhas com dados de colaboradores.
+- `.gitignore` protege: `scripts/setup_desenvolvimento.py` e `scripts/fix_gozo_retorno.py` (têm a chave secreta — ficam só na máquina), `docs/backup_*`, `docs/conferencia_*`, `*.xlsx`, `*.doc`, `*.docx`, `supabase/.temp/`. Ignorar ≠ apagar: os arquivos continuam locais.
+- `.gitattributes`: padrão único de quebra de linha (LF) no repositório; binários marcados.
+- Migrations: 164 é só **registro** de `param_tipo_experiencia` (tabela criada em jul/2026 por SQL avulso; não precisa rodar). Próxima livre: **165** (161 reservada p/ compra de férias).
+- `modulos/colaborador/`: `build.sh` gera `index.html` a partir de `src/estrutura.html` + `src/styles.css` + `src/app.js`.
+- Publicação: ver `fluxo-dev-producao.md`.
