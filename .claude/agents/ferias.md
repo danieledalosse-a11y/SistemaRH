@@ -5232,3 +5232,16 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - Lição: a Dani quer seguir FIEL à imagem de referência; não inventar estruturas próprias (v2–v5 rejeitados por se afastarem).
 - 16/12 (cont.): `_dirAbrirGrupo(gi)` agora traz quadro **📋 Análise** (classe `.dan-an`) pela regra dos alertas: unidade de comparação Gestores = todos juntos, Zeladoria = por cidade (`_dvCidadeSetor`), demais = setor|função (tam do cadastro). Mostra pico e dias seguidos do pico por unidade, "N trabalhando", n=1 como informativo, e sugestão = quantas saídas remanejar para ficar sem conflito (menor k com `_dvNivel(pico-k,n)=0`). Lista de nomes agrupada pela mesma unidade. `__gr[gi]` guarda `{gi, rot, a, b, lst, tam, base}`. Helper `_dirMaisDiasDe(s,n)`.
 - `_dirPessoaHtml` mostra foto (`c.fotoUrl || c.foto_url`, só http/https, `onerror` volta às iniciais) — vale para Diretoria e Gestor (mesma peça). Foto já vem no select de colaboradores (sem migration).
+
+## Status derivado, trava de conflito e validação única (16/12/2026)
+- **`_statusRegistroFerias(periodos, {pedido, semAtivos})`** — fonte única do `ferias.status`. NUNCA gravar status literal.
+  Ordem: pedido aberto ('alteracao'/'cancelamento') → Alteracao_/Cancelamento_Solicitado; item 'solicitado' → Pendente; item válido → Aprovado; senão `semAtivos`.
+  Helpers: `_pedidoAbertoFerias(status)`, `_temSolicitadoFerias(periodos)`.
+- Usado em: lançamento RH, rhAprovarSolicitado, aprovar alteração/cancelamento, modal aprovar, rejeitarPendente (3 ramos — alteração/cancelamento leem os períodos ATUAIS do banco via `_feriasLerAtual`), gestorCancelarSolicitacao, retirada, alterar solicitação, nova solicitação, pedidos do gestor.
+- **Trava de conflito**: `_feriasPatchSeIgual(id, atualizado_em_lido, patch)` (filtro `atualizado_em=eq.`), lendo antes com `_feriasLerAtual`. Não usar `status=eq.Pendente` (gerava falso "Conflito" — caso Maicon, id 1763). Todo writer deve gravar `atualizado_em`.
+- **Flat fields**: `_slotFlatFerias(item)` — id 0 → periodo1, id 1 → periodo2. O sufixo do lançamento do Gestor (`-p1`) é o ID do item, não o slot.
+- **`_validarPeriodoFerias(p, 'rh'|'gestor')`** — regras únicas. RH: mínimo de dias e resíduo 1–4 = aviso (flexível). Gestor: tudo bloqueia (+ data futura, concessão). `soData` = alteração de aprovado (só datas, duração mantida). `validarDrawerForm` (RH) e `_gestorAltValidar` (Gestor) usam ela. `validarForm`/modalLancar é código morto (sem chamadas).
+- Modal `#modalGestorAlt`: campo `mgAltDias` (`#mgAltDiasWrap`) só em modo solicitado; histórico grava `dias_anterior`.
+- Gestor não abre pedido de alteração/cancelamento com solicitação aberta no PA (botões desabilitados + checagem no banco).
+- Harness de fluxos: `%TEMP%/fe_flow.js` + `fe_flow_tests.js` (DB em memória, T1–T10).
+- KPIs do Gestor seguem os filtros da lista (busca/cargo/gestor) — comportamento antigo; Dani decidiu manter.
