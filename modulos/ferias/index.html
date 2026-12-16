@@ -8742,14 +8742,16 @@ function fecharModalRelatorio(e) {
     document.getElementById('modalRelatorio').classList.remove('open');
 }
 
-function _getDadosRelatorio() {
-  const mesVal  = document.getElementById('relMes')?.value || '';
-  const empVal  = document.getElementById('relEmpresa')?.value || '';
-  const setVal  = document.getElementById('relSetor')?.value || '';
-  const gestVal = document.getElementById('relGestor')?.value || '';
-  const chkAprov = document.getElementById('relChkAprovadas')?.checked;
-  const chkPend  = document.getElementById('relChkPendentes')?.checked;
-  const chkRisco = document.getElementById('relChkRisco')?.checked;
+// ov (opcional): { colabs, mes, aprov, pend, risco, acordos } — usado pela Escala por Período do Gestor.
+// Sem ov: lê os filtros da tela do RH (comportamento original).
+function _getDadosRelatorio(ov) {
+  const mesVal  = ov ? ov.mes : document.getElementById('relMes')?.value || '';
+  const empVal  = ov ? '' : document.getElementById('relEmpresa')?.value || '';
+  const setVal  = ov ? '' : document.getElementById('relSetor')?.value || '';
+  const gestVal = ov ? '' : document.getElementById('relGestor')?.value || '';
+  const chkAprov = ov ? ov.aprov : document.getElementById('relChkAprovadas')?.checked;
+  const chkPend  = ov ? ov.pend  : document.getElementById('relChkPendentes')?.checked;
+  const chkRisco = ov ? ov.risco : document.getElementById('relChkRisco')?.checked;
 
   const [anoR, mesR] = mesVal ? mesVal.split('-').map(Number) : [0, 0];
   const mesStr = String(mesR).padStart(2,'0');
@@ -8757,9 +8759,9 @@ function _getDadosRelatorio() {
   const mesFim    = `${anoR}-${mesStr}-${String(new Date(anoR, mesR, 0).getDate()).padStart(2,'0')}`;
   const meses = ['','Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 
-  const chkAcordos = document.getElementById('relChkAcordos')?.checked ?? true;
+  const chkAcordos = ov ? ov.acordos : document.getElementById('relChkAcordos')?.checked ?? true;
   const linhas = [];
-  COLABORADORES.forEach(c => {
+  (ov ? ov.colabs : COLABORADORES).forEach(c => {
     if (c.ativo === false) return;
     if (empVal  && (c.empresaRegistro||c.unidade||'') !== empVal) return;
     if (setVal  && (c.setor||'') !== setVal) return;
@@ -8802,7 +8804,7 @@ function _getDadosRelatorio() {
   });
 
   // Acordos: fonte única via _getDadosAcordos(); respeita chkAcordos
-  const acordos = chkAcordos ? _getDadosAcordos().itens : [];
+  const acordos = chkAcordos ? _getDadosAcordos(ov).itens : [];
 
   const filtroLabel = [
     empVal  || null,
@@ -9188,7 +9190,7 @@ function _buildExcelHTML(linhas, mesLabel, opts, acordos) {
     });
     const TH_AC = 'background:#B45309;color:#fff;font-family:Arial,sans-serif;font-size:11pt;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;padding:8px 10px;border:1px solid #7c3909;text-align:left;';
     const TH_ACC = TH_AC + 'text-align:center;';
-    const aCols = [...ALL_COLS,
+    const aCols = [...(opts.hideColumns ? cols : ALL_COLS),   // Gestor: sem as colunas ocultas também nos acordos
       { key: '_tipoAcordo', w: 110, thStyle: TH_ACC,
         td: (l) => l.diasTrabalhar > 0
           ? `<td style="text-align:center;background:#FEF9C3;color:#78350F;font-weight:700;padding:5px 10px;">${l.diasTrabalhar}d trabalhando</td>`
@@ -9270,11 +9272,11 @@ function _toggleAcordosMenu() {
   }
 }
 
-function _getDadosAcordos() {
-  const mesVal = document.getElementById('relMes')?.value || '';
-  const empVal = document.getElementById('relEmpresa')?.value || '';
-  const setVal = document.getElementById('relSetor')?.value  || '';
-  const gestVal = document.getElementById('relGestor')?.value || '';
+function _getDadosAcordos(ov) {
+  const mesVal = ov ? ov.mes : document.getElementById('relMes')?.value || '';
+  const empVal = ov ? '' : document.getElementById('relEmpresa')?.value || '';
+  const setVal = ov ? '' : document.getElementById('relSetor')?.value  || '';
+  const gestVal = ov ? '' : document.getElementById('relGestor')?.value || '';
 
   let mesInicio = '', mesFim = '', mesLabel = 'Todos os meses';
   if (mesVal) {
@@ -9290,7 +9292,7 @@ function _getDadosAcordos() {
   const itens = [];
   const _realizDedup = new Set(); // dedup Tipo B: colaborador_id|saida
 
-  (COLABORADORES || []).forEach(c => {
+  ((ov ? ov.colabs : COLABORADORES) || []).forEach(c => {
     if (empVal  && (c.empresa || '') !== empVal)  return;
     if (setVal  && (c.setor  || '') !== setVal)   return;
     if (gestVal && (c.gestor || '') !== gestVal)  return;
@@ -9531,6 +9533,7 @@ function exportarAcordosExcel() {
 let GESTOR_COLABS      = [];
 let GESTOR_PERIODOS    = [];
 let GESTOR_LANCAMENTOS = [];
+let GESTOR_FERIAS_ROWS = [];
 let GESTOR_APELIDO     = '';
 let GESTOR_NOME_USUARIO = '';
 let _gestorMesBase     = 0;
@@ -9792,6 +9795,7 @@ async function _carregarEquipeGestor(gestor_id, cfg = {}) {
   FERIAS_HISTORICO = histRowsG || [];
   if (configRowsG?.[0]) FERIAS_CONFIG = { ...FERIAS_CONFIG, ...configRowsG[0] };
   const { periodos, lancamentos } = processGestorFerias(feriasRows);
+  GESTOR_FERIAS_ROWS = feriasRows || [];   // usado pela Escala por Período (mesma conversão do RH)
   GESTOR_PERIODOS    = periodos;
   GESTOR_LANCAMENTOS = lancamentos;
   if (!cfg.skipGestorUI) {
@@ -12112,43 +12116,25 @@ function fecharEscalaGestor(e) {
     document.getElementById('modalEscalaGestor').classList.remove('open');
 }
 
+// Escala por Período do Gestor = MESMO relatório do RH (_getDadosRelatorio), só com a equipe do gestor.
+// A conversão é a do RH (supabaseParaModelo), rodada sem alterar COLABORADORES/TODOS_REGISTROS.
 function _getDadosEscalaGestor() {
   const mesVal = document.getElementById('escalaGestorMes')?.value || '';
   if (!mesVal) { toast('Selecione um mês de referência.', 'aviso'); return null; }
-  const [anoR, mesR] = mesVal.split('-').map(Number);
-  const mesStr    = String(mesR).padStart(2,'0');
-  const mesInicio = `${anoR}-${mesStr}-01`;
-  const mesFim    = `${anoR}-${mesStr}-${String(new Date(anoR, mesR, 0).getDate()).padStart(2,'0')}`;
-  const meses     = ['','Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-
   if (!GESTOR_COLABS.length) { toast('Dados da equipe não carregados. Aguarde e tente novamente.', 'aviso'); return null; }
-
-  const colabMap = new Map(GESTOR_COLABS.map(c => [String(c.id), c]));
-  const linhas   = [];
-
-  GESTOR_LANCAMENTOS.forEach(l => {
-    if (l._isRealizacao) return;
-    if (!['aprovado','agendado'].includes((l.status||'').toLowerCase())) return;
-    if ((l.inicio||'') < mesInicio || (l.inicio||'') > mesFim) return;
-    const c = colabMap.get(String(l.colaborador_id));
-    if (!c) return;
-    linhas.push({
-      nome: c.nome, cargo: c.cargo||'', setor: c.setor||'',
-      empresa: c.empresa||c.unidade||'', matricula: c.matricula||'',
-      inicio: l.inicio, fim: l.fim, dias: l.dias||'',
-      status: (l.status||'').charAt(0).toUpperCase() + (l.status||'').slice(1).toLowerCase()
-    });
-  });
-
-  return { linhas, mesLabel: `${meses[mesR]} ${anoR}` };
+  const antC = COLABORADORES, antT = TODOS_REGISTROS;
+  let equipe;
+  try { supabaseParaModelo(GESTOR_FERIAS_ROWS, GESTOR_COLABS); equipe = COLABORADORES; }
+  finally { COLABORADORES = antC; TODOS_REGISTROS = antT; }
+  return _getDadosRelatorio({ colabs: equipe, mes: mesVal, aprov: true, pend: true, risco: false, acordos: true });
 }
 
 function gestorEscalaPDF() {
   const dados = _getDadosEscalaGestor();
   if (!dados) return;
-  const { linhas, mesLabel } = dados;
-  if (!linhas.length) { toast('Nenhuma férias aprovada encontrada para o período selecionado.', 'aviso'); return; }
-  const html = _buildRelatorioHTML(linhas, mesLabel, { hideColumns: ['empresa','setor','matricula'] });
+  const { linhas, acordos, mesLabel } = dados;
+  if (!linhas.length && !acordos.length) { toast('Nenhuma férias encontrada para o período selecionado.', 'aviso'); return; }
+  const html = _buildRelatorioHTML(linhas, mesLabel, { hideColumns: ['empresa','setor','matricula'] }, acordos);
   const w = window.open('', '_blank');
   w.document.write(html);
   w.document.close();
@@ -12158,9 +12144,9 @@ function gestorEscalaPDF() {
 function gestorEscalaExcel() {
   const dados = _getDadosEscalaGestor();
   if (!dados) return;
-  const { linhas, mesLabel } = dados;
-  if (!linhas.length) { toast('Nenhuma férias aprovada encontrada para o período selecionado.', 'aviso'); return; }
-  const xls  = _buildExcelHTML(linhas, mesLabel, { hideColumns: ['empresa','setor','matricula'] });
+  const { linhas, acordos, mesLabel } = dados;
+  if (!linhas.length && !acordos.length) { toast('Nenhuma férias encontrada para o período selecionado.', 'aviso'); return; }
+  const xls  = _buildExcelHTML(linhas, mesLabel, { hideColumns: ['empresa','setor','matricula'] }, acordos);
   const blob = new Blob(['﻿' + xls], { type: 'application/vnd.ms-excel;charset=utf-8;' });
   const url  = URL.createObjectURL(blob);
   const a    = document.createElement('a');
