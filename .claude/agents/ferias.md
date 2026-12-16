@@ -5193,3 +5193,11 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - `_corEmpresa(empresa)` (antes de `_REL_MES_COLS_DEF`) substitui `_corSetor(l.setor)` só no Relatório do Mês (colunas do PDF, Excel e aba Acordos). Demais relatórios e calendário continuam por setor/unidade.
 - Empresas (`colaboradores.empresa_registro`): Atelier cinza · CD verde · JP e Metalshop verde-água #7FFFD4 · Log rosa claro #FFE4EC · Matriz amarelo · Paranavaí pêssego (alias pvai) · Porto Rico lilás · Red preto/branco · Sarandi azul claro · PJ sem cor (decisão da Dani).
 - Reaproveita `_SETOR_CORES`/`_corSetor` para as demais; ordem do relatório já é empresa → setor → nome.
+
+## 16/12/2026 — Escala por Período do Gestor = Relatório do Mês do RH
+- `_getDadosRelatorio(ov)` / `_getDadosAcordos(ov)`: `ov` opcional `{ colabs, mes, aprov, pend, risco, acordos }`; sem `ov` leem os filtros da tela do RH (comportamento original, provado idêntico).
+- `_getDadosEscalaGestor()`: converte `GESTOR_FERIAS_ROWS` (guardado no load do gestor) + `GESTOR_COLABS` com `supabaseParaModelo` e RESTAURA `COLABORADORES`/`TODOS_REGISTROS` (a função sobrescreve globais). Gestor: aprovadas + pendentes + acordos no final; sem risco.
+- Builders (`_buildRelatorioHTML`, `_buildExcelHTML`) com `opts.hideColumns` + `opts.gestor`: Gestor oculta empresa/setor/matrícula e, nos acordos, `_tipoAcordo/_statusLanc/_obs`; `opts.gestor` tira "controle interno do RH" e "não encaminhar ao escritório".
+- PDF (RH e Gestor): barra `.rel-bar` (zoom −/+/100%, Ctrl±, "Imprimir / Salvar PDF" = window.print), conteúdo em `#relConteudo`; some na impressão. ATENÇÃO: dentro do template, fechar script como `<\/script>` no ARQUIVO (senão quebra a página inteira).
+- Excel: coluna Cargo 230pt, nowrap (RH e Gestor).
+- Validação: RH filtrado por gestor × Gestor idênticos (6 gestores × 2 meses). Cuidado em harness: nunca escrever saída em process.argv[2] (é o caminho do HTML).
