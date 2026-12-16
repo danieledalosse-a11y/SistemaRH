@@ -1367,6 +1367,7 @@
   .dpx-k.c { background:linear-gradient(135deg,#F3FDFE,#E2F8FB); border-color:#CDEFF4; } .dpx-k.c .dpx-k-ic { background:#C9F0F6; }
   .dpx-k.a { background:linear-gradient(135deg,#FFFBF2,#FEF3DC); border-color:#F8E3B5; } .dpx-k.a .dpx-k-ic { background:#FDE7B8; }
   [hidden] { display:none !important; }   /* 15/12: blocos ocultos (atributo hidden) não podem ser reexibidos pelo display das classes */
+  .dir-st-det > summary::-webkit-details-marker { display:none; } .dir-st-det[open] .dir-st-seta { display:inline-block; transform:rotate(90deg); } .dir-st-det[open] > summary { border-bottom:1px solid var(--border-light); }
   .dpx-ins { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; margin-bottom:16px; }
   .dpx-ins:empty { display:none; }
   .dpx-in { display:flex; gap:10px; align-items:flex-start; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 14px; cursor:pointer; }
@@ -14901,11 +14902,12 @@ function _dirRenderSetorTable() {
     </tr>`;
   }).join('');
 
-  el.innerHTML = `<div style="background:var(--surface);border:1px solid var(--border-light);border-radius:10px;overflow:hidden;margin-bottom:20px;">
-    <div style="padding:12px 16px;border-bottom:1px solid var(--border-light);display:flex;align-items:center;justify-content:space-between;">
-      <div style="font-size:14px;font-weight:700;color:var(--text);">🏢 Situação por setor</div>
-      <div style="font-size:11px;color:var(--text-ter);">Clique em qualquer setor para ver detalhes</div>
-    </div>
+  const nCrit = sorted.filter(([, d]) => d.nivel === 0).length, nAt = sorted.filter(([, d]) => d.nivel === 1).length;
+  el.innerHTML = `<details class="dir-st-det"${_dirSetorAberto ? ' open' : ''} ontoggle="_dirSetorAberto=this.open" style="background:var(--surface);border:1px solid var(--border-light);border-radius:10px;overflow:hidden;margin-bottom:20px;">
+    <summary style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;list-style:none;">
+      <div style="font-size:14px;font-weight:700;color:var(--text);"><span class="dir-st-seta">▸</span> 🏢 Situação por setor <span style="font-size:12px;font-weight:500;color:var(--text-sec);margin-left:6px;">${sorted.length} setores${nCrit ? ` · <b style="color:#B42318">${nCrit} ${nCrit === 1 ? 'crítico' : 'críticos'}</b>` : ''}${nAt ? ` · <b style="color:#B54708">${nAt} atenção</b>` : ''}</span></div>
+      <div style="font-size:11px;color:var(--text-ter);">clique para abrir ou recolher</div>
+    </summary>
     <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">
       <thead><tr style="background:var(--bg);">
         <th style="padding:8px 12px;font-size:11px;font-weight:600;color:var(--text-sec);text-align:left;border-bottom:1px solid var(--border-light);">Setor</th>
@@ -14919,8 +14921,9 @@ function _dirRenderSetorTable() {
       </tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
-  </div>`;
+  </details>`;
 }
+let _dirSetorAberto = false;   // tabela por setor recolhida por padrão (consulta)
 
 function renderDiretoria() {
   _dv = _DV_DIR;
@@ -15051,12 +15054,11 @@ function _dirRenderPainel(colabs, baseF, m) {
   const card = (cls, ic, l, v, sub, click) => `<div class="dpx-k ${cls}"${click ? ` onclick="${click}" style="cursor:pointer"` : ''}><span class="dpx-k-ic">${ic}</span><div><div class="dpx-k-l">${l}</div><div class="dpx-k-v">${v}</div><div class="dpx-k-s">${sub}</div></div></div>`;
   const elC = document.getElementById('dirPnlCards');
   if (elC) elC.innerHTML =
-    card('b', '👥', 'Colaboradores ativos', totAtivos, `mesma base do Cadastro · ${colabs.length} com período de férias`) +
-    card('r', '⚠️', 'Risco de dobra', m.riscoDobra, m.riscoCritico ? `<b>${m.riscoCritico} ${m.riscoCritico === 1 ? 'crítico' : 'críticos'}</b> · vencem em menos de 60 dias` : 'nenhum crítico', "abrirDrawerGenerico('Risco de Dobra', _dirHtmlRiscoDobra())") +
-    card('c', '🏖️', 'Em férias hoje', m.emFerias, `${pct(m.emFerias)}% do quadro ausente${(() => { const r = _dirEmFeriasHoje(colabs).filter(x => x.l.fim <= _dirMaisDias(7)).length; return r ? ` · ${r} ${r === 1 ? 'retorna' : 'retornam'} esta semana` : ''; })()}`, "_dirAbrirLista('hoje')") +
-    card('a', '📅', 'Sem programação', m.semProg, 'saldo aberto, nada agendado', "_dirAbrirLista('semprog')") +
+    card('b', '👥', 'Colaboradores ativos', totAtivos, `${colabs.length} com período de férias`) +
+    card('r', '⚠️', 'Risco de dobra', m.riscoDobra, m.riscoCritico ? `<b>${m.riscoCritico} ${m.riscoCritico === 1 ? 'vence' : 'vencem'} em menos de 60 dias</b>` : 'nenhum crítico', "abrirDrawerGenerico('Risco de Dobra', _dirHtmlRiscoDobra())") +
+    card('c', '🏖️', 'Em férias hoje', m.emFerias, `${pct(m.emFerias)}% do quadro${(() => { const r = _dirEmFeriasHoje(colabs).filter(x => x.l.fim <= _dirMaisDias(7)).length; return r ? ` · ${r} ${r === 1 ? 'retorna' : 'retornam'} esta semana` : ''; })()}`, "_dirAbrirLista('hoje')") +
     (() => { const al = _dvAlertasCtx(_DV_DIR), nc = al.filter(a => a.nivel === 2).length, na = al.length - nc;
-      return card('r', '🚨', 'Riscos para a operação', al.length ? `<span style="color:#B42318">${nc}</span> <small style="font-size:13px;font-weight:500">${nc === 1 ? 'crítico' : 'críticos'} ·</small> <span style="color:#B54708">${na}</span> <small style="font-size:13px;font-weight:500">atenção</small>` : '0', al.length ? 'próximos 6 meses · clique para analisar' : 'nenhum conflito nas equipes', al.length ? "_dvIrPiorRisco('dirConc')" : ''); })();
+      return card('r', '🚨', 'Riscos para a operação', al.length ? `<span style="color:#B42318">${nc}</span> <span style="color:#98A2B3;font-weight:400">·</span> <span style="color:#B54708">${na}</span>` : '0', al.length ? `${nc === 1 ? 'crítico' : 'críticos'} · atenção · próximos 6 meses` : 'nenhum conflito nas equipes', al.length ? "_dvIrPiorRisco('dirConc')" : ''); })();
   _dirRenderCobertura(colabs, baseF);
   _dirRenderDestaques(colabs, baseF, m);
   _dirRenderAcoes(colabs);
