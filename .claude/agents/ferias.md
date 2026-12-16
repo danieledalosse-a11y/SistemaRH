@@ -5213,3 +5213,4 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - **Relatórios**: Relatório do Mês (RH) e Escala por Período (Gestor) com o mesmo coletor/builders; cor por empresa; ordem empresa→nome; PDF em folha A4 com zoom e Imprimir/Salvar.
 - **Timeline**: intocável — ver regressão corrigida acima.
 - **Pendências**: validação da Dani; aviso "única da função" na janela de aprovação do RH (adiado); compras de férias (adiado, 161 reservada); próxima migration livre 164.
+- 16/12: barra do PDF compacta (botões 22px; '1:1' = 100%; impressora só ícone 🖨️ com title 'Imprimir / Salvar PDF'; body padding-top 40px). Tamanho na tela varia com escala do Windows/zoom do Chrome (Ctrl+0).
