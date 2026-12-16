@@ -5245,3 +5245,10 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - Gestor não abre pedido de alteração/cancelamento com solicitação aberta no PA (botões desabilitados + checagem no banco).
 - Harness de fluxos: `%TEMP%/fe_flow.js` + `fe_flow_tests.js` (DB em memória, T1–T10).
 - KPIs do Gestor seguem os filtros da lista (busca/cargo/gestor) — comportamento antigo; Dani decidiu manter.
+
+## Nota do período — regra única (16/12/2026)
+- Em TODAS as visões (RH, Gestor, Diretoria) a nota exibida num período é só `l.nota` (nota daquele item de periodos[] / nota1-2 no legado).
+- `nota_livre` (observação geral do PA, ~100 registros, textos da planilha antiga) e `obs_gestor` ("Solicitado por…", JSON de pedidos) NÃO substituem a nota do período. Ficam preservados no banco.
+- Removido do `_renderGsolHistoricoRH` (Gestor) o fallback `l._obsGestor / _rhObsMap / row.obs_gestor / row.nota_livre` e o mapa `_rhObsMap`.
+- Avisos de alteração/cancelamento continuam vindo dos banners (`_altMetaGsol`/`_cancelMetaGsol`), independentes da nota.
+- Harness: `%TEMP%/fe_nota.js` + `fe_nota_tests.js` (render do drawer do Gestor: notas, banners, botões).
