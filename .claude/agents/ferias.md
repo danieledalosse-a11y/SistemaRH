@@ -5177,3 +5177,14 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - Alertas não mudam com a unidade: `unid` continua setor|grupo de função.
 - Funções da equipe vêm de `tam` (cadastro ∪ lista), não só de quem tem férias; linha de funções aparece com 1+ função. Tamanho de grupo (Zeladoria/Gestores) = máx(lista, cadastro filtrado pelo grupo e cidade).
 - Recém-admitido sem registro de férias conta no tamanho e aparece na função, mas não em dias do calendário (ex.: zeladora Atelier Adm admitida 12/11/2026).
+
+## 15–16/12/2026 — Painel Diretoria/Gestor reorganizado; riscos dentro do calendário
+- Ordem do painel Diretoria: cards (5, grid auto-fit) → Risco de dobra (#dirAcoes, 5 itens) → calendário (#dirConc) → Situação por setor.
+- Ocultos com atributo `hidden` (código mantido até fim dos testes): #dirDestaques, #dirRiscos, #gdvRiscos, gráfico comparativo (#dirAnoWrap), #dirGerentes, #dirCobertura. Regra CSS global `[hidden]{display:none!important}` — sem ela o display das classes reexibia os blocos.
+- Card "Riscos para a operação" (Diretoria) / "Riscos na equipe" (Gestor): `_dvAlertasCtx(ctx)` (alertas nivel>0 da mesma regra, sem trocar `_dv`); clique → `_dvIrPiorRisco(wrapId)` abre o calendário no setor/mês do alerta mais grave.
+- Calendário: botões de unidade com badges `.dpx-nv-bd c/a` (nº críticos/atenção por unidade); mês de equipe mostra "Cobertura por função" (`.dpx-nv-ln/.dpx-nv-bar`): faixa por função com alguém fora, cor por `_dvNivel(v, tam)`; função de 1 pessoa (exceto gerente/zelador) = azul informativo. Clique no dia → `_dvConcDia`.
+- Calendário mostra só férias gozadas (Realizações) + "▲/▼ vs ano anterior" (`qtdAnt`). Gráfico comparativo contava lançamento oficial (diferença Jan 158×149 = gestores cujo gozo real foi em outro mês).
+- Tabela Situação por setor: Status = pior alerta da mesma regra (próximos 30 dias) com motivo ("Crítico · Vendedor(a) 60%" / "· risco de dobra").
+- Card "Em férias hoje" mostra retornos da semana.
+- Lista solta "funções sem substituto" retirada; vira etiqueta `_dvTagSemSubst` na lista do dia.
+- ADIADO (Dani quer conversar depois): aviso "única da função" na janela Analisar solicitação do RH (abrirModalAprovar), só nova solicitação/alteração.
