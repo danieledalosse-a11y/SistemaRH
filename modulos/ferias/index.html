@@ -1403,6 +1403,8 @@
   .dan-ins { display:flex; align-items:center; gap:18px; background:linear-gradient(135deg,#F1F6FF,#E3EDFD); border:1px solid #D2E1FB; border-radius:16px; padding:14px 18px; margin-bottom:16px; }
   .dan-ins .bulb { font-size:34px; } .dan-ins h3 { margin:0; font-size:15px; width:150px; color:#0B3D91; } .dan-ins .it { flex:1; display:flex; gap:10px; align-items:center; padding:0 16px; border-left:1px solid #CFDDF6; font-size:12.5px; line-height:1.45; color:#0F1E3A; } .dan-ins .it span { font-size:20px; }
   .dan-ins button { background:#0B3D91; color:#fff; border:0; border-radius:999px; padding:10px 18px; font-weight:700; cursor:pointer; white-space:nowrap; font-family:inherit; }
+  .dan-an { background:#F5F8FF; border:1px solid #D9E5FB; border-radius:12px; padding:12px 14px; margin-bottom:14px; } .dan-an-t { font-weight:700; color:#0B3D91; margin-bottom:8px; } .dan-an-t small { display:block; font-weight:500; color:#667085; font-size:11px; margin-top:2px; }
+  .dan-an-l { font-size:12.5px; line-height:1.5; color:#1F2A44; padding:3px 0; } .dan-an-s { margin-top:8px; padding-top:8px; border-top:1px dashed #CFDDF6; font-size:12.5px; color:#1F2A44; }
   .dan-t { width:100%; border-collapse:collapse; } .dan-t th { font-size:11.5px; color:#667085; font-weight:600; text-align:left; padding:8px; border-bottom:1px solid #E3E7EE; } .dan-t th.r, .dan-t td.r { text-align:right; }
   .dan-t td { padding:9px 8px; border-bottom:1px solid #F0F2F5; font-size:13px; } .dan-t tr.cl { cursor:pointer; } .dan-t tr.cl:hover td { background:#F8FAFD; } .dan-why { font-size:11px; color:#667085; margin-top:2px; }
   @media (max-width:1100px) { .dan-r2, .dan-r3 { grid-template-columns:1fr; } .dan-ins { flex-wrap:wrap; } .dan-ins .it { border-left:0; padding:0; min-width:240px; } #dirPnlCards { grid-template-columns:repeat(2,minmax(0,1fr)) !important; } }
@@ -15189,7 +15191,7 @@ const _dirLancsAtivos = c => _dv.lancs(c);
 function _dirPessoaHtml(c, tag, cls) {
   const av = c.nome.split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
   return `<div class="dpx-p"${_dv.abre ? ` onclick="fecharDrawer();setTimeout(()=>abrirDrawer('${c.__key}'),180)"` : ' style="cursor:default"'}>
-    <span class="dpx-av" style="background:${avatarColor(c.nome)}">${av}</span>
+    ${(() => { const u = c.fotoUrl || c.foto_url; return u && /^https?:\/\//.test(u) ? `<img class="dpx-av" src="${_dvEsc(u)}" alt="" style="object-fit:cover;background:${avatarColor(c.nome)}" onerror="this.outerHTML='<span class=&quot;dpx-av&quot; style=&quot;background:${avatarColor(c.nome)}&quot;>${av}</span>'">` : `<span class="dpx-av" style="background:${avatarColor(c.nome)}">${av}</span>`; })()}
     <div><b>${c.nome}</b><small>${[c.cargo, c.setor].filter(Boolean).join(' · ')}</small></div>
     ${tag ? `<span class="dpx-tg ${cls || ''}">${tag}</span>` : ''}</div>`;
 }
@@ -15814,7 +15816,7 @@ function _dirRenderAnual() {
       for (let k = 0; k < span; k++) { const ds = dia(k); c.push(lst.filter(x => _danOv(x, ds, ds)).length); }
       const pv = Math.max(0, ...c); let barra = '';
       if (pv) { const pi = c.indexOf(pv), lim = Math.max(1, Math.ceil(pv * .6)); let i = pi, j = pi; while (i > 0 && c[i - 1] >= lim) i--; while (j < span - 1 && c[j + 1] >= lim) j++;
-        _dirAn.__gr[gi] = { rot: g.rot, a: dia(i), b: dia(j), lst };
+        _dirAn.__gr[gi] = { gi, rot: g.rot, a: dia(i), b: dia(j), lst, tam, base };
         barra = `<span style="left:${i / span * 100}%;width:${(j - i + 1) / span * 100}%;background:${g.cor}" title="${g.rot}: até ${pv} ${pv === 1 ? 'pessoa' : 'pessoas'} fora ao mesmo tempo · clique para ver quem" onclick="_dirAbrirGrupo(${gi})">${_dirFmtD(dia(i))} a ${_dirFmtD(dia(j))} · ${pv} fora</span>`; }
       return `<div class="g">${g.ic} ${g.rot} <small>(${nTot})</small></div><div class="ln">${barra}</div>`; }).join('');
     // 5 · Alertas operacionais (mesma lista dos Riscos, 3 mais graves)
@@ -15855,12 +15857,37 @@ function _dirAbrirSetores() {
     `<tr class="cl" onclick="_dirAbrirEquipe(${_dvEsc(JSON.stringify(x.st))},${s.y},${s.m})"><td><b>${_dvEsc(x.st)}</b></td><td class="r">${x.q} de ${x.tot}</td><td class="r">${x.pc}%</td><td><b style="color:${cor[x.nv]}">${lbl[x.nv]}</b>${x.nv ? `<div class="dan-why">${_dvEsc(x.why)}</div>` : ''}</td></tr>`).join('')}</tbody></table><div class="dan-why" style="margin-top:10px">Clique no setor para ver o calendário do mês.</div>` : '<div class="dpx-vazio">Ninguém em férias neste mês.</div>');
 }
 // Drawer: quem do grupo está fora no período de maior concentração
+// Drawer: quem do grupo está fora no período de maior concentração + análise pela regra dos alertas.
+// Unidade de comparação: Gestores = todos juntos · Zeladoria = por cidade · demais = setor + função.
 function _dirAbrirGrupo(gi) {
   const g = _dirAn.__gr?.[gi];
   if (!g) return;
+  const G = _DAN_GRUPOS[gi], ges = G.rot === 'Gestores', zel = G.rot === 'Zeladoria';
+  const chave = c => ges ? 'Gestores' : zel ? _dvCidadeSetor(c.setor) : (c.setor || 'Sem setor') + '|' + _dvGrupoFuncao(c.cargo);
+  const rotulo = k => ges ? 'Gestores' : zel ? 'Zeladoria · ' + k : k.replace('|', ' · ');
+  const tamDe = k => ges || zel ? Math.max(g.lst.filter(x => chave(x.c) === k).length, g.base.filter(b => _danGrupo(b) === gi && chave(b) === k).length) : (g.tam[k] || 1);
   const it = g.lst.map(x => ({ c: x.c, l: x.ls.find(l => l.inicio <= g.b && l.fim >= g.a) })).filter(x => x.l).sort((a, b) => a.l.inicio.localeCompare(b.l.inicio));
-  abrirDrawerGenerico(`${g.rot} · ${_dirFmtD(g.a)} a ${_dirFmtD(g.b)}`, _dirBloco(`${it.length} ${it.length === 1 ? 'pessoa' : 'pessoas'} em férias no período`, it.map(({ c, l }) => _dirPessoaHtml(c, `${_dirFmtD(l.inicio)} a ${_dirFmtD(l.fim)}`, 's')), 'Ninguém no período.'));
+  // pico por unidade dentro do período (dias seguidos com o maior nº fora)
+  const grupos = {}; it.forEach(x => (grupos[chave(x.c)] ||= []).push(x));
+  const res = Object.entries(grupos).map(([k, lst]) => { const n = tamDe(k); let pico = 0, pi = null, pf = null;
+    for (let d = new Date(g.a + 'T12:00:00'), e = new Date(g.b + 'T12:00:00'); d <= e; d.setDate(d.getDate() + 1)) { const ds = d.toISOString().slice(0, 10), v = lst.filter(x => x.l.inicio <= ds && x.l.fim >= ds).length;
+      if (v > pico) { pico = v; pi = pf = ds; } else if (v === pico && v && pf && ds === _dirMaisDiasDe(pf, 1)) pf = ds; }
+    return { k, lst, n, pico, pi, pf, nv: _dvNivel(pico, n) }; }).sort((a, b) => b.nv - a.nv || b.pico / b.n - a.pico / a.n || a.k.localeCompare(b.k, 'pt-BR'));
+  const lbl = ['Sem conflito', 'Atenção', 'Crítico'], ic = ['🟢', '🟡', '🔴'];
+  const per = r => r.pi === r.pf ? `em ${_dirFmtD(r.pi)}` : `de ${_dirFmtD(r.pi)} a ${_dirFmtD(r.pf)}`;
+  const linha = r => r.n === 1 ? `⚪ <b>${_dvEsc(rotulo(r.k))}:</b> 1 de 1 fora ${per(r)} — sem outra pessoa para cobrir (informativo).`
+    : `${ic[r.nv]} <b>${lbl[r.nv]} · ${_dvEsc(rotulo(r.k))}:</b> ${r.pico} de ${r.n} fora ao mesmo tempo ${per(r)}, ${r.n - r.pico} trabalhando.`;
+  const pior = res.find(r => r.nv > 0);
+  const sug = pior ? `<div class="dan-an-s">💡 <b>Sugestão:</b> o período mais sensível é ${per(pior)} (${_dvEsc(rotulo(pior.k))}). ${(() => { let k = 1; while (k < pior.pico && _dvNivel(pior.pico - k, pior.n) > 0) k++; return k === 1 ? "Remanejar 1 dessas saídas deixa o período <b>sem conflito</b>." : `Para ficar <b>sem conflito</b>, ${k} dessas saídas precisariam ser remanejadas.`; })()}</div>`
+    : '<div class="dan-an-s">✅ Nenhuma unidade com conflito de cobertura neste período.</div>';
+  const regra = ges ? 'gestores comparados entre si' : zel ? 'zeladoras comparadas por cidade (cidades diferentes não se cobrem)' : 'comparação dentro do mesmo setor e da mesma função';
+  const conflitos = res.filter(r => r.nv > 0 || r.n === 1), semC = res.length - conflitos.length;
+  const analise = `<div class="dan-an"><div class="dan-an-t">📋 Análise <small>${regra} · Atenção a partir de ${_dirCfg.att}% · Crítico a partir de ${_dirCfg.crit}% (2 ou mais fora)</small></div>
+    ${conflitos.map(r => `<div class="dan-an-l">${linha(r)}</div>`).join('')}${semC ? `<div class="dan-an-l">🟢 ${semC} ${semC === 1 ? 'outra unidade' : 'outras unidades'} sem conflito.</div>` : ''}${sug}</div>`;
+  const listas = res.map(r => _dirBloco(`${r.nv ? ic[r.nv] + ' ' : ''}${_dvEsc(rotulo(r.k))} · ${r.lst.length} de ${r.n} em férias no período`, r.lst.map(({ c, l }) => _dirPessoaHtml(c, `${_dirFmtD(l.inicio)} a ${_dirFmtD(l.fim)}`, 's')), '')).join('');
+  abrirDrawerGenerico(`${G.ic} ${g.rot} · ${_dirFmtD(g.a)} a ${_dirFmtD(g.b)}`, it.length ? analise + listas : '<div class="dpx-vazio">Ninguém no período.</div>');
 }
+const _dirMaisDiasDe = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 // Alertas (mesma regra dos Riscos) calculados num contexto, sem alterar o contexto atual
 function _dvAlertasCtx(ctx) {
   const ant = _dv;
