@@ -5216,3 +5216,17 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - 16/12: barra do PDF compacta (botões 22px; '1:1' = 100%; impressora só ícone 🖨️ com title 'Imprimir / Salvar PDF'; body padding-top 40px). Tamanho na tela varia com escala do Windows/zoom do Chrome (Ctrl+0).
 - 16/12 (fim): painel Diretoria com 4 cards (card "Sem programação" retirado só da Diretoria; RH/Gestor mantêm); textos curtos nos cards; Riscos = "N · M" + legenda "críticos · atenção · próximos 6 meses". "Situação por setor" em `<details class="dir-st-det">` recolhido por padrão (`_dirSetorAberto`), resumo "N setores · X críticos · Y atenção" no título. Retornos da semana já usam gozo real (`_dirEmFeriasHoje`).
 - Mockup alternativo (layout das referências: barras por mês, por unidade, insights) foi apresentado e REJEITADO pela Dani em 16/12 — decisão: melhorar o painel atual; reavaliar mudança grande depois.
+
+## Painel executivo da Diretoria (16/12/2026) — modelo da referência da Dani (mockup v6 aprovado)
+- Render: `_dirRenderAnual()` em `#dirAnual` (chamado no fim de `_dirRenderPainel`). Contexto `_DV_DIR`; só férias APROVADAS; horizonte = próximos 6 meses (`_danMeses()`).
+- Ordem da tela: 4 cards (`#dirPnlCards`, grid 4 col; Ativos · Risco de dobra · Em férias hoje · Riscos para a operação; minigráfico `_danSpark` só em Em férias e Riscos via `_danSeries()`) → **Férias por Mês na largura toda** (`.dan-full`, Qtd/% do quadro, balão no pico, clique muda `_dirAn.mes`) → **Por Unidade (rosca) + Por Setor lado a lado** (`.dan-r2`) → **Calendário estratégico por grupo + Alertas** (`.dan-r3`) → faixa de Insights (`.dan-ins`).
+- Estado `_dirAn = {mes, un, modo}`; rosca/legenda filtram `_dirAn.un` (setores da unidade).
+- Por Setor: % da PRÓPRIA equipe fora no mês; cor = situação pela regra dos alertas (`_dvNivel`, setor|função, tam do cadastro); ordem = risco primeiro, depois maior % (senão setores 1 de 1 dominam).
+- Grupos `_DAN_GRUPOS` (primeiro que servir): Gestores (`_dirEhGerente`), Zeladoria, Vendas (vendedor|promotor), Adm/Financeiro (`_DAN_ADM`, opção B aprovada: Assist. Adm, Aprendiz Assist. Adm, Assist./Aux. Financeiro, Aux. Crédito e Cobrança, Supervisor(a)/Gerente Administrativo(a); RH e Compras fora), Demais. Barra = janela contígua em torno do pico (≥60% do pico).
+- Alertas: usa `_dirAlertas` (nivel>0, 3 primeiros, Alto/Médio) → `_dirAbrirAlerta(i)`; "Ver todos"/card Riscos → `_dirAbrirAlertas('graves')`. Risco de dobra NÃO entra no card de alertas (tem card próprio).
+- Drawers: `_dirAbrirEquipe(setor,ano,mes)` reaproveita `_dvRenderConcentracao` em modo `soMes` (ctx com `soMes:true` e colabs só do setor → sem unidades/ano, só função + calendário); `_dirAbrirSetores()`; `_dirAbrirGrupo(gi)`.
+- `_dvRenderConcentracao`: flag `_dv.soMes` (grupos desligados + retorno só `topo+corpo`) — Gestor/RH não usam, resultado deles IGUAL.
+- Ocultos até fim da validação (hidden, código mantido): `#dirConc`, `#dirSetorTable`, `#dirAcoes`, além dos anteriores.
+- Fix: card Risco de dobra contava "críticos" com períodos já resolvidos (9); agora mesma regra da lista (saldo>0 e sem férias futuras) → 2.
+- Pendente: férias coletivas (127 pessoas em 22/12/2025) entram nos números; Dani ainda não confirmou regra (sugestão: mesma data de início p/ 20+ pessoas, fora dos alertas).
+- Lição: a Dani quer seguir FIEL à imagem de referência; não inventar estruturas próprias (v2–v5 rejeitados por se afastarem).
