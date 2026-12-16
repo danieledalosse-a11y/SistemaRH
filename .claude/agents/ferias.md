@@ -5214,3 +5214,5 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - **Timeline**: intocável — ver regressão corrigida acima.
 - **Pendências**: validação da Dani; aviso "única da função" na janela de aprovação do RH (adiado); compras de férias (adiado, 161 reservada); próxima migration livre 164.
 - 16/12: barra do PDF compacta (botões 22px; '1:1' = 100%; impressora só ícone 🖨️ com title 'Imprimir / Salvar PDF'; body padding-top 40px). Tamanho na tela varia com escala do Windows/zoom do Chrome (Ctrl+0).
+- 16/12 (fim): painel Diretoria com 4 cards (card "Sem programação" retirado só da Diretoria; RH/Gestor mantêm); textos curtos nos cards; Riscos = "N · M" + legenda "críticos · atenção · próximos 6 meses". "Situação por setor" em `<details class="dir-st-det">` recolhido por padrão (`_dirSetorAberto`), resumo "N setores · X críticos · Y atenção" no título. Retornos da semana já usam gozo real (`_dirEmFeriasHoje`).
+- Mockup alternativo (layout das referências: barras por mês, por unidade, insights) foi apresentado e REJEITADO pela Dani em 16/12 — decisão: melhorar o painel atual; reavaliar mudança grande depois.
