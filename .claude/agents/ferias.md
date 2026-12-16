@@ -5252,3 +5252,10 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - Removido do `_renderGsolHistoricoRH` (Gestor) o fallback `l._obsGestor / _rhObsMap / row.obs_gestor / row.nota_livre` e o mapa `_rhObsMap`.
 - Avisos de alteração/cancelamento continuam vindo dos banners (`_altMetaGsol`/`_cancelMetaGsol`), independentes da nota.
 - Harness: `%TEMP%/fe_nota.js` + `fe_nota_tests.js` (render do drawer do Gestor: notas, banners, botões).
+
+## Ferramentas do RH por status do PERÍODO (16/12/2026)
+- `_periodoEfetivoFerias(p)`: efetivo = aprovado/gozado/concluído; NÃO efetivo = solicitado (fluxo de aprovação), cancelado, excluido, recusado. Regra única — também usada por `_statusRegistroFerias`.
+- `renderDrawerHistorico` (RH): `admPeriodo = _periodoEfetivoFerias(l)` libera relógio, lápis, form de edição e registrar gozo, independentemente do status geral do PA (Pendente/Rejeitado/Cancelado). Continua exigindo `IS_RH && !IS_DIRETORIA && podeAcao(...)` — Gestor/Diretoria inalterados. RH Adm deve poder administrar tudo (dados importados de planilha).
+- `excluirPA` segue valendo só para itens de nível PA: bolinha cinza, botão/form "+ Lançar", badge de pendência de gozo. PA Descartado continua oculto no drawer.
+- `salvarEditLanc` lê o banco (`_feriasLerAtual`), edita o item por id e grava com `_feriasPatchSeIgual` (preserva solicitação alterada pelo Gestor; conflito → aviso). Não grava status.
+- Harness: `%TEMP%/fe_rh.js` + `fe_rh_tests.js` (ferramentas por perfil × status do PA + edição E1–E3).
