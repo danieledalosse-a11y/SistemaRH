@@ -5188,3 +5188,8 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - Card "Em férias hoje" mostra retornos da semana.
 - Lista solta "funções sem substituto" retirada; vira etiqueta `_dvTagSemSubst` na lista do dia.
 - ADIADO (Dani quer conversar depois): aviso "única da função" na janela Analisar solicitação do RH (abrirModalAprovar), só nova solicitação/alteração.
+
+## 16/12/2026 — Relatório do Mês colorido por EMPRESA de registro
+- `_corEmpresa(empresa)` (antes de `_REL_MES_COLS_DEF`) substitui `_corSetor(l.setor)` só no Relatório do Mês (colunas do PDF, Excel e aba Acordos). Demais relatórios e calendário continuam por setor/unidade.
+- Empresas (`colaboradores.empresa_registro`): Atelier cinza · CD verde · JP e Metalshop verde-água #7FFFD4 · Log rosa claro #FFE4EC · Matriz amarelo · Paranavaí pêssego (alias pvai) · Porto Rico lilás · Red preto/branco · Sarandi azul claro · PJ sem cor (decisão da Dani).
+- Reaproveita `_SETOR_CORES`/`_corSetor` para as demais; ordem do relatório já é empresa → setor → nome.
