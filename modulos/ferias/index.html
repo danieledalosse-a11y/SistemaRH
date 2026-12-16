@@ -2445,6 +2445,10 @@
         <label>Nova data de início <span style="color:var(--red)">*</span></label>
         <input type="date" id="mgAltNovoInicio" oninput="gestorAltCalcFim()">
       </div>
+      <div class="field" id="mgAltDiasWrap" style="display:none;">
+        <label>Dias de férias <span style="color:var(--red)">*</span></label>
+        <input type="number" id="mgAltDias" min="1" max="30" oninput="gestorAltCalcFim()">
+      </div>
       <div class="field">
         <label>Novo término</label>
         <input type="text" id="mgAltNovoFim" readonly style="background:var(--bg);">
@@ -4303,18 +4307,7 @@ function validarDrawerForm() {
   const el    = document.getElementById('dAlerta');
   if (!el) return;
 
-  const alertas = [];
-  if (ini) {
-    const r = verificarInicioFerias(ini);
-    if (r.bloqueado) alertas.push({ tipo: 'erro', msg: r.motivo });
-  }
-  const nPer = reg ? reg.lancamentos.length : 0;
-  const minDias = nPer === 0 ? REGRAS_FERIAS.minDiasPrimeiroPeriodo : REGRAS_FERIAS.minDiasOutrosPeriodos;
-  if (dias < minDias && saldo >= 5) alertas.push({ tipo: 'aviso', msg: `Mínimo recomendado: ${minDias} dias` });
-  if (dias > saldo) alertas.push({ tipo: 'erro', msg: `Saldo disponível: ${saldo} dias` });
-  if (reg && reg.lancamentos.length >= REGRAS_FERIAS.maxPeriodosPorPA) {
-    alertas.push({ tipo: 'erro', msg: `Máximo de ${REGRAS_FERIAS.maxPeriodosPorPA} períodos por PA atingido` });
-  }
+  const alertas = _validarPeriodoFerias({ inicio: ini, dias, saldo, nOutros: reg ? reg.lancamentos.length : 0 }, 'rh');
 
   el.innerHTML = alertas.map(a => `<div class="alerta-form ${a.tipo === 'erro' ? 'erro' : 'aviso'}">${a.msg}</div>`).join('');
 }
@@ -4468,7 +4461,7 @@ async function confirmarDrawerLancamento() {
     const _flatCompat = _newPerId === 0 ? { periodo1_inicio: ini, periodo1_fim: fim, dias1: dias, nota1: mot || null }
                       : _newPerId === 1 ? { periodo2_inicio: ini, periodo2_fim: fim, dias2: dias, nota2: mot || null }
                       : {};
-    const campo = { periodos: _periosNovos, status: 'Aprovado', ..._flatCompat };
+    const campo = { periodos: _periosNovos, status: _statusRegistroFerias(_periosNovos, { pedido: _pedidoAbertoFerias(reg.status) }), atualizado_em: new Date().toISOString(), ..._flatCompat };
     try {
       await sbPatch('ferias', `id=eq.${reg._sbId}`, campo);
     } catch(e) {
@@ -4477,7 +4470,7 @@ async function confirmarDrawerLancamento() {
     }
     reg._periodos = _periosNovos;
     reg.lancamentos.push({ id: _newPerId, inicio: ini, fim, dias, nota: mot || null });
-    reg.status = 'Aprovado';
+    reg.status = campo.status;
     await sbPost('ferias_historico', {
       ferias_id: reg._sbId,
       colaborador_id: colab._sbColabId || null,
@@ -6063,7 +6056,8 @@ async function rhAprovarSolicitado(feriasId, idx) {
       }
     }));
 
-    const _patchAprov = { status: 'Aprovado', atualizado_em: _agora, ...(_periosAprov ? { periodos: _periosAprov } : {}) };
+    const _stAprov = _periosAprov ? _statusRegistroFerias(_periosAprov) : 'Aprovado';
+    const _patchAprov = { status: _stAprov, atualizado_em: _agora, ...(_periosAprov ? { periodos: _periosAprov } : {}) };
     await sbPatch('ferias', `id=eq.${feriasId}`, _patchAprov);
 
     let _aprovColabId = null;
@@ -6071,7 +6065,7 @@ async function rhAprovarSolicitado(feriasId, idx) {
     COLABORADORES.forEach(colab => colab.registros.forEach(reg => {
       if (String(reg._sbId) === String(feriasId)) {
         _aprovColabId = colab._sbColabId;
-        reg.status = 'Aprovado';
+        reg.status = _stAprov;
         reg._atualizadoEm = _agora;
         if (_periosAprov) reg._periodos = _periosAprov;
         if (reg._novoLanc) {
@@ -6533,7 +6527,8 @@ async function aprovarPendente() {
         : _pidAlt === 1
           ? { periodo2_inicio: _altMeta.novo_inicio, periodo2_fim: _altMeta.novo_fim }
           : {};
-      const patch = { ..._flatAlt, periodos: _periosAlt, status: 'Aprovado', obs_gestor: null };
+      const _tsAlt = new Date().toISOString(), _stAlt = _statusRegistroFerias(_periosAlt);
+      const patch = { ..._flatAlt, periodos: _periosAlt, status: _stAlt, obs_gestor: null, atualizado_em: _tsAlt };
       await sbPatch('ferias', `id=eq.${reg._sbId}`, patch);
       reg._periodos = _periosAlt;
       // Atualizar local
@@ -6541,9 +6536,9 @@ async function aprovarPendente() {
       if (_lancAltUpd) { _lancAltUpd.inicio = _altMeta.novo_inicio; _lancAltUpd.fim = _altMeta.novo_fim; }
       reg._alteracaoMeta = null;
       reg._obsGestor     = null;
-      reg.status = 'Aprovado';
+      reg.status = _stAlt;
       const _perSyncAlt = GESTOR_PERIODOS.find(p => String(p.id) === String(reg._sbId));
-      if (_perSyncAlt?._feriasRow) { _perSyncAlt._feriasRow.status = 'Aprovado'; _perSyncAlt._feriasRow.atualizado_em = new Date().toISOString(); }
+      if (_perSyncAlt?._feriasRow) { _perSyncAlt._feriasRow.status = _stAlt; _perSyncAlt._feriasRow.atualizado_em = _tsAlt; }
       // Log
       const _perfAprov2 = JSON.parse(localStorage.getItem('sb_perfil') || '{}');
       let _histFalhouAlt = false;
@@ -6570,7 +6565,7 @@ async function aprovarPendente() {
       const outroIdx    = slotIdx === 0 ? 1 : 0;
       // PA fica Cancelado só se não restar outro slot válido
       const outroSlotValido = reg.lancamentos.length > 1 && (reg.lancamentos[outroIdx]?.dias || 0) > 0;
-      const novoStatus  = outroSlotValido ? 'Aprovado' : 'Cancelado';
+      let novoStatus;
       // Marca item em periodos[] como cancelado (append-only)
       const _periosCanc = reg._periodos
         ? [...reg._periodos]
@@ -6579,9 +6574,12 @@ async function aprovarPendente() {
       const _pidCanc = _lCanc ? (_lCanc.id ?? slotIdx) : slotIdx;
       const _perCancIdx = _periosCanc.findIndex(p => p.id === _pidCanc);
       if (_perCancIdx >= 0) _periosCanc[_perCancIdx] = { ..._periosCanc[_perCancIdx], status: 'cancelado' };
+      novoStatus = _statusRegistroFerias(_periosCanc, { semAtivos: outroSlotValido ? 'Aprovado' : 'Cancelado' });
+      const _tsCanc = new Date().toISOString();
       const patch = _cancelMeta.slot === 'p1'
         ? { status: novoStatus, obs_gestor: null, periodo1_inicio: null, periodo1_fim: null, dias1: 0, periodos: _periosCanc }
         : { status: novoStatus, obs_gestor: null, periodo2_inicio: null, periodo2_fim: null, dias2: 0, periodos: _periosCanc };
+      patch.atualizado_em = _tsCanc;
       await sbPatch('ferias', `id=eq.${reg._sbId}`, patch);
       reg._periodos = _periosCanc;
       // Atualizar local
@@ -6590,7 +6588,7 @@ async function aprovarPendente() {
       reg._obsGestor        = null;
       reg.status = novoStatus;
       const _perSyncCanc = GESTOR_PERIODOS.find(p => String(p.id) === String(reg._sbId));
-      if (_perSyncCanc?._feriasRow) { _perSyncCanc._feriasRow.status = novoStatus; _perSyncCanc._feriasRow.atualizado_em = new Date().toISOString(); }
+      if (_perSyncCanc?._feriasRow) { _perSyncCanc._feriasRow.status = novoStatus; _perSyncCanc._feriasRow.atualizado_em = _tsCanc; }
       // Log
       const _perfAprovC = JSON.parse(localStorage.getItem('sb_perfil') || '{}');
       let _histFalhouCancAprov = false;
@@ -6710,7 +6708,7 @@ async function aprovarPendente() {
       const _flatAprov = _newPerId === 0 ? { periodo1_inicio: nl.inicio, periodo1_fim: nl.fim, dias1: nl.dias }
                        : _newPerId === 1 ? { periodo2_inicio: nl.inicio, periodo2_fim: nl.fim, dias2: nl.dias }
                        : {};
-      const payload = { status: 'Aprovado', periodos: _periosAprov, abono_pecuniario: _aprvAbono, atualizado_em: new Date().toISOString(), ..._flatAprov };
+      const payload = { status: _statusRegistroFerias(_periosAprov), periodos: _periosAprov, abono_pecuniario: _aprvAbono, atualizado_em: new Date().toISOString(), ..._flatAprov };
       Object.keys(payload).forEach(k => payload[k] === undefined && delete payload[k]);
       // PATCH condicional com atualizado_em para detectar conflito de concorrência
       const _filtroCondicional = `id=eq.${reg._sbId}&status=eq.Pendente&atualizado_em=eq.${encodeURIComponent(tsLido)}`;
@@ -6729,14 +6727,15 @@ async function aprovarPendente() {
       }
       reg._periodos = _periosAprov;
       reg.abonoPecuniario = _aprvAbono;
+      reg.__stAprovModal = payload.status; reg.__tsAprovModal = payload.atualizado_em;
     }
     // Captura datas finais (já corrigidas, se RH editou) antes de zerar _novoLanc
     const _lancAprovDet = reg._novoLanc ? { inicio: reg._novoLanc.inicio, fim: reg._novoLanc.fim, dias: reg._novoLanc.dias } : {};
     reg.lancamentos.push({ ...reg._novoLanc });
     reg._novoLanc = null;
-    reg.status = 'Aprovado';
+    reg.status = reg.__stAprovModal || 'Aprovado';
     const _perSyncPad = GESTOR_PERIODOS.find(p => String(p.id) === String(reg._sbId));
-    if (_perSyncPad?._feriasRow) { _perSyncPad._feriasRow.status = 'Aprovado'; _perSyncPad._feriasRow.atualizado_em = new Date().toISOString(); _perSyncPad._feriasRow.abono_pecuniario = _aprvAbono; }
+    if (_perSyncPad?._feriasRow) { _perSyncPad._feriasRow.status = reg.status; _perSyncPad._feriasRow.atualizado_em = reg.__tsAprovModal || new Date().toISOString(); _perSyncPad._feriasRow.abono_pecuniario = _aprvAbono; }
     // Registra aprovação no histórico — inclui datas originais quando RH corrigiu
     const _perfAprov = JSON.parse(localStorage.getItem('sb_perfil') || '{}');
     let _histFalhouAprov = false;
@@ -6759,6 +6758,7 @@ async function aprovarPendente() {
     const _toastMsg = _rhEditou
       ? `✓ Férias aprovadas com correção — ${colab.nome}`
       : `✓ Férias aprovadas — ${colab.nome}`;
+    delete reg.__stAprovModal; delete reg.__tsAprovModal;
     toast(_histFalhouAprov ? `${_toastMsg} (histórico não registrado)` : _toastMsg, _histFalhouAprov ? 'aviso' : '');
     renderAll();
     renderRhAtividade();
@@ -6780,13 +6780,14 @@ async function rejeitarPendente() {
   try {
     if (_tipo === 'alteracao') {
       const _altMeta = pendItem._altMeta;
-      // Rejeitar alteração: volta para Aprovado com obs_gestor limpo
-      if (reg._sbId) await sbPatch('ferias', `id=eq.${reg._sbId}`, { status: 'Aprovado', obs_gestor: null });
+      // Rejeitar alteração: encerra o pedido; status volta a refletir os períodos (Pendente se houver solicitação aberta)
+      const _tsAR = new Date().toISOString(), _atAR = reg._sbId ? await _feriasLerAtual(reg._sbId) : null, _stAR = _statusRegistroFerias(_atAR?.periodos ?? reg._periodos);
+      if (reg._sbId) await sbPatch('ferias', `id=eq.${reg._sbId}`, { status: _stAR, obs_gestor: null, atualizado_em: _tsAR });
       reg._alteracaoMeta = null;
       reg._obsGestor     = null;
-      reg.status = 'Aprovado';
+      reg.status = _stAR;
       const _perSyncAltRec = GESTOR_PERIODOS.find(p => String(p.id) === String(reg._sbId));
-      if (_perSyncAltRec?._feriasRow) { _perSyncAltRec._feriasRow.status = 'Aprovado'; _perSyncAltRec._feriasRow.atualizado_em = new Date().toISOString(); }
+      if (_perSyncAltRec?._feriasRow) { _perSyncAltRec._feriasRow.status = _stAR; _perSyncAltRec._feriasRow.atualizado_em = _tsAR; }
       // Log
       const _perfRec2 = JSON.parse(localStorage.getItem('sb_perfil') || '{}');
       let _histFalhouAltRec = false;
@@ -6810,12 +6811,13 @@ async function rejeitarPendente() {
     }
     if (_tipo === 'cancelamento') {
       const _cancelMeta = pendItem._cancelMeta;
-      if (reg._sbId) await sbPatch('ferias', `id=eq.${reg._sbId}`, { status: 'Aprovado', obs_gestor: null });
+      const _tsCR = new Date().toISOString(), _atCR = reg._sbId ? await _feriasLerAtual(reg._sbId) : null, _stCR = _statusRegistroFerias(_atCR?.periodos ?? reg._periodos);
+      if (reg._sbId) await sbPatch('ferias', `id=eq.${reg._sbId}`, { status: _stCR, obs_gestor: null, atualizado_em: _tsCR });
       reg._cancelamentoMeta = null;
       reg._obsGestor        = null;
-      reg.status = 'Aprovado';
+      reg.status = _stCR;
       const _perSyncCancRec = GESTOR_PERIODOS.find(p => String(p.id) === String(reg._sbId));
-      if (_perSyncCancRec?._feriasRow) { _perSyncCancRec._feriasRow.status = 'Aprovado'; _perSyncCancRec._feriasRow.atualizado_em = new Date().toISOString(); }
+      if (_perSyncCancRec?._feriasRow) { _perSyncCancRec._feriasRow.status = _stCR; _perSyncCancRec._feriasRow.atualizado_em = _tsCR; }
       const _perfRecC = JSON.parse(localStorage.getItem('sb_perfil') || '{}');
       let _histFalhouCancRec = false;
       if (reg._sbId && colab._sbColabId) {
@@ -6856,8 +6858,9 @@ async function rejeitarPendente() {
           ? { periodo1_inicio: null, periodo1_fim: null, dias1: 0 }
           : { periodo2_inicio: null, periodo2_fim: null, dias2: 0 };
       }
+      reg.__stRej = _statusRegistroFerias(_periosRej || reg._periodos); reg.__tsRej = new Date().toISOString();
       await sbPatch('ferias', `id=eq.${reg._sbId}`, {
-        status: 'Aprovado', obs_gestor: null,
+        status: reg.__stRej, obs_gestor: null, atualizado_em: reg.__tsRej,
         ...(_periosRej ? { periodos: _periosRej } : {}),
         ..._flatRej,
       });
@@ -6865,10 +6868,10 @@ async function rejeitarPendente() {
     }
     reg._novoLanc = null;
     reg._obsGestor = null;
-    reg.status = 'Aprovado';
+    reg.status = reg.__stRej || 'Aprovado'; delete reg.__stRej;
     reg._motivoRejeicao = motivo;
     const _perSyncRejPad = GESTOR_PERIODOS.find(p => String(p.id) === String(reg._sbId));
-    if (_perSyncRejPad?._feriasRow) { _perSyncRejPad._feriasRow.status = 'Aprovado'; _perSyncRejPad._feriasRow.atualizado_em = new Date().toISOString(); _perSyncRejPad._feriasRow.obs_gestor = null; }
+    if (_perSyncRejPad?._feriasRow) { _perSyncRejPad._feriasRow.status = reg.status; _perSyncRejPad._feriasRow.atualizado_em = reg.__tsRej || new Date().toISOString(); delete reg.__tsRej; _perSyncRejPad._feriasRow.obs_gestor = null; }
     const _perfRejPad = JSON.parse(localStorage.getItem('sb_perfil') || '{}');
     let _histFalhouRejPad = false;
     if (reg._sbId && colab._sbColabId) {
@@ -13086,6 +13089,58 @@ function fecharGestorSolicitacoes() {
   });
 })();
 
+// ─── Fonte única do status geral do registro de férias (16/12/2026) ───
+// O status da linha "ferias" é DERIVADO dos períodos — nunca gravado à mão:
+//   pedido do gestor em aberto (alteração/cancelamento de período aprovado) → Alteracao_Solicitada / Cancelamento_Solicitado
+//   algum período 'solicitado' → Pendente · algum período válido → Aprovado · nenhum → semAtivos (ex.: 'Cancelado').
+// Gestor não abre pedido de alteração/cancelamento enquanto houver solicitação no mesmo PA (um só status/obs_gestor por linha).
+function _statusRegistroFerias(periodos, { pedido = null, semAtivos = 'Aprovado' } = {}) {
+  if (pedido === 'alteracao') return 'Alteracao_Solicitada';
+  if (pedido === 'cancelamento') return 'Cancelamento_Solicitado';
+  const ativos = (periodos || []).filter(p => !['cancelado', 'excluido', 'recusado'].includes(String(p.status || '').toLowerCase()));
+  if (ativos.some(p => String(p.status || '').toLowerCase() === 'solicitado')) return 'Pendente';
+  return ativos.length ? 'Aprovado' : semAtivos;
+}
+const _pedidoAbertoFerias = st => st === 'Alteracao_Solicitada' ? 'alteracao' : st === 'Cancelamento_Solicitado' ? 'cancelamento' : null;
+const _temSolicitadoFerias = periodos => (periodos || []).some(p => String(p.status || '').toLowerCase() === 'solicitado');
+// Versão atual do registro no banco (grava sobre ela e detecta edição concorrente pela data de atualização)
+async function _feriasLerAtual(id) {
+  const r = await sbGet('ferias', `id=eq.${id}&select=id,status,periodos,atualizado_em,obs_gestor,periodo1_inicio,periodo2_inicio`);
+  return Array.isArray(r) && r.length ? r[0] : null;
+}
+// PATCH só se ninguém alterou o registro desde a leitura (trava real de concorrência). Retorna as linhas gravadas.
+async function _feriasPatchSeIgual(id, lidoEm, patch) {
+  const trava = lidoEm ? `atualizado_em=eq.${encodeURIComponent(lidoEm)}` : 'atualizado_em=is.null';
+  const resp = await _sbFetch(`${SB_URL}/rest/v1/ferias?id=eq.${id}&${trava}`, {
+    method: 'PATCH', headers: { ...SB_HEADERS, 'Prefer': 'return=representation' }, _extra: { 'Prefer': 'return=representation' }, body: JSON.stringify(patch),
+  });
+  const rows = await resp.json();
+  return Array.isArray(rows) ? rows : [];
+}
+// Campos flat legados acompanham periodos[] pelo id do item (id 0 → periodo1, id 1 → periodo2), como na aprovação do RH.
+// O sufixo do lançamento do Gestor ("-p1") é o id do item, não o slot — não usar para escolher o campo flat.
+const _slotFlatFerias = item => item?.id === 0 ? 'p1' : item?.id === 1 ? 'p2' : null;
+const _MSG_CONFLITO_FERIAS = 'Este registro foi alterado em outra tela depois que você abriu. Recarregue a página e tente novamente.';
+// ─── Fonte única das regras de um período de férias (RH e Gestor) ───
+// perfil 'rh': regras de orientação (mínimo de dias, saldo residual 1–4) são AVISO — o RH decide.
+// perfil 'gestor': todas as regras bloqueiam.
+// p: { inicio, dias, saldo, nOutros (períodos válidos além deste), paInicio, paFim, soData }
+function _validarPeriodoFerias(p, perfil) {
+  const rh = perfil === 'rh', out = [], add = (bloq, msg) => out.push({ tipo: bloq ? 'erro' : 'aviso', msg });
+  const { inicio, dias = 0, saldo = 0, nOutros = 0 } = p;
+  if (!rh && inicio && inicio <= HOJE) add(true, 'A data de início deve ser uma data futura.');
+  if (!rh && inicio && p.paInicio && p.paFim) { const lim = addDays(p.paFim, 366); if (inicio < p.paInicio || inicio > lim) add(true, `A data de início deve estar dentro do período de concessão: ${formatDate(p.paInicio)} a ${formatDate(lim)}.`); }
+  if (inicio) { const r = verificarInicioFerias(inicio); if (r.bloqueado) add(true, r.motivo); }
+  if (p.soData) return out;   // só troca de datas (duração mantida): regras de dias não se aplicam
+  const minDias = nOutros === 0 ? REGRAS_FERIAS.minDiasPrimeiroPeriodo : REGRAS_FERIAS.minDiasOutrosPeriodos;
+  if (dias > 0 && dias < minDias && saldo >= 5) add(!rh, rh ? `Mínimo recomendado: ${minDias} dias` : `Mínimo de ${minDias} dias para este período (${nOutros === 0 ? '1º período' : 'período adicional'})`);
+  if (dias > saldo) add(true, rh ? `Saldo disponível: ${saldo} dias` : `Saldo insuficiente (saldo: ${saldo} dias, solicitado: ${dias} dias)`);
+  const residual = saldo - dias;
+  if (dias > 0 && residual > 0 && residual < 5) add(!rh, `Saldo residual de ${residual} dias — não pode ficar entre 1 e 4 dias. Use os ${saldo} dias${saldo - 5 > 0 ? ` ou no máximo ${saldo - 5} dias` : ''}.`);
+  if (nOutros >= REGRAS_FERIAS.maxPeriodosPorPA) add(true, `Máximo de ${REGRAS_FERIAS.maxPeriodosPorPA} períodos por PA atingido`);
+  return out;
+}
+
 function _encontrarPeriodoSolicitado(perArr, lancInicio) {
   const candidatos = perArr.filter(p =>
     p.inicio === lancInicio && !['cancelado', 'excluido'].includes(p.status)
@@ -13126,15 +13181,17 @@ async function gestorCancelarSolicitacao(feriasId, colabId, lancId) {
     // Verifica se restam itens ativos (para decidir o status da row)
     const _restaAtivo = _periosGC.some(p => !['cancelado','excluido','solicitado'].includes(p.status));
     // Slot-based compat para p0/p1
-    const slot = String(lancId).endsWith('-p2') ? 'p2' : 'p1';
+    const _temPerGC = Array.isArray(row.periodos) && row.periodos.length > 0;
+    const slot = _temPerGC ? _slotFlatFerias(_perGCIdx >= 0 ? _periosGC[_perGCIdx] : null) : (String(lancId).endsWith('-p2') ? 'p2' : 'p1');
     const clearSlot = slot === 'p1'
       ? { periodo1_inicio: null, periodo1_fim: null, dias1: 0, motivo1: null, nota1: null }
       : { periodo2_inicio: null, periodo2_fim: null, dias2: 0, motivo2: null, nota2: null };
     // Só limpa o campo flat se o lançamento corresponde ao slot clássico p1/p2
-    const _isClassicSlot = String(lancId).endsWith('-p1') || String(lancId).endsWith('-p2');
+    const _isClassicSlot = _temPerGC ? !!slot : (String(lancId).endsWith('-p1') || String(lancId).endsWith('-p2'));
 
-    const novoStatus = _restaAtivo ? (row.status || 'Aprovado') : 'Aprovado';
+    const novoStatus = _statusRegistroFerias(_periosGC, { pedido: _pedidoAbertoFerias(row.status) });
     const patchData = {
+      atualizado_em: new Date().toISOString(),
       ...(_isClassicSlot ? clearSlot : {}),
       periodos: _periosGC,
       status: novoStatus,
@@ -13287,6 +13344,7 @@ function gestorAbrirModalAlt(colabId, periodoId, lancId) {
   const btn = document.getElementById('mgAltBtnEnviar');
   btn.disabled    = false;
   btn.textContent = 'Enviar para RH aprovar';
+  document.getElementById('mgAltDiasWrap').style.display = 'none';
   const _mAlt = document.getElementById('modalGestorAlt');
   document.body.appendChild(_mAlt); // garante que fique acima de drawer e overlays
   _mAlt.style.display = 'flex';
@@ -13319,6 +13377,8 @@ function gestorAbrirModalAltSol(colabId, periodoId, lancId) {
   const btn = document.getElementById('mgAltBtnEnviar');
   btn.disabled    = false;
   btn.textContent = 'Alterar datas';
+  document.getElementById('mgAltDias').value = dias || '';
+  document.getElementById('mgAltDiasWrap').style.display = '';
   const titleEl = document.querySelector('#modalGestorAlt .modal-title');
   if (titleEl) titleEl.textContent = 'Alterar datas da solicitação';
   const _mAlt = document.getElementById('modalGestorAlt');
@@ -13344,7 +13404,8 @@ function gestorConfirmarRetirada(colabId, feriasId, lancId) {
 async function gestorExecutarRetirada(feriasId, colabId, lancId) {
   try {
     const per      = GESTOR_PERIODOS.find(p => String(p.id) === String(feriasId));
-    const row      = per?._feriasRow || {};
+    const _atualRet = await _feriasLerAtual(feriasId);
+    const row      = _atualRet ? { ...(per?._feriasRow || {}), ..._atualRet } : (per?._feriasRow || {});
     const lancAtual = GESTOR_LANCAMENTOS.find(l => String(l.id) === String(lancId));
 
     const perArr = Array.isArray(row.periodos) && row.periodos.length > 0
@@ -13358,32 +13419,19 @@ async function gestorExecutarRetirada(feriasId, colabId, lancId) {
 
     perArr[busca.idx] = { ...perArr[busca.idx], status: 'cancelado' };
 
-    const _restaSolicit   = perArr.some(p => p.status === 'solicitado');
-    const _statusProteger = ['Alteracao_Solicitada', 'Cancelamento_Solicitado'];
-    const novoStatus = _restaSolicit
-      ? 'Pendente'
-      : _statusProteger.includes(row.status) ? row.status : 'Aprovado';
+    const _restaSolicit   = _temSolicitadoFerias(perArr);
+    const novoStatus = _statusRegistroFerias(perArr, { pedido: _restaSolicit ? null : _pedidoAbertoFerias(row.status) });
 
     const patchData = { periodos: perArr, status: novoStatus, atualizado_em: new Date().toISOString() };
     if (!_restaSolicit) patchData.obs_gestor = null;
     // Limpa flat fields do slot retirado (mantém consistência legado)
-    const _slotRetirada = String(lancId).endsWith('-p2') ? 'p2' : 'p1';
+    const _slotRetirada = _slotFlatFerias(perArr[busca.idx]);
     if (_slotRetirada === 'p1') { patchData.periodo1_inicio = null; patchData.periodo1_fim = null; patchData.dias1 = 0; }
-    else { patchData.periodo2_inicio = null; patchData.periodo2_fim = null; patchData.dias2 = 0; }
+    else if (_slotRetirada === 'p2') { patchData.periodo2_inicio = null; patchData.periodo2_fim = null; patchData.dias2 = 0; }
 
-    // PATCH condicional: só retira se a solicitação ainda estiver Pendente
-    const _filtroRetirada = `id=eq.${feriasId}&status=eq.Pendente`;
-    const _respRetirada = await _sbFetch(`${SB_URL}/rest/v1/ferias?${_filtroRetirada}`, {
-      method: 'PATCH',
-      headers: { ...SB_HEADERS, 'Prefer': 'return=representation' },
-      _extra: { 'Prefer': 'return=representation' },
-      body: JSON.stringify(patchData),
-    });
-    const _rowsRetirada = await _respRetirada.json();
-    if (!_rowsRetirada?.length) {
-      toast('Conflito: a solicitação foi modificada por outra sessão. Recarregue a página e tente novamente.', 'erro');
-      return;
-    }
+    // Trava real: só grava se ninguém alterou o registro desde a leitura acima
+    const _rowsRetirada = await _feriasPatchSeIgual(feriasId, row.atualizado_em, patchData);
+    if (!_rowsRetirada.length) { toast(_MSG_CONFLITO_FERIAS, 'erro'); return; }
 
     // Atualiza memória local (com dados confirmados)
     const lancIdx = GESTOR_LANCAMENTOS.findIndex(l => String(l.id) === String(lancId));
@@ -13483,7 +13531,9 @@ async function gestorEnviarCancelamento() {
     data_solicitacao: new Date().toISOString(),
   };
   try {
-    await sbPatch('ferias', `id=eq.${periodoId}`, { status: 'Cancelamento_Solicitado', obs_gestor: JSON.stringify(meta) });
+    const _atualCs = await _feriasLerAtual(periodoId);
+    if (_atualCs && (_temSolicitadoFerias(_atualCs.periodos) || _pedidoAbertoFerias(_atualCs.status))) throw new Error('já existe uma solicitação aguardando o RH neste período aquisitivo. Aguarde a análise antes de pedir o cancelamento.');
+    await sbPatch('ferias', `id=eq.${periodoId}`, { status: _statusRegistroFerias(null, { pedido: 'cancelamento' }), obs_gestor: JSON.stringify(meta), atualizado_em: new Date().toISOString() });
     // Atualizar estado local RH
     COLABORADORES.forEach(colab => colab.registros.forEach(reg => {
       if (String(reg._sbId) === String(periodoId)) {
@@ -13514,10 +13564,21 @@ async function gestorEnviarCancelamento() {
   }
 }
 
+// Regras da alteração do Gestor = validação única (perfil gestor). Saldo = disponível + os dias do próprio período alterado.
+function _gestorAltValidar(inicio, dias) {
+  const ctx = _gestorAltCtx; if (!ctx) return [];
+  const per = GESTOR_PERIODOS.find(p => String(p.id) === String(ctx.periodoId));
+  if (!per) return [];
+  const row = per._feriasRow || {};
+  const pend = GESTOR_LANCAMENTOS.filter(l => String(l.periodo_id) === String(per.id) && (l.status || '').toLowerCase() === 'solicitado' && String(l.id) !== String(ctx.lancId)).reduce((t, l) => t + (Number(l.dias) || 0), 0);
+  const saldo = gestorSaldoPeriodo(per) - pend + (ctx._modoSolicitado ? 0 : Number(ctx.dias) || 0);
+  const nOutros = (row.periodos || []).filter(p => !['cancelado', 'excluido', 'recusado'].includes(String(p.status || '').toLowerCase()) && !(p.inicio === ctx.inicio && p.fim === ctx.fim)).length;
+  return _validarPeriodoFerias({ inicio, dias, saldo, nOutros, paInicio: row.pa_inicio, paFim: row.pa_fim, soData: !ctx._modoSolicitado }, 'gestor');
+}
 function gestorAltCalcFim() {
   if (!_gestorAltCtx) return;
   const ini  = document.getElementById('mgAltNovoInicio').value;
-  const dias = Number(_gestorAltCtx.dias) || 0;
+  const dias = _gestorAltCtx._modoSolicitado ? (parseInt(document.getElementById('mgAltDias')?.value) || 0) : Number(_gestorAltCtx.dias) || 0;
   const notaEl = document.getElementById('mgAltDuracaoNota');
   if (!ini || !dias) {
     document.getElementById('mgAltNovoFim').value = '—';
@@ -13525,7 +13586,9 @@ function gestorAltCalcFim() {
     return;
   }
   document.getElementById('mgAltNovoFim').value = formatDate(addDays(ini, dias - 1));
-  if (notaEl) notaEl.textContent = `A duração de ${dias} dia${dias !== 1 ? 's' : ''} é mantida.`;
+  if (notaEl) notaEl.textContent = _gestorAltCtx._modoSolicitado ? `${dias} dia${dias !== 1 ? 's' : ''} de férias.` : `A duração de ${dias} dia${dias !== 1 ? 's' : ''} é mantida.`;
+  const err = _gestorAltValidar(ini, dias).filter(a => a.tipo === 'erro'), erroEl = document.getElementById('mgAltErro');
+  if (erroEl) { erroEl.textContent = err.map(a => a.msg).join(' · '); erroEl.style.display = err.length ? '' : 'none'; }
 }
 
 async function gestorEnviarAlteracao() {
@@ -13538,12 +13601,15 @@ async function gestorEnviarAlteracao() {
     erroEl.style.display = '';
     return;
   }
-  if (novoInicio <= HOJE) {
-    erroEl.textContent = 'A nova data de início deve ser uma data futura.';
+  // Dias: editáveis só ao alterar uma SOLICITAÇÃO (aprovado mantém a duração — a aprovação do RH aplica só as datas)
+  const novosDias = _gestorAltCtx._modoSolicitado ? (parseInt(document.getElementById('mgAltDias')?.value) || 0) : Number(_gestorAltCtx.dias) || 0;
+  const _errosAlt = _gestorAltValidar(novoInicio, novosDias).filter(a => a.tipo === 'erro');
+  if (_errosAlt.length) {
+    erroEl.textContent = _errosAlt.map(a => a.msg).join(' · ');
     erroEl.style.display = '';
     return;
   }
-  const novoFim = addDays(novoInicio, _gestorAltCtx.dias - 1);
+  const novoFim = addDays(novoInicio, novosDias - 1);
   const slot    = _gestorAltCtx.slot;
   // Captura periodo_id para novas solicitações — obrigatório, sem fallback
   let _periodoIdCapturado = undefined;
@@ -13581,7 +13647,8 @@ async function gestorEnviarAlteracao() {
     // ── Ramo: alterar datas de solicitação pendente ──────────────────────────
     if (ctx._modoSolicitado) {
       const per    = GESTOR_PERIODOS.find(p => String(p.id) === String(ctx.periodoId));
-      const row    = per?._feriasRow || {};
+      const _atualAlt = await _feriasLerAtual(ctx.periodoId);
+      const row    = _atualAlt ? { ...(per?._feriasRow || {}), ..._atualAlt } : (per?._feriasRow || {});
       // Validação: consistência do campo ano vs. pa_fim (impede uso de registros com dados corrompidos)
       const _anoEspAlt = Number((row.pa_fim || '').slice(0, 4));
       const _anoRegAlt = Number(row.ano);
@@ -13605,27 +13672,21 @@ async function gestorEnviarAlteracao() {
         btn.textContent = 'Alterar datas';
         return;
       }
-      perArr[busca.idx] = { ...perArr[busca.idx], inicio: novoInicio, fim: novoFim };
+      perArr[busca.idx] = { ...perArr[busca.idx], inicio: novoInicio, fim: novoFim, dias: novosDias };
       const patchData = {
         periodos:      perArr,
-        status:        'Pendente',
+        status:        _statusRegistroFerias(perArr),
         obs_gestor:    row.obs_gestor ?? null,
         atualizado_em: new Date().toISOString(),
       };
       // Sincroniza flat fields com o slot alterado (mantém consistência legado)
-      if (ctx.slot === 'p1') { patchData.periodo1_inicio = novoInicio; patchData.periodo1_fim = novoFim; }
-      else if (ctx.slot === 'p2') { patchData.periodo2_inicio = novoInicio; patchData.periodo2_fim = novoFim; }
-      // PATCH condicional: só atualiza se a solicitação ainda estiver Pendente
-      const _filtroAltSol = `id=eq.${ctx.periodoId}&status=eq.Pendente`;
-      const _respAltSol = await _sbFetch(`${SB_URL}/rest/v1/ferias?${_filtroAltSol}`, {
-        method: 'PATCH',
-        headers: { ...SB_HEADERS, 'Prefer': 'return=representation' },
-        _extra: { 'Prefer': 'return=representation' },
-        body: JSON.stringify(patchData),
-      });
-      const _rowsAltSol = await _respAltSol.json();
-      if (!_rowsAltSol?.length) {
-        erroEl.textContent   = 'Conflito: a solicitação foi modificada por outra sessão. Recarregue a página e tente novamente.';
+      const _slotFlatAlt = _slotFlatFerias(perArr[busca.idx]);
+      if (_slotFlatAlt === 'p1') { patchData.periodo1_inicio = novoInicio; patchData.periodo1_fim = novoFim; patchData.dias1 = novosDias; }
+      else if (_slotFlatAlt === 'p2') { patchData.periodo2_inicio = novoInicio; patchData.periodo2_fim = novoFim; patchData.dias2 = novosDias; }
+      // Trava real: só grava se ninguém alterou o registro desde a leitura acima
+      const _rowsAltSol = await _feriasPatchSeIgual(ctx.periodoId, row.atualizado_em, patchData);
+      if (!_rowsAltSol.length) {
+        erroEl.textContent   = _MSG_CONFLITO_FERIAS;
         erroEl.style.display = '';
         btn.disabled    = false;
         btn.textContent = 'Alterar datas';
@@ -13634,12 +13695,12 @@ async function gestorEnviarAlteracao() {
       // Atualiza memória com dados confirmados pelo banco
       if (per?._feriasRow) Object.assign(per._feriasRow, _rowsAltSol[0]);
       const lancLocal = GESTOR_LANCAMENTOS.find(l => String(l.id) === String(ctx.lancId));
-      if (lancLocal) { lancLocal.inicio = novoInicio; lancLocal.fim = novoFim; }
+      if (lancLocal) { lancLocal.inicio = novoInicio; lancLocal.fim = novoFim; lancLocal.dias = novosDias; }
       fecharModalGestorAlt();
       let _histFalhouAltSol = false;
-      try { await _logAtiv(ctx.periodoId, ctx.colabId, 'solicitacao_datas_alteradas', GESTOR_NOME_USUARIO, { inicio: novoInicio, fim: novoFim, dias: ctx.dias, inicio_anterior: ctx.inicio, fim_anterior: ctx.fim }); }
+      try { await _logAtiv(ctx.periodoId, ctx.colabId, 'solicitacao_datas_alteradas', GESTOR_NOME_USUARIO, { inicio: novoInicio, fim: novoFim, dias: novosDias, inicio_anterior: ctx.inicio, fim_anterior: ctx.fim, ...(novosDias !== Number(ctx.dias) ? { dias_anterior: Number(ctx.dias) } : {}) }); }
       catch(e) { _histFalhouAltSol = true; console.error('[_logAtiv solicitacao_datas_alteradas]', e); }
-      await _logColabHist(ctx.colabId, 'ferias_solicitacao_datas_alteradas', `Datas da solicitação atualizadas: ${formatDate(novoInicio)} → ${formatDate(novoFim)}`, GESTOR_NOME_USUARIO);
+      await _logColabHist(ctx.colabId, 'ferias_solicitacao_datas_alteradas', `Datas da solicitação atualizadas: ${formatDate(novoInicio)} → ${formatDate(novoFim)} (${novosDias}d)`, GESTOR_NOME_USUARIO);
       toast(_histFalhouAltSol ? '✓ Datas atualizadas (histórico não registrado)' : '✓ Datas da solicitação atualizadas.', _histFalhouAltSol ? 'aviso' : '');
       const c = GESTOR_COLABS.find(c => String(c.id) === String(ctx.colabId));
       if (c) _renderGsolHistoricoRH(c);
@@ -13648,7 +13709,9 @@ async function gestorEnviarAlteracao() {
       return;
     }
     // ── Ramo padrão: solicitar alteração de aprovado ──────────────────────────
-    await sbPatch('ferias', `id=eq.${ctx.periodoId}`, { status: 'Alteracao_Solicitada', obs_gestor: JSON.stringify(meta) });
+    const _atualAs = await _feriasLerAtual(ctx.periodoId);
+    if (_atualAs && (_temSolicitadoFerias(_atualAs.periodos) || _pedidoAbertoFerias(_atualAs.status))) throw new Error('já existe uma solicitação aguardando o RH neste período aquisitivo. Aguarde a análise antes de pedir a alteração.');
+    await sbPatch('ferias', `id=eq.${ctx.periodoId}`, { status: _statusRegistroFerias(null, { pedido: 'alteracao' }), obs_gestor: JSON.stringify(meta), atualizado_em: new Date().toISOString() });
     // Atualiza estado local RH
     COLABORADORES.forEach(colab => colab.registros.forEach(reg => {
       if (String(reg._sbId) === String(ctx.periodoId)) {
@@ -13816,16 +13879,16 @@ async function gestorEnviarSolicitacao() {
     if (slotForcado === 'p1' || (!slotForcado && !row.periodo1_inicio)) {
       patchData = { periodo1_inicio: inicio, periodo1_fim: fim, dias1: diasVal,
                     periodos: _periosComSol,
-                    obs_gestor: _obsBase, status: 'Pendente', atualizado_em: _agoraSolic };
+                    obs_gestor: _obsBase, status: _statusRegistroFerias(_periosComSol), atualizado_em: _agoraSolic };
       slotKey = 'p1';
     } else if (slotForcado === 'p2' || (!slotForcado && !row.periodo2_inicio)) {
       patchData = { periodo2_inicio: inicio, periodo2_fim: fim, dias2: diasVal,
                     periodos: _periosComSol,
-                    obs_gestor: _obsBase, status: 'Pendente', atualizado_em: _agoraSolic };
+                    obs_gestor: _obsBase, status: _statusRegistroFerias(_periosComSol), atualizado_em: _agoraSolic };
       slotKey = 'p2';
     } else if (_periosBase.length < REGRAS_FERIAS.maxPeriodosPorPA) {
       // 3º período ou mais — apenas periodos[], sem slot flat
-      patchData = { periodos: _periosComSol, obs_gestor: _obsBase, status: 'Pendente', atualizado_em: _agoraSolic };
+      patchData = { periodos: _periosComSol, obs_gestor: _obsBase, status: _statusRegistroFerias(_periosComSol), atualizado_em: _agoraSolic };
       slotKey = `per${_newSolId}`;
     } else {
       toast('Todos os períodos já estão preenchidos para este PA. Contate o RH.');
@@ -14276,7 +14339,9 @@ function _renderGsolHistoricoRH(c) {
       const thisSlot = lancIdx === 1 ? 'p2' : 'p1';
       const temAltPendente    = _altMetaGsol    && _altMetaGsol.slot    === thisSlot;
       const temCancelPendente = _cancelMetaGsol && _cancelMetaGsol.slot === thisSlot;
-      const temQualquerPendente = temAltPendente || temCancelPendente;
+      // um pedido por PA: bloqueia se já houver alteração/cancelamento aguardando (qualquer período) ou solicitação aberta
+      const temSolicNoPA = _temSolicitadoFerias(per._feriasRow?.periodos) || GESTOR_LANCAMENTOS.some(x => String(x.periodo_id) === String(per.id) && (x.status || '').toLowerCase() === 'solicitado');
+      const temQualquerPendente = temAltPendente || temCancelPendente || !!_altMetaGsol || !!_cancelMetaGsol || temSolicNoPA;
 
       const bannerAlt = temAltPendente
         ? `<div style="margin-top:6px;padding:7px 10px;background:#FFFBEB;border:1.5px solid #FDE68A;border-radius:7px;font-size:11px;color:#92400E;line-height:1.5;">
@@ -14456,7 +14521,7 @@ async function grhEnviarSolicitacaoInline(perId, colabId) {
                     : _newPerId === 1 ? { periodo2_inicio: inicio, periodo2_fim: fim, dias2: diasVal }
                     : {};
 
-  const patchData = { periodos: _periosNovos, obs_gestor: _obsBase, status: 'Pendente', ..._flatCompat };
+  const patchData = { periodos: _periosNovos, obs_gestor: _obsBase, status: _statusRegistroFerias(_periosNovos), atualizado_em: new Date().toISOString(), ..._flatCompat };
   const slotKey = `p${_newPerId}`;
 
   try {
