@@ -420,6 +420,28 @@
   .dpf-aviso { margin:0 0 12px; padding:8px 12px; border-radius:8px; background:#FEF3F2; border:1px solid #FECDCA; color:#B42318; font-size:12.5px; font-weight:600; }
   .dpf-body { padding:18px 26px; overflow-y:auto; background:var(--bg, #F7F8FA); flex:1; min-height:0; }
   .dpf-grid { display:grid; grid-template-columns: 1fr 1fr; gap:14px; }
+  /* Painel flutuante reutilizável (dpAbrirPainel) */
+  .dpp-ov { position:fixed; inset:0; background:rgba(15,23,42,.38); z-index:9500; display:none; align-items:center; justify-content:center; padding:16px; }
+  .dpp-ov.open { display:flex; }
+  .dpp { width:min(580px,100%); max-height:86vh; background:var(--surface); border-radius:14px; box-shadow:0 24px 48px rgba(16,24,40,.28); display:flex; flex-direction:column; overflow:hidden; }
+  .dpp-h { padding:18px 22px 12px; display:flex; justify-content:space-between; align-items:flex-start; gap:12px; border-bottom:1px solid var(--border-light); }
+  .dpp-h h3 { margin:0; font-size:16px; color:var(--text); } .dpp-h .s { color:var(--text-sec); margin-top:3px; font-size:12.5px; }
+  .dpp-x { background:none; border:none; cursor:pointer; font-size:16px; color:var(--text-ter); padding:2px 6px; border-radius:6px; } .dpp-x:hover { background:var(--border-light); }
+  .dpp-b { padding:14px 22px; overflow:auto; flex:1; }
+  .dpp-f { padding:12px 22px; border-top:1px solid var(--border-light); display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--bg); }
+  .dpp-f .dpp-cnt { font-size:12.5px; color:var(--text-sec); font-weight:600; }
+  .dpp-g { margin-bottom:14px; } .dpp-gt { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:var(--text-ter); margin-bottom:6px; }
+  .dpp-ck { display:flex; gap:10px; align-items:flex-start; padding:8px 10px; border:1px solid var(--border-light); border-radius:8px; margin-bottom:6px; cursor:pointer; }
+  .dpp-ck:hover { background:var(--bg); } .dpp-ck input { margin-top:3px; }
+  .dpp-nm { font-weight:600; font-size:13px; color:var(--text); } .dpp-ct { font-size:12px; color:var(--text-ter); } .dpp-wr { font-size:12px; color:#b45309; }
+  .dpp-nota { font-size:12px; color:var(--text-sec); background:var(--bg); border-radius:8px; padding:8px 10px; }
+  .dpp-vazio { text-align:center; padding:26px 10px; color:var(--text-sec); font-size:13px; }
+  .dpp-r { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 10px; border-bottom:1px solid var(--border-light); cursor:pointer; }
+  .dpp-r:hover { background:var(--bg); } .dpp-r.sel { background:var(--accent-light); } .dpp-r.ja { opacity:.55; cursor:default; }
+  .dpp-r .ac { font-size:12px; font-weight:600; color:var(--accent); white-space:nowrap; } .dpp-r.ja .ac { color:var(--text-ter); }
+  .dpp-resumo { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 14px; border:1px solid var(--border-light); border-radius:10px; background:var(--bg); margin-bottom:10px; }
+  .dpp-resumo .t { font-weight:700; font-size:14px; color:var(--text); } .dpp-resumo .d { font-size:12px; color:var(--text-sec); margin-top:2px; }
+  .dpp-resumo .a { display:flex; gap:8px; flex-wrap:wrap; }
   .dpf-blk { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:14px 16px 4px; min-width:0; }
   .dpf-tit { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:700; color:var(--text); }
   .dpf-n { width:22px; height:22px; border-radius:50%; background:var(--accent); color:#fff; font-size:11px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
@@ -1698,13 +1720,6 @@
   </div>
   <div class="drawer-body">
     <div id="dptab-participantes" class="drawer-sec active">
-      <div id="dpParticipantesBotoes" style="display:none;gap:8px;margin-bottom:12px;flex-wrap:wrap">
-        <button class="btn btn-secondary btn-sm" onclick="dpGerarPreviewParticipantes()">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-.48-3.32"/></svg>
-          Gerar sugestão automática
-        </button>
-        <button class="btn btn-primary btn-sm" onclick="dpAbrirPickerParticipante()">+ Adicionar manualmente</button>
-      </div>
       <div id="dpParticipantesBody"><div class="loader"><div class="spinner"></div></div></div>
     </div>
     <div id="dptab-avaliacoes" class="drawer-sec">
@@ -2058,6 +2073,9 @@
     </div>
   </div>
 </div>
+
+<!-- Painel flutuante reutilizável (conteúdo montado por dpAbrirPainel) -->
+<div class="dpp-ov" id="dpPainel"></div>
 
 <!-- ══ WIZARD: Nova avaliação ══ -->
 <div class="wizard-overlay" id="wizardOverlay" onclick="wizardFecharSeFundo(event)">
@@ -5575,6 +5593,7 @@ async function dpAbrirDrawerCiclo(cicloId, abaInicial) {
 
 function dpFecharDrawerCiclo() {
   if (_dpGravandoParticipantes) { toast('Aguarde: gravando participantes…'); return; }
+  dpFecharPainel();
   document.getElementById('drawerDpCicloOverlay').classList.remove('open');
   document.body.style.overflow = '';
   _dpCicloAtual     = null;
@@ -5628,8 +5647,6 @@ function dpRenderParticipantes(opts = {}) {
   const ciclo = _dpCicloAtual;
   const s = ciclo?.status;
   const readonly = opts.readonly ?? (ciclo && s !== 'rascunho');
-  const botoes = document.getElementById('dpParticipantesBotoes');
-  if (botoes) botoes.style.display = readonly ? 'none' : 'flex';
 
   // NP controls: disponível no ciclo aberto/em_andamento, apenas para RH/admin, nunca na visão do gestor
   const podeNP = opts.readonly !== true &&
@@ -5637,15 +5654,24 @@ function dpRenderParticipantes(opts = {}) {
                  (_perfil === 'rh' || _perfil === 'admin');
 
   let html = '';
+  const npCount = _dpParticipantes.filter(p => p.nao_participa).length;
+  const ativos = _dpParticipantes.length - npCount;
+  if (!readonly && ciclo) {
+    const porColab = ciclo.tipo_elegibilidade === 'por_colaborador';
+    html += `<div class="dpp-resumo">
+      <div><div class="t">${ativos} participante${ativos === 1 ? '' : 's'}${npCount ? ` · ${npCount} não participam` : ''}</div>
+        <div class="d">${_dpDescSelecaoCiclo(ciclo)}${porColab ? '' : ' — lista montada pela seleção do ciclo'}</div></div>
+      <div class="a">
+        ${porColab ? '' : `<button class="btn btn-secondary btn-sm" onclick="dpAbrirAtualizarEquipe()" title="Mostra quem entrou ou saiu desde que a lista foi gerada">↻ Atualizar pela ${ciclo.tipo_elegibilidade === 'por_gestor' ? 'equipe' : 'seleção'}</button>`}
+        <button class="btn btn-secondary btn-sm" onclick="dpAbrirIncluirPessoa()">+ Incluir outra pessoa</button>
+      </div></div>`;
+  }
   if (!_dpParticipantes.length) {
     html += `<div style="text-align:center;padding:32px;color:var(--text-ter);font-size:13px">
-      ${readonly ? 'Nenhum participante neste ciclo.' : 'Nenhum participante ainda. Use "Gerar sugestão automática" ou adicione manualmente.'}
+      ${readonly ? 'Nenhum participante neste ciclo.' : 'Nenhum participante ainda. Use “Atualizar” ou “Incluir outra pessoa”.'}
     </div>`;
   } else {
-    const total = _dpParticipantes.length;
-    const npCount = _dpParticipantes.filter(p => p.nao_participa).length;
-    const ativos = total - npCount;
-    html += `<div style="font-size:12px;color:var(--text-ter);margin-bottom:8px">${ativos} participante(s) ativo(s)${npCount ? ` · ${npCount} não participam` : ''}</div>`;
+    if (readonly) html += `<div style="font-size:12px;color:var(--text-ter);margin-bottom:8px">${ativos} participante(s) ativo(s)${npCount ? ` · ${npCount} não participam` : ''}</div>`;
     html += _dpParticipantes.map(p => {
       const snap = p.snapshot || {};
       const exp  = isEmExperienciaNoContexto(snap, _dpCicloAtual?.data_fim);
@@ -5664,7 +5690,7 @@ function dpRenderParticipantes(opts = {}) {
         : '';
 
       const acoes = [];
-      if (!readonly) acoes.push(`<button class="btn btn-secondary btn-sm" onclick="dpRemoverParticipante('${p.id}')" title="Remover participante" style="padding:3px 8px">✕</button>`);
+      if (!readonly) acoes.push(`<button class="btn btn-secondary btn-sm" onclick="dpRemoverParticipante('${p.id}')" title="Remover participante" style="padding:3px 8px">✕ Remover</button>`);
       if (podeNP && !np) acoes.push(`<button style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid var(--border);border-radius:6px;background:transparent;cursor:pointer;color:var(--text-ter);font-size:15px;transition:background .15s" title="Marcar como não participante" onclick="dpAbrirModalNaoParticipa('${p.id}')">⊘</button>`);
       if (podeNP && np)  acoes.push(`<button class="btn btn-secondary btn-sm" style="padding:3px 8px;font-size:11px;color:var(--text-sec)" title="Reverter — colaborador voltará à lista de avaliações" onclick="dpReverterNaoParticipa('${p.id}')">Reverter</button>`);
 
@@ -5686,50 +5712,10 @@ function dpRenderParticipantes(opts = {}) {
   el.innerHTML = html;
 }
 
-async function dpGerarPreviewParticipantes() {
-  const ciclo = _dpCicloAtual;
-  if (!ciclo) return;
-  const el = document.getElementById('dpParticipantesBody');
-  el.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
-  // Usa _colaboradores (já inclui inativos retroativos mesclados em dpAbrirDrawerCiclo)
-  const colabs = _dpFiltrarElegiveis(_colaboradores, ciclo);
-  const jaIds = new Set(_dpParticipantes.map(p => p.colaborador_id));
-  const novos = colabs.filter(c => !jaIds.has(c.id));
-  if (!novos.length) {
-    dpRenderParticipantes();
-    toast('Nenhum colaborador novo encontrado para essa elegibilidade.');
-    return;
-  }
-  dpRenderParticipantes();
-  // Modal de confirmação inline — substitui o confirm() nativo do browser
-  const overlay = document.createElement('div');
-  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:9999;display:flex;align-items:center;justify-content:center';
-  overlay.innerHTML = `
-    <div style="background:var(--bg);border-radius:12px;padding:28px 32px;max-width:400px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,0.18);font-family:inherit">
-      <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:8px">${novos.length === 1 ? 'Novo participante encontrado' : `${novos.length} novos participantes encontrados`}</div>
-      <div style="font-size:13px;color:var(--text-sec);margin-bottom:${novos.length > 1 ? '12px' : '24px'}">
-        ${novos.length === 1
-          ? `<strong>${novos[0].nome}</strong>${novos[0].cargo ? ` — ${novos[0].cargo}` : ''}${novos[0].setor ? ` · ${novos[0].setor}` : ''}<br><span style="margin-top:4px;display:inline-block">Atende aos critérios deste ciclo, mas ainda não está na lista de participantes. Deseja incluí-lo?</span>`
-          : `Os colaboradores abaixo atendem aos critérios deste ciclo, mas ainda não estão na lista de participantes:`
-        }
-      </div>
-      ${novos.length > 1 ? `<ul style="margin:0 0 20px;padding-left:18px;font-size:13px;color:var(--text-sec);display:flex;flex-direction:column;gap:4px">${novos.slice(0,5).map(c=>`<li><strong>${c.nome}</strong>${c.cargo?` — ${c.cargo}`:''}${c.setor?` · ${c.setor}`:''}</li>`).join('')}${novos.length>5?`<li style="color:var(--text-ter)">e mais ${novos.length-5} colaborador(es)…</li>`:''}</ul>` : ''}
-      <div style="display:flex;gap:10px;justify-content:flex-end">
-        <button id="_dpConfirmCancel" class="btn btn-secondary btn-sm" style="padding:7px 18px" title="Nenhum participante será adicionado">Cancelar</button>
-        <button id="_dpConfirmOk" class="btn btn-primary btn-sm" style="padding:7px 18px">Adicionar${novos.length > 1 ? ` ${novos.length} participantes` : ''}</button>
-      </div>
-    </div>`;
-  document.body.appendChild(overlay);
-  await new Promise(resolve => {
-    overlay.querySelector('#_dpConfirmOk').onclick    = () => { document.body.removeChild(overlay); resolve(true); };
-    overlay.querySelector('#_dpConfirmCancel').onclick = () => { document.body.removeChild(overlay); resolve(false); };
-  }).then(async ok => { if (ok) await dpAdicionarColaboradores(novos); });
-}
-
 let _dpGravandoParticipantes = false;
 // Grava todos de uma vez (tudo ou nada). O ciclo é fixado no início: fechar a tela não interrompe a gravação.
-async function dpAdicionarColaboradores(colabs) {
-  if (_dpGravandoParticipantes || !_dpCicloAtual || !colabs.length) return;
+async function dpAdicionarColaboradores(colabs, opts = {}) {
+  if (_dpGravandoParticipantes || !_dpCicloAtual || !colabs.length) return false;
   const cicloId = _dpCicloAtual.id;
   const linhas = colabs.map(c => {
     const snap = {
@@ -5758,39 +5744,169 @@ async function dpAdicionarColaboradores(colabs) {
     const antes = _dpParticipantes.length;
     await dpLoadParticipantes(cicloId);
     dpRenderParticipantes();
-    if (ok) { const n = _dpParticipantes.length - antes; toast(n > 0 ? `${n} participante(s) adicionados.` : 'Essas pessoas já estavam no ciclo.'); }
-  } else if (ok) toast(`${linhas.length} participante(s) adicionados.`);
+    if (ok && !opts.silencioso) { const n = _dpParticipantes.length - antes; toast(n > 0 ? `${n} participante(s) adicionados.` : 'Essas pessoas já estavam no ciclo.'); }
+  } else if (ok && !opts.silencioso) toast(`${linhas.length} participante(s) adicionados.`);
+  if (ok) dpRegistrarEvento('participante_adicionado', 'dp_ciclos', cicloId, { quantidade: linhas.length, nomes: _dpNomesCurto(linhas.map(l => l.snapshot.nome)) });
+  return !!ok;
 }
 
-let _dpPickerColabs = [];
-async function dpAbrirPickerParticipante() {
-  const el = document.getElementById('dpParticipantesBody');
-  el.innerHTML = `<div id="dpPickerInline">
-    <div style="display:flex;align-items:flex-start;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--border-light);margin-bottom:14px">
-      <div>
-        <div style="font-size:14px;font-weight:600;color:var(--text)">Adicionar participante</div>
-        <div style="font-size:12px;color:var(--text-ter);margin-top:2px">Colaboradores elegíveis para este ciclo</div>
-      </div>
-      <button onclick="dpFecharPicker()" title="Fechar" style="background:none;border:none;cursor:pointer;padding:4px;color:var(--text-ter);line-height:0;border-radius:4px" onmouseover="this.style.background='var(--border-light)'" onmouseout="this.style.background='none'">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
-    </div>
-    <div class="search-box" style="margin-bottom:10px">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-      <input type="text" id="dpPickerSearch" placeholder="Buscar por nome ou setor..." oninput="dpFiltrarPicker()" autofocus>
-    </div>
-    <div style="display:flex;align-items:center;padding:5px 10px;font-size:10px;font-weight:700;color:var(--text-ter);text-transform:uppercase;letter-spacing:0.6px;border-top:1px solid var(--border-light);border-bottom:1px solid var(--border-light);background:var(--bg)">
-      <span style="flex:1">Nome</span>
-      <span style="width:120px">Setor</span>
-      <span style="width:32px"></span>
-    </div>
-    <div id="dpPickerResultados" style="max-height:280px;overflow-y:auto"></div>
-    <div id="dpPickerCount" style="padding:6px 10px;font-size:11px;color:var(--text-ter);border-top:1px solid var(--border-light)"></div>
-  </div>`;
+// ── Painel flutuante reutilizável ─────────────────────────────
+function dpAbrirPainel({ titulo, sub = '', corpo = '', rodape = '' }) {
+  const ov = document.getElementById('dpPainel');
+  ov.innerHTML = `<div class="dpp" role="dialog" aria-modal="true">
+    <div class="dpp-h"><div><h3>${titulo}</h3>${sub ? `<div class="s">${sub}</div>` : ''}</div><button class="dpp-x" title="Fechar" onclick="dpFecharPainel()">✕</button></div>
+    <div class="dpp-b" id="dpPainelCorpo">${corpo}</div>
+    <div class="dpp-f" id="dpPainelRodape">${rodape}</div></div>`;
+  ov.classList.add('open');
+}
+function dpFecharPainel() {
+  if (_dpGravandoParticipantes) return;
+  const ov = document.getElementById('dpPainel');
+  ov.classList.remove('open'); ov.innerHTML = '';
+}
+// Lista curta de nomes para o histórico (até 10)
+const _dpNomesCurto = nomes => nomes.slice(0, 10).join(', ') + (nomes.length > 10 ? ` e mais ${nomes.length - 10}` : '');
+const _dpDataBr = iso => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '';
+// Texto curto da seleção do ciclo
+function _dpDescSelecaoCiclo(c) {
+  const e0 = (c.elegibilidade_ids || [])[0] || '';
+  if (c.tipo_elegibilidade === 'por_gestor') { const pg = _dpParamGestores.find(g => g.apelido.toLowerCase() === e0.toLowerCase()); return 'Equipe de ' + (pg ? pg.nome : e0); }
+  if (c.tipo_elegibilidade === 'por_setor') return 'Setor ' + e0;
+  if (c.tipo_elegibilidade === 'por_cargo') return 'Cargo ' + e0;
+  if (c.tipo_elegibilidade === 'por_colaborador') return 'Colaboradores específicos';
+  return 'Todos os colaboradores ativos';
+}
+function _dpLinhaPessoa(c, extra = '') {
+  const exp = c && isEmExperiencia(c) ? ' <span class="dpp-wr">⏱ Em experiência</span>' : '';
+  return `<div><div class="dpp-nm">${c.nome}${exp}</div><div class="dpp-ct">${c.cargo || '—'} · ${c.setor || '—'}${c.matricula ? ' · Mat. ' + c.matricula : ''}${extra}</div></div>`;
 }
 
-function dpFecharPicker() {
-  dpRenderParticipantes();
+// ── Atualizar pela equipe/seleção: compara a lista com o cadastro atual ──
+let _dpAtuColabs = new Map();
+async function dpAbrirAtualizarEquipe() {
+  const ciclo = _dpCicloAtual; if (!ciclo) return;
+  const cicloId = ciclo.id;
+  dpAbrirPainel({ titulo: '↻ Atualizar pela ' + (ciclo.tipo_elegibilidade === 'por_gestor' ? 'equipe' : 'seleção'),
+    sub: 'Diferenças entre a lista do ciclo e o cadastro atual — ' + _dpDescSelecaoCiclo(ciclo),
+    corpo: '<div class="loader"><div class="spinner"></div></div>' });
+  const conhecidos = new Map(_colaboradores.map(c => [c.id, c]));
+  const faltam = _dpParticipantes.map(p => p.colaborador_id).filter(id => !conhecidos.has(id));
+  if (faltam.length) {
+    const r = await sbGet(`/rest/v1/colaboradores?select=id,matricula,nome,cargo,setor,empresa_atuacao,empresa_registro,gestor,ativo,em_experiencia,data_fim_experiencia,data_admissao,data_demissao&id=in.(${faltam.join(',')})`);
+    (r || []).forEach(c => conhecidos.set(c.id, c));
+  }
+  if (!_dpCicloAtual || _dpCicloAtual.id !== cicloId) return;
+  const todos = [...conhecidos.values()];
+  const semDatas = { ...ciclo, data_inicio: null, data_fim: null };
+  const elegIds = new Set(_dpFiltrarElegiveis(todos, ciclo).map(c => c.id));
+  const elegSemDatas = new Set(_dpFiltrarElegiveis(todos, semDatas).map(c => c.id));
+  const jaIds = new Set(_dpParticipantes.map(p => p.colaborador_id));
+  const entraram = todos.filter(c => elegIds.has(c.id) && !jaIds.has(c.id));
+  const semData = ciclo.data_fim ? todos.filter(c => !c.data_admissao && c.ativo !== false && !jaIds.has(c.id) && elegSemDatas.has(c.id)) : [];
+  const sairam = _dpParticipantes.filter(p => !p.nao_participa && !elegIds.has(p.colaborador_id)).map(p => ({ p, c: conhecidos.get(p.colaborador_id) }))
+    .filter(({ c }) => !(c && !c.data_admissao && elegSemDatas.has(c.id)));   // falta de admissão não é "saída"
+  _dpAtuColabs = new Map(todos.map(c => [c.id, c]));
+  const motivo = ({ p, c }) => {
+    if (!c) return 'Não encontrado no cadastro';
+    if (c.ativo === false || c.data_demissao) return 'Desligamento: ' + (_dpDataBr(c.data_demissao) || 'sem data');
+    if (c.data_admissao && ciclo.data_fim && c.data_admissao > ciclo.data_fim) return 'Admitido depois do fim do período';
+    if (ciclo.tipo_elegibilidade === 'por_gestor') return 'Hoje na equipe de ' + (c.gestor || '—');
+    return 'Fora da seleção do ciclo (pode ter sido incluído à mão)';
+  };
+  const ck = (acao, id, marcado, conteudo) => `<label class="dpp-ck"><input type="checkbox" data-acao="${acao}" data-id="${id}"${marcado ? ' checked' : ''} onchange="_dpAtuContar()">${conteudo}</label>`;
+  let corpo = '';
+  if (!entraram.length && !sairam.length && !semData.length) {
+    corpo = '<div class="dpp-vazio">✓ A lista está em dia com o cadastro.<br>Ninguém entrou ou saiu desde que ela foi gerada.</div>';
+  } else {
+    if (entraram.length) corpo += `<div class="dpp-g"><div class="dpp-gt">Entraram · marque quem incluir (${entraram.length})</div>${entraram.map(c => ck('incluir', c.id, true, _dpLinhaPessoa(c, c.data_admissao ? ' · Admissão: ' + _dpDataBr(c.data_admissao) : ''))).join('')}</div>`;
+    if (sairam.length) corpo += `<div class="dpp-g"><div class="dpp-gt">Saíram · marque quem retirar (${sairam.length})</div>${sairam.map(x => ck('retirar', x.p.id, false, _dpLinhaPessoa(x.c || x.p.snapshot || { nome: '—' }, ' · ' + motivo(x)))).join('')}</div>`;
+    if (semData.length) corpo += `<div class="dpp-g"><div class="dpp-gt">Sem data de admissão no cadastro (${semData.length})</div>${semData.map(c => ck('incluir', c.id, false, _dpLinhaPessoa(c, '<div class="dpp-wr">⚠ Corrija o cadastro ou marque para incluir mesmo assim</div>'))).join('')}</div>`;
+    corpo += '<div class="dpp-nota">Nada muda até você clicar em <b>Aplicar</b>.</div>';
+  }
+  const temItens = entraram.length || sairam.length || semData.length;
+  document.getElementById('dpPainelCorpo').innerHTML = corpo;
+  document.getElementById('dpPainelRodape').innerHTML = temItens
+    ? `<span class="dpp-cnt" id="dpAtuCnt"></span><div style="display:flex;gap:8px"><button class="btn btn-secondary" onclick="dpFecharPainel()">Cancelar</button><button class="btn btn-primary" id="dpAtuOk" onclick="dpAplicarAtualizacao(this)">Aplicar</button></div>`
+    : `<span></span><button class="btn btn-primary" onclick="dpFecharPainel()">Fechar</button>`;
+  if (temItens) _dpAtuContar();
+}
+function _dpAtuMarcados() {
+  const m = [...document.querySelectorAll('#dpPainel input[data-acao]:checked')];
+  return { inc: m.filter(i => i.dataset.acao === 'incluir').map(i => _dpAtuColabs.get(Number(i.dataset.id))).filter(Boolean),
+           ret: m.filter(i => i.dataset.acao === 'retirar').map(i => i.dataset.id) };
+}
+function _dpAtuContar() {
+  const { inc, ret } = _dpAtuMarcados();
+  const cnt = document.getElementById('dpAtuCnt'); if (cnt) cnt.textContent = `${inc.length} a incluir · ${ret.length} a retirar`;
+  const ok = document.getElementById('dpAtuOk'); if (ok) ok.disabled = !inc.length && !ret.length;
+}
+let _dpAplicando = false;
+async function dpAplicarAtualizacao(btn) {
+  if (_dpAplicando || _dpGravandoParticipantes || !_dpCicloAtual) return;
+  const { inc, ret } = _dpAtuMarcados();
+  if (!inc.length && !ret.length) return;
+  _dpAplicando = true; btn.disabled = true;
+  try {
+    const cicloId = _dpCicloAtual.id;
+    const nomesRet = _dpParticipantes.filter(p => ret.includes(String(p.id))).map(p => (p.snapshot || {}).nome || '');
+    let okRet = true, okInc = true;
+    if (ret.length) {
+      okRet = await sbDelete(`/rest/v1/dp_ciclo_participantes?ciclo_id=eq.${cicloId}&id=in.(${ret.join(',')})`);
+      if (!okRet) { toast('Não foi possível retirar as pessoas marcadas. Nada foi alterado. ' + sbErrMsg(), true); return; }
+      dpRegistrarEvento('participante_removido', 'dp_ciclos', cicloId, { quantidade: ret.length, nomes: _dpNomesCurto(nomesRet) });
+    }
+    if (inc.length) okInc = await dpAdicionarColaboradores(inc, { silencioso: true });
+    else if (_dpCicloAtual && _dpCicloAtual.id === cicloId) { await dpLoadParticipantes(cicloId); dpRenderParticipantes(); }
+    if (okInc) {
+      dpFecharPainel();
+      toast([inc.length ? `${inc.length} incluído(s)` : '', ret.length ? `${ret.length} retirado(s)` : ''].filter(Boolean).join(' · ') + '.');
+    } else {
+      toast((ret.length ? `${ret.length} retirado(s), mas ` : '') + 'não foi possível incluir as pessoas marcadas. Tente novamente.', true);
+    }
+  } finally {
+    _dpAplicando = false;
+    if (document.getElementById('dpPainel').classList.contains('open')) dpAbrirAtualizarEquipe();   // painel ainda aberto: mostra a situação real
+  }
+}
+
+// ── Incluir outra pessoa (fora da seleção do ciclo) ───────────
+let _dpIncSel = new Set();
+function dpAbrirIncluirPessoa() {
+  _dpIncSel = new Set();
+  dpAbrirPainel({ titulo: '+ Incluir outra pessoa', sub: 'Para quem está fora da seleção do ciclo (ex.: emprestado de outra equipe).',
+    corpo: `<div class="search-box" style="margin-bottom:8px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input type="text" id="dpIncBusca" placeholder="Buscar por nome ou matrícula" oninput="_dpIncFiltrar()" autocomplete="off"></div><div id="dpIncRes"></div>`,
+    rodape: `<span class="dpp-cnt" id="dpIncCnt"></span><div style="display:flex;gap:8px"><button class="btn btn-secondary" onclick="dpFecharPainel()">Cancelar</button><button class="btn btn-primary" id="dpIncOk" onclick="dpConfirmarIncluir(this)" disabled>Incluir</button></div>` });
+  _dpIncFiltrar();
+  document.getElementById('dpIncBusca').focus();
+}
+function _dpIncFiltrar() {
+  const q = (document.getElementById('dpIncBusca').value || '').trim().toLowerCase();
+  const res = document.getElementById('dpIncRes');
+  const jaIds = new Set(_dpParticipantes.map(p => p.colaborador_id));
+  const nomesSel = _colaboradores.filter(c => _dpIncSel.has(c.id)).map(c => c.nome);
+  document.getElementById('dpIncCnt').textContent = nomesSel.length ? `${nomesSel.length} selecionada(s): ${nomesSel.join(', ')}` : 'Nenhuma pessoa selecionada';
+  document.getElementById('dpIncOk').disabled = !nomesSel.length;
+  if (!q) { res.innerHTML = '<div class="dpp-vazio">Digite um nome ou matrícula para buscar.</div>'; return; }
+  const lista = _colaboradores.filter(c => c.ativo !== false && ((c.nome || '').toLowerCase().includes(q) || String(c.matricula || '').includes(q)));
+  if (!lista.length) { res.innerHTML = '<div class="dpp-vazio">Ninguém encontrado com essa busca.</div>'; return; }
+  res.innerHTML = lista.slice(0, 30).map(c => {
+    const ja = jaIds.has(c.id), sel = _dpIncSel.has(c.id);
+    return `<div class="dpp-r${ja ? ' ja' : sel ? ' sel' : ''}"${ja ? '' : ` onclick="_dpIncAlternar(${c.id})"`}>${_dpLinhaPessoa(c, c.gestor ? ' · Gestor: ' + c.gestor : '')}<span class="ac">${ja ? 'Já está no ciclo' : sel ? '✓ Selecionado' : 'Selecionar'}</span></div>`;
+  }).join('') + (lista.length > 30 ? `<div class="dpp-ct" style="padding:8px 10px">Mostrando 30 de ${lista.length} — refine a busca.</div>` : '');
+}
+function _dpIncAlternar(id) {
+  if (_dpParticipantes.some(p => p.colaborador_id === id)) return;
+  _dpIncSel.has(id) ? _dpIncSel.delete(id) : _dpIncSel.add(id);
+  _dpIncFiltrar();
+}
+async function dpConfirmarIncluir(btn) {
+  const lista = _colaboradores.filter(c => _dpIncSel.has(c.id));
+  if (!lista.length || _dpGravandoParticipantes) return;
+  btn.disabled = true;
+  const ok = await dpAdicionarColaboradores(lista, { silencioso: true });
+  if (ok) { dpFecharPainel(); toast(`${lista.length} pessoa(s) incluída(s) no ciclo.`); }
+  else { btn.disabled = false; toast('Não foi possível incluir. Tente novamente.', true); }
 }
 
 // Verifica se o colaborador estava ativo durante o período do ciclo.
@@ -5811,71 +5927,11 @@ function dpIsElegivelPeriodo(c, ciclo) {
   return true;
 }
 
-function dpIsElegivel(c) {
-  const ciclo = _dpCicloAtual;
-  if (!ciclo) return false;
-  if (!dpIsElegivelPeriodo(c, ciclo)) return false;
-  const eleg0 = (ciclo.elegibilidade_ids||[])[0] || '';
-  if (ciclo.tipo_elegibilidade === 'todos') return true;
-  if (ciclo.tipo_elegibilidade === 'por_gestor' && eleg0)
-    return (c.gestor||'').toLowerCase() === eleg0.toLowerCase();
-  if (ciclo.tipo_elegibilidade === 'por_setor' && eleg0)
-    return (c.setor||'').toLowerCase().includes(eleg0.toLowerCase());
-  if (ciclo.tipo_elegibilidade === 'por_cargo' && eleg0)
-    return (c.cargo||'').toLowerCase().includes(eleg0.toLowerCase());
-  if (ciclo.tipo_elegibilidade === 'por_colaborador')
-    return (ciclo.elegibilidade_ids||[]).map(Number).includes(c.id);
-  return false;
-}
-
-function dpFiltrarPicker() {
-  const q = (document.getElementById('dpPickerSearch').value || '').toLowerCase();
-  const el = document.getElementById('dpPickerResultados');
-  if (!el) return;
-  const countEl = document.getElementById('dpPickerCount');
-  if (!q) {
-    el.innerHTML = '<div style="padding:28px 10px;font-size:13px;color:var(--text-ter);text-align:center">Digite um nome ou setor para buscar</div>';
-    if (countEl) countEl.textContent = '';
-    return;
-  }
-  const jaIds = new Set(_dpParticipantes.map(p => p.colaborador_id));
-  const lista = _colaboradores.filter(c =>
-    !jaIds.has(c.id) &&
-    (_dpCicloAtual?.tipo_elegibilidade === 'todos' || dpIsElegivel(c)) &&
-    (c.nome.toLowerCase().includes(q) || (c.setor||'').toLowerCase().includes(q))
-  );
-  if (!lista.length) {
-    el.innerHTML = '<div style="padding:20px 10px;font-size:13px;color:var(--text-ter);text-align:center">Nenhum resultado para essa busca.</div>';
-    if (countEl) countEl.textContent = '';
-    return;
-  }
-  const exibindo = Math.min(lista.length, 30);
-  if (countEl) countEl.textContent = lista.length > 30
-    ? `Exibindo 30 de ${lista.length} — refine a busca para ver mais`
-    : `${lista.length} colaborador(es) encontrado(s)`;
-  el.innerHTML = lista.slice(0, 30).map(c => {
-    const _exp = isEmExperiencia(c);
-    return `<div style="display:flex;align-items:center;padding:7px 10px;border-bottom:1px solid var(--border-light);font-size:13px${_exp ? ';background:rgba(245,158,11,0.06)' : ''}">
-      <div style="flex:1;min-width:0">
-        <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${c.nome}</div>
-        ${_exp ? '<div style="font-size:11px;color:#b45309;font-weight:500;margin-top:1px">⏱ Em período de experiência</div>' : ''}
-      </div>
-      <span style="width:120px;flex-shrink:0;color:var(--text-ter);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px">${c.setor||'—'}</span>
-      <button class="btn btn-primary btn-sm" onclick="dpAdicionarUm(${c.id})" style="padding:3px 10px;width:32px;flex-shrink:0">+</button>
-    </div>`;
-  }).join('');
-}
-
-async function dpAdicionarUm(colaboradorId) {
-  const c = _colaboradores.find(col => col.id === colaboradorId);
-  if (!c) return;
-  await dpAdicionarColaboradores([c]);
-  dpFiltrarPicker();
-}
-
 async function dpRemoverParticipante(participanteId) {
   const res = await sbDelete(`/rest/v1/dp_ciclo_participantes?id=eq.${participanteId}`);
   if (!res) { toast('Erro ao remover participante.', true); return; }
+  const nome = ((_dpParticipantes.find(p => p.id === participanteId) || {}).snapshot || {}).nome || '';
+  if (_dpCicloAtual) dpRegistrarEvento('participante_removido', 'dp_ciclos', _dpCicloAtual.id, { quantidade: 1, nomes: nome });
   _dpParticipantes = _dpParticipantes.filter(p => p.id !== participanteId);
   dpRenderParticipantes();
   toast('Participante removido.');
