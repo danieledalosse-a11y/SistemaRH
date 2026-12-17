@@ -92,6 +92,18 @@
   .ciclo-badge.encerrado    { background: var(--border-light); color: var(--text-ter); }
   .ciclo-badge.cancelado    { background: var(--border-light); color: var(--text-ter); }
   .ciclo-badge.rascunho     { background: var(--amber-bg); color: var(--amber); }
+  /* Etapas do ciclo (orientação do RH) */
+  .dp-etapas { padding: 0 24px 14px; }
+  .dp-etapas-linha { display: flex; align-items: center; gap: 0; margin-bottom: 10px; }
+  .dp-etapa { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--text-ter); white-space: nowrap; }
+  .dp-etapa:not(:last-child)::after { content: ""; width: 28px; height: 2px; background: var(--border); margin: 0 10px; }
+  .dp-etapa-n { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border); background: var(--bg); display: flex; align-items: center; justify-content: center; font-size: 11px; flex-shrink: 0; }
+  .dp-etapa.feita { color: var(--green); } .dp-etapa.feita .dp-etapa-n { background: var(--green); border-color: var(--green); color: #fff; }
+  .dp-etapa.feita::after { background: var(--green); }
+  .dp-etapa.atual { color: var(--primary); } .dp-etapa.atual .dp-etapa-n { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .dp-etapa-guia { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: 8px; background: var(--primary-light, #EEF4FF); border: 1px solid #C7D7FE; font-size: 13px; color: var(--text); }
+  .dp-etapa-guia.fim { background: var(--border-light); border-color: var(--border); color: var(--text-sec); }
+  @media (max-width: 760px) { .dp-etapas-linha { overflow-x: auto; } }
 
   /* ── toolbar ── */
   .toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
@@ -1644,10 +1656,12 @@
       <div class="drawer-person-name" id="dpDcNome">—</div>
       <div class="drawer-person-sub" id="dpDcSub">—</div>
     </div>
+    <span id="dpDcStatus" style="margin-left:auto;margin-right:12px"></span>
     <button class="drawer-close" onclick="dpFecharDrawerCiclo()">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
     </button>
   </div>
+  <div class="dp-etapas" id="dpDcEtapas"></div>
   <div class="drawer-tabs">
     <button class="drawer-tab active" onclick="dpShowDcTab('participantes',this)">Participantes</button>
     <button class="drawer-tab" id="dptabBtn-avaliacoes" onclick="dpShowDcTab('avaliacoes',this)" style="display:none">Avaliações</button>
@@ -2887,7 +2901,7 @@ function dpRenderCiclosUnificado(ciclosInput, opts = {}) {
   }
 
   ativos.forEach((cicloAtivo, idx) => {
-    const statusLabel = cicloAtivo.status === 'em_andamento' ? 'Em andamento' : 'Aberto';
+    const statusLabel = DP_CICLO_STATUS_LABEL[cicloAtivo.status] || cicloAtivo.status;
     const dtBanner = [cicloAtivo.data_inicio, cicloAtivo.data_fim].filter(Boolean).map(formatDate).join(' a ');
     const bannerId = `${containerId}_${idx}`;
     html += `<div class="ciclo-banner" onclick="_dpCicloClickFn('${cicloAtivo.id}')" style="cursor:pointer">
@@ -2912,7 +2926,13 @@ function dpRenderCiclosUnificado(ciclosInput, opts = {}) {
     });
   } else {
     const stats = sidebarId ? document.getElementById(sidebarId) : null;
-    if (stats) stats.innerHTML = `<div style="font-size:12px;color:var(--text-ter)">Nenhum ciclo ativo.</div>`;
+    const prep = rascunhos[0];
+    if (stats) stats.innerHTML = prep
+      ? `<div style="font-size:13px;font-weight:600;color:var(--text);line-height:1.3">${prep.nome}</div>
+         <div style="margin-top:6px"><span class="ciclo-badge rascunho">Em preparação</span></div>
+         <div style="font-size:12px;color:var(--text-sec);margin-top:8px">Ainda não visível ao gestor. Próximo passo: revisar participantes e liberar.</div>
+         ${(_perfil === 'rh' || _perfil === 'admin') ? `<button class="btn btn-primary btn-sm" style="margin-top:12px;width:100%" onclick="_dpCicloClickFn('${prep.id}')">Continuar preparação →</button>` : ''}`
+      : `<div style="font-size:12px;color:var(--text-ter)">Nenhum ciclo ativo.</div>`;
   }
 
   function renderCicloCard(c) {
@@ -2924,7 +2944,6 @@ function dpRenderCiclosUnificado(ciclosInput, opts = {}) {
     const dt = [c.data_inicio, c.data_fim].filter(Boolean).map(formatDate).join(' → ');
     const desc = [modelo, dt || 'Período não definido'].filter(Boolean).join(' · ');
     const st = c.status || 'rascunho';
-    const STATUS_LABEL = { aberto:'Ativo', em_andamento:'Em andamento', encerrado:'Encerrado', rascunho:'Rascunho', cancelado:'Cancelado' };
     let prazoHtml = '';
     if (c.prazo_avaliacao) {
       const hoje = new Date(); hoje.setHours(0,0,0,0);
@@ -2939,17 +2958,18 @@ function dpRenderCiclosUnificado(ciclosInput, opts = {}) {
         <div class="ciclo-nome">${c.nome}</div>
         <div class="ciclo-meta">${desc}</div>
         ${prazoHtml}
+        ${st === 'rascunho' && showRascunhos ? `<div style="font-size:11px;color:var(--amber);margin-top:5px;font-weight:600">Etapa 2 de 5 — revisar participantes e liberar para o gestor</div>` : ''}
       </div>
       <div class="ciclo-actions">
-        <span class="ciclo-badge ${st}">${STATUS_LABEL[st]||st}</span>
-        ${showBtnAbrir && st === 'rascunho' && _perfil !== 'diretoria' ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();dpMudarStatus('${c.id}','aberto')">Abrir</button>` : ''}
+        <span class="ciclo-badge ${st}">${DP_CICLO_STATUS_LABEL[st]||st}</span>
+        ${showBtnAbrir && st === 'rascunho' && _perfil !== 'diretoria' ? `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();_dpCicloClickFn('${c.id}')">Continuar preparação →</button>` : ''}
         ${showBtnEncerrar && (st === 'aberto' || st === 'em_andamento') && _perfil !== 'diretoria' ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();dpMudarStatus('${c.id}','encerrado')">Encerrar</button>` : ''}
       </div>
     </div>`;
   }
 
   if (rascunhos.length) {
-    html += `<div class="section-header"><span class="section-title">Rascunhos</span><span class="section-count">${rascunhos.length}</span></div>`;
+    html += `<div class="section-header"><span class="section-title">Em preparação</span><span class="section-count">${rascunhos.length}</span></div>`;
     html += rascunhos.map(renderCicloCard).join('');
   }
   if (anteriores.length) {
@@ -5196,6 +5216,69 @@ async function dpSalvarCiclo() {
   }
 }
 
+// ── Status e etapas do ciclo: fonte única de rótulos (o banco continua rascunho/aberto/encerrado) ──
+const DP_CICLO_STATUS_LABEL = { rascunho:'Em preparação', aberto:'Em avaliação', em_andamento:'Em avaliação', encerrado:'Encerrado', fechado:'Encerrado', cancelado:'Cancelado' };
+const DP_CICLO_ETAPAS = ['Configurar', 'Participantes', 'Liberar para o gestor', 'Em avaliação', 'Encerrado'];
+function _dpCicloEtapaAtual(c) {            // índice 0-based da etapa atual
+  const st = c?.status || 'rascunho';
+  if (st === 'rascunho') return 1;
+  if (st === 'aberto' || st === 'em_andamento') return 3;
+  return 4;
+}
+function dpRenderEtapasCiclo() {
+  const el = document.getElementById('dpDcEtapas');
+  const stEl = document.getElementById('dpDcStatus');
+  const c = _dpCicloAtual;
+  if (!el || !c) return;
+  const st = c.status || 'rascunho';
+  if (stEl) stEl.innerHTML = `<span class="ciclo-badge ${st}">${st === 'rascunho' ? 'Em preparação — ainda não visível ao gestor' : (DP_CICLO_STATUS_LABEL[st] || st)}</span>`;
+  const atual = _dpCicloEtapaAtual(c);
+  const fim = st === 'encerrado' || st === 'fechado' || st === 'cancelado';
+  const linha = DP_CICLO_ETAPAS.map((nome, i) => {
+    const cls = (i < atual || (fim && i === atual)) ? 'feita' : (i === atual ? 'atual' : '');
+    return `<div class="dp-etapa ${cls}"><span class="dp-etapa-n">${cls === 'feita' ? '✓' : i + 1}</span>${nome}</div>`;
+  }).join('');
+  const podeAgir = _perfil === 'rh' || _perfil === 'admin';
+  let guia;
+  if (st === 'rascunho') {
+    guia = `<div class="dp-etapa-guia"><span>👉 <b>Próximo passo:</b> confira a lista de participantes. Se estiver correta, libere o ciclo para o gestor avaliar.</span>
+      ${podeAgir ? `<button class="btn btn-primary btn-sm" onclick="dpLiberarCiclo('${c.id}')">🚀 Liberar para o gestor</button>` : ''}</div>`;
+  } else if (!fim) {
+    guia = `<div class="dp-etapa-guia"><span>📋 <b>Em avaliação:</b> o gestor já pode avaliar${c.prazo_avaliacao ? ' — prazo ' + formatDate(c.prazo_avaliacao) : ''}. Acompanhe pela aba Avaliações.</span></div>`;
+  } else {
+    guia = `<div class="dp-etapa-guia fim"><span>✅ Ciclo ${st === 'cancelado' ? 'cancelado' : 'encerrado'}. Consulte as avaliações e os resultados.</span></div>`;
+  }
+  el.innerHTML = `<div class="dp-etapas-linha">${linha}</div>${guia}`;
+}
+
+// Libera o ciclo para o gestor: mostra o resumo e só então muda o status (reaproveita dpMudarStatus)
+async function dpLiberarCiclo(id) {
+  const c = _dpCiclos.find(x => x.id === id);
+  if (!c) return;
+  const parts = await sbGet(`/rest/v1/dp_ciclo_participantes?ciclo_id=eq.${id}&select=id,nao_participa`);
+  const ativos = (parts || []).filter(p => !p.nao_participa).length;
+  if (!ativos) { toast('Adicione ao menos um participante antes de liberar o ciclo.', true); return; }
+  let avaliador = '—';
+  try {
+    const us = await sbRpc('fn_get_usuarios_perfil');
+    avaliador = ((us || []).find(u => u.user_id === c.avaliador_id) || {}).nome || '—';
+  } catch(e) {}
+  const linha = (k, v) => `<div style="color:var(--text-ter)">${k}</div><div style="font-weight:600;color:var(--text)">${v}</div>`;
+  const corpo = `Confira o resumo. Após liberar, o gestor já poderá avaliar.
+    <div style="display:grid;grid-template-columns:140px 1fr;gap:7px 10px;margin:14px 0;padding:12px 14px;background:var(--border-light);border-radius:8px;font-size:13px">
+      ${linha('Gestor avaliador', avaliador)}
+      ${linha('Participantes', ativos + ' colaborador' + (ativos !== 1 ? 'es' : ''))}
+      ${linha('Período avaliado', c.data_inicio || c.data_fim ? formatDate(c.data_inicio) + ' a ' + formatDate(c.data_fim) : 'Não definido')}
+      ${linha('Prazo para concluir', c.prazo_avaliacao ? formatDate(c.prazo_avaliacao) : 'Não definido')}
+      ${linha('Modelo', _dpCicloModeloNome(c.versao_id))}
+    </div>
+    <div style="font-size:12px;color:var(--text-sec)">ℹ️ Depois de liberado, só o RH poderá ajustar a lista. Tudo fica registrado no histórico.</div>`;
+  const op = await dpEscolhaDialog('🚀 Liberar ciclo para o gestor?', corpo,
+    [{ label: 'Voltar e revisar', valor: null }, { label: 'Liberar para o gestor', valor: 'liberar', primario: true }]);
+  if (op !== 'liberar') return;
+  await dpMudarStatus(id, 'aberto');
+}
+
 async function dpMudarStatus(id, status) {
   if (status === 'aberto') {
     // Verifica se há participantes antes de abrir
@@ -5208,13 +5291,16 @@ async function dpMudarStatus(id, status) {
   const cicloNome = (_dpCiclos.find(c => c.id === id) || {}).nome;
   const res = await sbPatch(`/rest/v1/dp_ciclos?id=eq.${id}`, { status });
   if (!res) { toast('Erro ao atualizar status: ' + sbErrMsg(), true); return; }
-  toast(`Ciclo ${status === 'aberto' ? 'aberto' : 'encerrado'}.`);
+  toast(status === 'aberto' ? 'Ciclo liberado. O gestor já pode avaliar.' : 'Ciclo encerrado.');
   if (status === 'aberto')    await dpRegistrarEvento('ciclo_aberto',    'dp_ciclos', id, { nome: cicloNome });
   if (status === 'encerrado') await dpRegistrarEvento('ciclo_encerrado', 'dp_ciclos', id, { nome: cicloNome });
   await renderCiclos();
   if (_dpCicloAtual && _dpCicloAtual.id === id) {
+    // reabre o ciclo para exibir as abas e a etapa do novo status
+    if (status === 'aberto') { await dpAbrirDrawerCiclo(id); return; }
     _dpCicloAtual = _dpCiclos.find(c => c.id === id) || _dpCicloAtual;
     dpRenderInfoCiclo();
+    dpRenderEtapasCiclo();
   }
 }
 
@@ -5224,6 +5310,7 @@ async function dpAbrirDrawerCiclo(cicloId, abaInicial) {
   const modelo = _dpCicloModeloNome(_dpCicloAtual.versao_id);
   document.getElementById('dpDcNome').textContent = _dpCicloAtual.nome;
   document.getElementById('dpDcSub').textContent = modelo;
+  dpRenderEtapasCiclo();
   document.getElementById('drawerDpCicloOverlay').classList.add('open');
   document.body.style.overflow = 'hidden';
   // Mostrar abas Avaliações e Resultados para ciclos ativos ou encerrados
@@ -5580,7 +5667,6 @@ function dpRenderInfoCiclo() {
   const el = document.getElementById('dpInfoBody');
   if (!el || !_dpCicloAtual) return;
   const c = _dpCicloAtual;
-  const STATUS = { rascunho:'Rascunho', aberto:'Aberto', em_andamento:'Em andamento', encerrado:'Encerrado', cancelado:'Cancelado' };
   const avaliador = (_dpTiposAvaliador.find(a => a.id === c.tipo_avaliador_id) || {}).label || '—';
   const ELEG = { todos:'Todos os colaboradores ativos', por_setor:'Por setor', por_cargo:'Por cargo', por_gestor:'Por gestor', por_colaborador:'Colaboradores específicos' };
   const eleg0 = (c.elegibilidade_ids||[])[0] || '';
@@ -5598,7 +5684,7 @@ function dpRenderInfoCiclo() {
   el.innerHTML = `
     <div style="display:flex;flex-direction:column;gap:14px;font-size:13px">
       <div><div style="color:var(--text-ter);font-size:12px;margin-bottom:3px">Status</div>
-        <span class="ciclo-badge ${c.status}">${STATUS[c.status]||c.status}</span></div>
+        <span class="ciclo-badge ${c.status}">${DP_CICLO_STATUS_LABEL[c.status]||c.status}</span></div>
       <div><div style="color:var(--text-ter);font-size:12px;margin-bottom:3px">Modelo / Versão</div>
         <div>${_dpCicloModeloNome(c.versao_id)}</div></div>
       <div><div style="color:var(--text-ter);font-size:12px;margin-bottom:3px">Tipo de avaliador</div>
@@ -5615,8 +5701,8 @@ function dpRenderInfoCiclo() {
     ${_perfil !== 'gestor' && _perfil !== 'diretoria' ? `<div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
       <button class="btn btn-secondary btn-sm" onclick="dpAbrirModalCiclo('${c.id}')">Editar ciclo</button>
     </div>` : ''}
-    ${c.status === 'rascunho' && _perfil !== 'diretoria' ? `<div style="margin-top:10px;display:flex;gap:8px">
-      <button class="btn btn-primary btn-sm" onclick="dpMudarStatus('${c.id}','aberto')">Abrir ciclo</button>
+    ${c.status === 'rascunho' && _perfil !== 'diretoria' && _perfil !== 'gestor' ? `<div style="margin-top:10px;display:flex;gap:8px">
+      <button class="btn btn-primary btn-sm" onclick="dpLiberarCiclo('${c.id}')">🚀 Liberar para o gestor</button>
     </div>` : ''}
     ${c.status === 'aberto' && _perfil !== 'diretoria' ? `<div style="margin-top:10px">
       <button class="btn btn-secondary btn-sm" onclick="dpMudarStatus('${c.id}','encerrado')">Encerrar ciclo</button>
