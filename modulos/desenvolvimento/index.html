@@ -867,7 +867,7 @@
   }
   .modal-aval-body { flex: 1; overflow-y: auto; padding: 0; }
   .modal-aval-footer {
-    padding: 12px 20px; border-top: 1px solid var(--border); display: flex;
+    padding: 12px 20px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap;
     align-items: center; justify-content: flex-end; gap: 10px; flex-shrink: 0;
     background: var(--bg);
   }
@@ -917,14 +917,20 @@
   .aval-info-expand.open { display: block; }
   /* ── avatar + navegação no header ── */
   .modal-aval-header-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: nowrap; }
-  .modal-aval-nav-btn {
-    width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border);
-    background: var(--bg); color: var(--text-sec); font-size: 18px; line-height: 1;
-    cursor: pointer; display: flex; align-items: center; justify-content: center;
-    transition: border-color 0.15s, color 0.15s; flex-shrink: 0; padding: 0;
+  /* navegação Anterior / contador / Próximo (cabeçalho e rodapé) */
+  .dp-nav-grp { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .dp-nav-btn {
+    height: 32px; padding: 0 12px; border-radius: 8px; border: 1.5px solid var(--border);
+    background: var(--bg); color: var(--text); font-size: 13px; font-weight: 600; font-family: inherit;
+    cursor: pointer; white-space: nowrap; transition: border-color .15s, color .15s, background .15s;
   }
-  .modal-aval-nav-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-  .modal-aval-nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .dp-nav-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .dp-nav-btn--prox { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .dp-nav-btn--prox:hover:not(:disabled) { filter: brightness(1.08); color: #fff; }
+  .dp-nav-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .dp-nav-cont { min-width: 74px; text-align: center; font-size: 12px; color: var(--text-sec); white-space: nowrap; }
+  .dp-nav-cont b { color: var(--text); font-size: 13px; }
+  .modal-aval-footer-acoes { display: flex; align-items: center; gap: 10px; margin-left: auto; }
   .modal-aval-header-info { display: flex; align-items: center; justify-content: flex-start; gap: 10px; flex: 1; min-width: 0; }
   .modal-aval-avatar {
     width: 40px; height: 40px; border-radius: 50%; background: var(--accent);
@@ -932,7 +938,6 @@
     display: flex; align-items: center; justify-content: center; overflow: hidden;
   }
   .modal-aval-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .modal-aval-nav-counter { font-size: 11px; color: var(--text-ter); white-space: nowrap; flex-shrink: 0; }
   /* .aval-row torna-se transparente no flex do card */
   .aval-row { display: contents; }
   .aval-bin-btns-wrap { display: flex; gap: 6px; flex-shrink: 0; }
@@ -6875,30 +6880,55 @@ async function dpConcluirEncerramento(pendentes) {
   });
 }
 
-async function dpAbrirFormAvaliacao(participanteId, navList) {
-  const part = _dpParticipantes.find(p => p.id === participanteId);
-  if (!part || !_dpCicloAtual) return;
-  if (part.nao_participa) { toast('Este colaborador está marcado como não participante neste ciclo.', true); return; }
+/* ── Navegação do formulário de avaliação ───────────────────────────────────────
+   Um único carregador (_dpCarregarForm) busca tudo SEM mexer no estado da tela; só depois
+   de carregar com sucesso _dpExibirForm troca o colaborador exibido e a posição na lista.
+   _dpFormCarregando bloqueia novos cliques; _dpFormLoadSeq descarta respostas atrasadas. */
+let _dpFormCarregando = false;
+let _dpFormLoadSeq    = 0;
+const _dpRespPrefetch = new Map();   // avaliacao_id → { t, p: Promise<respostas> } (vizinhos da lista)
+const _DP_PREFETCH_MS = 120000;
 
-  // Configura lista de navegação
-  if (navList !== undefined) {
-    _dpFormNavList = navList;
-    _dpFormNavIdx  = navList.indexOf(participanteId);
-  } else if (_dpFormNavList.length === 0 || !_dpFormNavList.includes(participanteId)) {
-    // Primeira abertura via botão RH sem lista explícita — auto-constrói respeitando filtros ativos
-    let base = _dpFiltrarParticipantes(_dpParticipantes, _dpAvalFiltroNome, _dpAvalFiltroCargos)
-      .filter(p => !p.nao_participa);
-    if (_dpAvalFiltroStatus && _dpAvalFiltroStatus !== 'nao_participa')
-      base = _dpFiltrarPorStatus(base, _dpAvalFiltroStatus, _dpAvaliacoes);
-    _dpFormNavList = base.length ? base.map(p => p.id) : _dpParticipantes.filter(p => !p.nao_participa).map(p => p.id);
-    _dpFormNavIdx  = _dpFormNavList.indexOf(participanteId);
-  } else {
-    // Navegando: apenas atualiza índice
-    _dpFormNavIdx = _dpFormNavList.indexOf(participanteId);
+// GET que FALHA em erro (sbGet devolve [] e faria um colaborador com respostas parecer vazio)
+async function _dpGetEstrito(path) {
+  const r = await fetch(SB_URL + path, { headers: HDR });
+  if (r.status === 401) { logout(); throw new Error('Sessão expirada'); }
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+function _dpBuscarRespostas(avalId) {
+  const c = _dpRespPrefetch.get(avalId);
+  _dpRespPrefetch.delete(avalId);
+  if (c && Date.now() - c.t < _DP_PREFETCH_MS) return c.p.catch(() => _dpGetEstrito(`/rest/v1/dp_respostas?avaliacao_id=eq.${avalId}&select=*`));
+  return _dpGetEstrito(`/rest/v1/dp_respostas?avaliacao_id=eq.${avalId}&select=*`);
+}
+// Antecipa as respostas do anterior e do próximo (só leitura; avaliações já existentes)
+function _dpPrefetchVizinhos() {
+  for (const d of [-1, 1]) {
+    const pid  = _dpFormNavList[_dpFormNavIdx + d];
+    const aval = pid && _dpAvaliacoes.find(a => a.participante_id === pid);
+    if (!aval || _dpRespPrefetch.has(aval.id)) continue;
+    const p = _dpGetEstrito(`/rest/v1/dp_respostas?avaliacao_id=eq.${aval.id}&select=*`);
+    p.catch(() => _dpRespPrefetch.delete(aval.id));
+    _dpRespPrefetch.set(aval.id, { t: Date.now(), p });
   }
-  const snap = part.snapshot || {};
+}
 
-  // Buscar ou criar dp_avaliacao
+// Lista de navegação (mesmas regras de antes — filtros ativos da tela)
+function _dpMontarNavList(participanteId, navList) {
+  if (navList !== undefined) return navList;
+  if (_dpFormNavList.length && _dpFormNavList.includes(participanteId)) return _dpFormNavList;
+  let base = _dpFiltrarParticipantes(_dpParticipantes, _dpAvalFiltroNome, _dpAvalFiltroCargos).filter(p => !p.nao_participa);
+  if (_dpAvalFiltroStatus && _dpAvalFiltroStatus !== 'nao_participa')
+    base = _dpFiltrarPorStatus(base, _dpAvalFiltroStatus, _dpAvaliacoes);
+  return base.length ? base.map(p => p.id) : _dpParticipantes.filter(p => !p.nao_participa).map(p => p.id);
+}
+
+// Carrega avaliação, critérios e respostas de um participante. Lança erro se algo falhar.
+async function _dpCarregarForm(participanteId) {
+  const part = _dpParticipantes.find(p => p.id === participanteId);
+  if (!part || !_dpCicloAtual) throw new Error('Colaborador não encontrado no ciclo');
+  const snap = part.snapshot || {};
   let aval = _dpAvaliacoes.find(a => a.participante_id === part.id || a.colaborador_id === part.colaborador_id);
   if (!aval) {
     const res = await sbPost('/rest/v1/dp_avaliacoes', {
@@ -6908,60 +6938,49 @@ async function dpAbrirFormAvaliacao(participanteId, navList) {
       avaliador_id:      _dpCicloAtual.avaliador_id || null,
       status:            'nao_iniciada'
     });
-    if (!res || !res[0]) { toast('Erro ao criar avaliação: ' + sbErrMsg(), true); return; }
+    if (!res || !res[0]) throw new Error('Erro ao criar avaliação: ' + sbErrMsg());
     aval = res[0];
     _dpAvaliacoes.push(aval);
-    dpRegistrarEvento('avaliacao_iniciada', 'dp_avaliacoes', aval.id, { colaborador: snap.nome }); // fire-and-forget: log de auditoria não bloqueia abertura do formulário
+    dpRegistrarEvento('avaliacao_iniciada', 'dp_avaliacoes', aval.id, { colaborador: snap.nome }); // fire-and-forget
   }
-  _dpAvaliacaoAtual = aval;
-
-  // Buscar critérios da versão — queries separadas para evitar INNER JOIN implícito
+  // Critérios da versão — queries separadas para evitar INNER JOIN implícito
   // (criterio_id NOT NULL → PostgREST faz INNER JOIN que zera resultados ao cruzar RLS para gestor)
-  // Grupo A: dados estáticos da versão são imutáveis — usar cache por versaoId
+  // Dados estáticos da versão são imutáveis — cache por versaoId
   const versaoId = _dpCicloAtual.versao_id;
-  let modeloId;
-  let _respostasJaBuscadas = false;
-  if (_dpFormCache[versaoId]) {
-    _dpVersaoCritsParaForm = _dpFormCache[versaoId].versaoCrits;
-    modeloId               = _dpFormCache[versaoId].modeloId;
-  } else {
-    const [vc, respsEarly] = await Promise.all([
-      sbGet(`/rest/v1/dp_versao_criterios?versao_id=eq.${versaoId}&order=ordem.asc&select=*`),
-      sbGet(`/rest/v1/dp_respostas?avaliacao_id=eq.${aval.id}&select=*`)
-    ]);
-    _dpRespostasAtual = respsEarly || [];
-    _respostasJaBuscadas = true;
+  const respsP   = _dpBuscarRespostas(aval.id);
+  respsP.catch(() => {});   // erro tratado no await abaixo
+  if (!_dpFormCache[versaoId]) {
+    const vc = await _dpGetEstrito(`/rest/v1/dp_versao_criterios?versao_id=eq.${versaoId}&order=ordem.asc&select=*`);
     const criterioIds = [...new Set((vc||[]).map(c => c.criterio_id).filter(Boolean))];
     const escalaIds   = [...new Set((vc||[]).map(c => c.escala_id).filter(Boolean))];
     const [criteriosData, escalasData, opcoesData, versaoData] = await Promise.all([
-      criterioIds.length ? sbGet(`/rest/v1/dp_criterios?id=in.(${criterioIds.join(',')})&select=id,nome,descricao,referencia,tipo`) : Promise.resolve([]),
-      escalaIds.length   ? sbGet(`/rest/v1/dp_escalas?id=in.(${escalaIds.join(',')})&select=id,nome`) : Promise.resolve([]),
-      escalaIds.length   ? sbGet(`/rest/v1/dp_escala_opcoes?escala_id=in.(${escalaIds.join(',')})&select=*&order=ordem.asc`) : Promise.resolve([]),
-      sbGet(`/rest/v1/dp_versoes?id=eq.${versaoId}&select=modelo_id`)
+      criterioIds.length ? _dpGetEstrito(`/rest/v1/dp_criterios?id=in.(${criterioIds.join(',')})&select=id,nome,descricao,referencia,tipo`) : Promise.resolve([]),
+      escalaIds.length   ? _dpGetEstrito(`/rest/v1/dp_escalas?id=in.(${escalaIds.join(',')})&select=id,nome`) : Promise.resolve([]),
+      escalaIds.length   ? _dpGetEstrito(`/rest/v1/dp_escala_opcoes?escala_id=in.(${escalaIds.join(',')})&select=*&order=ordem.asc`) : Promise.resolve([]),
+      _dpGetEstrito(`/rest/v1/dp_versoes?id=eq.${versaoId}&select=modelo_id`)
     ]);
     const criterioMap = Object.fromEntries((criteriosData||[]).map(c => [c.id, c]));
-    const escalaMap   = Object.fromEntries((escalasData||[]).map(e => [e.id, {
-      ...e,
-      dp_escala_opcoes: (opcoesData||[]).filter(o => o.escala_id === e.id)
-    }]));
-    _dpVersaoCritsParaForm = (vc||[]).map(c => ({
-      ...c,
-      dp_criterios: criterioMap[c.criterio_id] || null,
-      dp_escalas:   c.escala_id ? (escalaMap[c.escala_id] || null) : null
-    }));
-    modeloId = versaoData?.[0]?.modelo_id;
-    _dpFormCache[versaoId] = { versaoCrits: _dpVersaoCritsParaForm, modeloId };
+    const escalaMap   = Object.fromEntries((escalasData||[]).map(e => [e.id, { ...e, dp_escala_opcoes: (opcoesData||[]).filter(o => o.escala_id === e.id) }]));
+    _dpFormCache[versaoId] = {
+      versaoCrits: (vc||[]).map(c => ({ ...c, dp_criterios: criterioMap[c.criterio_id] || null, dp_escalas: c.escala_id ? (escalaMap[c.escala_id] || null) : null })),
+      modeloId: versaoData?.[0]?.modelo_id
+    };
   }
+  const respostas = await respsP;
+  return { part, aval, versaoId, respostas: Array.isArray(respostas) ? respostas : [], ..._dpFormCache[versaoId] };
+}
 
-  // Respostas: buscar agora (bloqueia apenas se não temos ainda)
-  // Histórico será carregado em background — não bloqueia a abertura do formulário
-  _dpHistoricoCriterios = {};
-  if (!_respostasJaBuscadas) {
-    const resps = await sbGet(`/rest/v1/dp_respostas?avaliacao_id=eq.${aval.id}&select=*`);
-    _dpRespostasAtual = resps || [];
-  }
+// Exibe o colaborador carregado — único ponto que troca o estado da tela
+function _dpExibirForm(d, navList) {
+  const { part, aval, versaoId, modeloId } = d;
+  const snap = part.snapshot || {};
+  _dpFormNavList         = navList;
+  _dpFormNavIdx          = navList.indexOf(part.id);
+  _dpAvaliacaoAtual      = aval;
+  _dpVersaoCritsParaForm = d.versaoCrits;
+  _dpRespostasAtual      = d.respostas;
+  _dpHistoricoCriterios  = {};   // histórico é carregado em background — não bloqueia a abertura
 
-  // Abrir formulário imediatamente com respostas disponíveis
   document.getElementById('formAvalTitulo').textContent = snap.nome || '—';
   document.getElementById('formAvalSub').textContent = `${snap.cargo || '—'} · ${snap.setor || '—'}`;
   _dpAtualizarNavBtns();
@@ -6974,8 +6993,9 @@ async function dpAbrirFormAvaliacao(participanteId, navList) {
     if (memFoto) {
       _dpRenderAvalAvatar(memFoto, snap.nome);
     } else {
+      const _avalFoto = aval.id;
       sbGet(`/rest/v1/colaboradores?id=eq.${colabId}&select=foto_url`)
-        .then(r => { if (r?.[0]?.foto_url) _dpRenderAvalAvatar(r[0].foto_url, snap.nome); })
+        .then(r => { if (r?.[0]?.foto_url && _dpAvaliacaoAtual?.id === _avalFoto) _dpRenderAvalAvatar(r[0].foto_url, snap.nome); })
         .catch(() => {});
     }
   }
@@ -6987,6 +7007,8 @@ async function dpAbrirFormAvaliacao(participanteId, navList) {
   dpAvalFormSetReadonly(_forceReadonly, aval.concluida_em || null);
   document.getElementById('formAvalOverlay').classList.add('open');
   document.body.style.overflow = 'hidden';
+  const _body = document.getElementById('formAvalBody'); if (_body) _body.scrollTop = 0;
+  _dpPrefetchVizinhos();
 
   // Histórico em background — preenche chips após retorno sem bloquear a interação
   if (modeloId && part.colaborador_id) {
@@ -7029,10 +7051,32 @@ async function dpAbrirFormAvaliacao(participanteId, navList) {
   }
 }
 
+async function dpAbrirFormAvaliacao(participanteId, navList) {
+  const part = _dpParticipantes.find(p => p.id === participanteId);
+  if (!part || !_dpCicloAtual) return false;
+  if (part.nao_participa) { toast('Este colaborador está marcado como não participante neste ciclo.', true); return false; }
+  if (_dpFormCarregando) return false;
+  const lista = _dpMontarNavList(participanteId, navList);
+  const seq = ++_dpFormLoadSeq;
+  _dpFormCarregando = true; _dpAtualizarNavBtns();
+  let dados;
+  try {
+    dados = await _dpCarregarForm(participanteId);
+  } catch (e) {
+    toast('Não foi possível abrir a avaliação. Verifique a conexão e tente novamente.', true);
+    console.error('[dpAbrirFormAvaliacao]', e);
+    return false;
+  } finally {
+    _dpFormCarregando = false; _dpAtualizarNavBtns();
+  }
+  if (seq !== _dpFormLoadSeq) return false;   // resposta atrasada — outra abertura começou depois
+  _dpExibirForm(dados, lista);
+  return true;
+}
+
 // Abre o formulário sempre em modo somente leitura (olho — qualquer perfil)
 async function dpAbrirFormAvaliacaoReadonly(participanteId) {
-  await dpAbrirFormAvaliacao(participanteId);
-  dpAvalFormSetReadonly(true, _dpAvaliacaoAtual?.concluida_em || null);
+  if (await dpAbrirFormAvaliacao(participanteId)) dpAvalFormSetReadonly(true, _dpAvaliacaoAtual?.concluida_em || null);
 }
 
 function dpAtualizarProgressoAval() {
@@ -7103,17 +7147,15 @@ function _dpRenderAvalAvatar(fotoUrl, nome) {
   }
 }
 
+// Navegação Anterior / contador / Próximo — mesmo HTML no cabeçalho e no rodapé ([data-dp-nav])
 function _dpAtualizarNavBtns() {
-  const prevBtn = document.getElementById('formAvalPrev');
-  const nextBtn = document.getElementById('formAvalNext');
-  const counter = document.getElementById('formAvalCounter');
-  const hasNav  = _dpFormNavList.length > 1;
-  if (prevBtn) { prevBtn.style.display = hasNav ? '' : 'none'; prevBtn.disabled = _dpFormNavIdx <= 0; }
-  if (nextBtn) { nextBtn.style.display = hasNav ? '' : 'none'; nextBtn.disabled = _dpFormNavIdx >= _dpFormNavList.length - 1; }
-  if (counter) {
-    counter.style.display = hasNav ? '' : 'none';
-    if (hasNav) counter.textContent = `${_dpFormNavIdx + 1} / ${_dpFormNavList.length}`;
-  }
+  const total = _dpFormNavList.length, idx = _dpFormNavIdx, carregando = _dpFormCarregando;
+  const nome  = i => { const p = _dpParticipantes.find(x => x.id === _dpFormNavList[i]); return (p?.snapshot?.nome || '').replace(/"/g, '&quot;'); };
+  const html  = total > 1 ? `
+    <button type="button" class="dp-nav-btn" onclick="dpNavForm(-1)" ${carregando || idx <= 0 ? 'disabled' : ''} title="${idx > 0 ? 'Anterior: ' + nome(idx - 1) : ''}">‹ Anterior</button>
+    <span class="dp-nav-cont">${carregando ? 'Carregando…' : `<b>${idx + 1}</b> de ${total}`}</span>
+    <button type="button" class="dp-nav-btn dp-nav-btn--prox" onclick="dpNavForm(1)" ${carregando || idx >= total - 1 ? 'disabled' : ''} title="${idx < total - 1 ? 'Próximo: ' + nome(idx + 1) : ''}">Próximo ›</button>` : '';
+  document.querySelectorAll('[data-dp-nav]').forEach(el => { el.innerHTML = html; el.style.display = html ? '' : 'none'; });
 }
 
 /* Coleta as respostas do formulário aberto — fonte única para Salvar e para Navegar entre colaboradores.
@@ -7173,6 +7215,10 @@ function _dpFormTemAlteracoes() {
 
 /* Salva rascunho antes de navegar; retorna true em sucesso */
 async function _dpSalvarParaNavegar() {
+  try { return await _dpSalvarParaNavegarInt(); }
+  catch (e) { console.error('[_dpSalvarParaNavegar]', e); toast('Erro ao salvar antes de navegar. Permanecendo na avaliação atual.', true); return false; }
+}
+async function _dpSalvarParaNavegarInt() {
   if (!_dpAvaliacaoAtual) return true;
   const st = _dpAvaliacaoAtual.status;
   if (st === 'concluida' || st === 'publicada') return true;
@@ -7217,19 +7263,34 @@ async function _dpSalvarParaNavegar() {
 
 /* Navega para próximo/anterior colaborador da lista */
 async function dpNavForm(delta) {
-  if (!_dpFormNavList.length) return;
+  if (_dpFormCarregando || !_dpFormNavList.length) return;   // bloqueia cliques repetidos
   const nextIdx = _dpFormNavIdx + delta;
   if (nextIdx < 0 || nextIdx >= _dpFormNavList.length) return;
 
   const hasChanges = _dpFormTemAlteracoes();
-  if (hasChanges) {
-    const ok = await _dpSalvarParaNavegar();
-    if (!ok) return;
-    toast('Salvo automaticamente ✓');
+  // Modo ajuste do RH tem salvamento próprio ("Salvar ajuste") — navegar não salva; confirma antes de descartar
+  if (hasChanges && _dpModoAjuste && !(await _dpConfirmarDescarte())) return;
+  const salvar = hasChanges && !_dpModoAjuste;
+
+  const lista = _dpFormNavList, nextId = lista[nextIdx];
+  const seq = ++_dpFormLoadSeq;
+  _dpFormCarregando = true; _dpAtualizarNavBtns();
+  // Salva o atual e carrega o próximo em paralelo; a navegação só conclui se os dois derem certo
+  const [rSalvo, rCarga] = await Promise.allSettled([
+    salvar ? _dpSalvarParaNavegar() : Promise.resolve(true),
+    _dpCarregarForm(nextId),
+  ]);
+  _dpFormCarregando = false;
+  const salvou = rSalvo.status === 'fulfilled' && rSalvo.value === true;
+  if (!salvou) { _dpAtualizarNavBtns(); return; }          // _dpSalvarParaNavegar já avisou; permanece no atual
+  if (salvar) toast('Salvo automaticamente ✓');
+  if (rCarga.status !== 'fulfilled') {
+    console.error('[dpNavForm]', rCarga.reason);
+    toast('Não foi possível abrir o próximo colaborador. Tente novamente.', true);
+    _dpAtualizarNavBtns(); return;                           // posição na lista não muda
   }
-  // _dpAvaliacoes já está sincronizado em memória por _dpSalvarParaNavegar — sem round-trip extra
-  const nextId = _dpFormNavList[nextIdx];
-  await dpAbrirFormAvaliacao(nextId); // reutiliza _dpFormNavList atual, atualiza índice
+  if (seq !== _dpFormLoadSeq) return;                         // resposta atrasada
+  _dpExibirForm(rCarga.value, lista);
 }
 function dpAvalObsFocus(vcId) {
   const el = document.getElementById(`obs_${vcId}`);
@@ -7605,7 +7666,11 @@ async function salvarAvaliacao(status) {
   // await garante que fecharFormAval termine antes do re-render via setTimeout
   await fecharFormAval(true);
   // Deferir re-render para o próximo tick — modal fecha imediatamente, lista atualiza logo após
-  setTimeout(() => {
+  setTimeout(_dpAtualizarListasAval, 0);
+}
+
+// Atualiza as listas de avaliações (RH e Gestor) após salvar — usado por Salvar e por "Salvar e fechar"
+function _dpAtualizarListasAval() {
     _dpRenderAvaliacoesComFiltro();
     if (_gdpCicloAtual) {
       _gdpAvaliacoes = _dpAvaliacoes;
@@ -7622,7 +7687,29 @@ async function salvarAvaliacao(status) {
         hideAvaliarWhenDone: true
       });
     }
-  }, 0);
+}
+
+// Confirma descartar alterações não salvas (usado no Fechar e na navegação do modo ajuste)
+function _dpConfirmarDescarte() {
+  return dpConfirmDialog('Descartar alterações?', 'Há respostas ou observações alteradas que ainda não foram salvas. Se continuar, elas serão perdidas.', 'Descartar');
+}
+// Botão "Fechar": não perde respostas sem perguntar. Clicar fora do quadro não fecha mais.
+async function dpFecharFormAvalSeguro() {
+  if (_dpFormCarregando) return;
+  if (!_dpFormTemAlteracoes()) return fecharFormAval();
+  if (_dpModoAjuste) { if (await _dpConfirmarDescarte()) fecharFormAval(); return; }   // ajuste salva por "Salvar ajuste"
+  const op = await dpEscolhaDialog('Alterações não salvas',
+    'Há respostas ou observações que ainda não foram salvas nesta avaliação.',
+    [{ label: 'Continuar avaliando', valor: 'voltar' }, { label: 'Descartar', valor: 'descartar' }, { label: 'Salvar e fechar', valor: 'salvar', primario: true }]);
+  if (op === 'descartar') return fecharFormAval();
+  if (op !== 'salvar') return;
+  _dpFormCarregando = true; _dpAtualizarNavBtns();
+  const ok = await _dpSalvarParaNavegar();
+  _dpFormCarregando = false; _dpAtualizarNavBtns();
+  if (!ok) return;                                   // erro já avisado; formulário continua aberto com os dados
+  toast('Salvo ✓');
+  await fecharFormAval();
+  setTimeout(_dpAtualizarListasAval, 0);
 }
 
 async function fecharFormAval(foiSalvo = false) {
@@ -7663,6 +7750,8 @@ async function fecharFormAval(foiSalvo = false) {
   _dpVersaoCritsParaForm = [];
   _dpFormNavList = [];
   _dpFormNavIdx  = -1;
+  _dpFormLoadSeq++;            // descarta qualquer carregamento em andamento
+  _dpRespPrefetch.clear();
 }
 
 /* ─────────────────────────────────────────────
@@ -8014,7 +8103,7 @@ async function dpIniciarAjuste(participanteId) {
   if (!aval || aval.status !== 'concluida') { toast('Avaliação não está concluída.', true); return; }
   await dpRegistrarEvento('avaliacao_ajuste_iniciado', 'dp_avaliacoes', aval.id, { colaborador: (part.snapshot || {}).nome || '' });
   _dpModoAjuste = true;
-  await dpAbrirFormAvaliacao(participanteId);
+  if (!(await dpAbrirFormAvaliacao(participanteId))) _dpModoAjuste = false;
 }
 
 async function dpExportarResultados() {
@@ -8218,6 +8307,13 @@ function dpRenderHistorico(eventos) {
 
 // Helper reutilizável: diálogo de confirmação com Promise<boolean>
 function dpConfirmDialog(titulo, corpo, btnLabel = 'Confirmar', somenteOk = false) {
+  return dpEscolhaDialog(titulo, corpo, [
+    ...(somenteOk ? [] : [{ label: 'Cancelar', valor: false }]),
+    { label: btnLabel, valor: true, primario: true },
+  ]);
+}
+// Diálogo com várias opções → Promise<valor da opção escolhida>
+function dpEscolhaDialog(titulo, corpo, opcoes) {
   return new Promise(resolve => {
     const el = document.createElement('div');
     el.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:9500;display:flex;align-items:center;justify-content:center;padding:20px';
@@ -8225,14 +8321,12 @@ function dpConfirmDialog(titulo, corpo, btnLabel = 'Confirmar', somenteOk = fals
       <div style="background:var(--bg);border-radius:12px;padding:24px 28px;max-width:440px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,0.2);font-family:inherit">
         <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:8px">${titulo}</div>
         <div style="font-size:13px;color:var(--text-sec);margin-bottom:24px;line-height:1.55">${corpo}</div>
-        <div style="display:flex;gap:8px;justify-content:flex-end">
-          ${!somenteOk ? '<button class="btn btn-secondary btn-sm" id="_dpCancelBtn" style="padding:7px 18px">Cancelar</button>' : ''}
-          <button class="btn btn-primary btn-sm" id="_dpConfirmBtn" style="padding:7px 18px">${btnLabel}</button>
+        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+          ${opcoes.map((o, i) => `<button class="btn ${o.primario ? 'btn-primary' : 'btn-secondary'} btn-sm" data-i="${i}" style="padding:7px 18px">${o.label}</button>`).join('')}
         </div>
       </div>`;
     document.body.appendChild(el);
-    el.querySelector('#_dpConfirmBtn').onclick = () => { document.body.removeChild(el); resolve(true); };
-    if (!somenteOk) el.querySelector('#_dpCancelBtn').onclick = () => { document.body.removeChild(el); resolve(false); };
+    el.querySelectorAll('button[data-i]').forEach(b => b.onclick = () => { document.body.removeChild(el); resolve(opcoes[Number(b.dataset.i)].valor); });
   });
 }
 
@@ -11094,11 +11188,10 @@ function trVoltarLista() {
 </script>
 
 <!-- ══ OVERLAY: FORMULÁRIO DE AVALIAÇÃO ══ -->
-<div class="wiz-overlay wiz-overlay--center" id="formAvalOverlay" onclick="if(event.target===this&&_sbOvMdEl===this)fecharFormAval()">
+<div class="wiz-overlay wiz-overlay--center" id="formAvalOverlay">
   <div class="wiz-container modal-aval-panel" id="formAvalPanel">
     <div class="modal-aval-header">
       <div class="modal-aval-header-row">
-        <button class="modal-aval-nav-btn" id="formAvalPrev" onclick="dpNavForm(-1)" title="Colaborador anterior" style="display:none" disabled>&#8249;</button>
         <div class="modal-aval-header-info">
           <div class="modal-aval-avatar" id="formAvalAvatar"></div>
           <div style="min-width:0;text-align:left">
@@ -11106,9 +11199,8 @@ function trVoltarLista() {
             <div style="font-size:12px;color:var(--text-sec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" id="formAvalSub"></div>
           </div>
         </div>
-        <span class="modal-aval-nav-counter" id="formAvalCounter" style="display:none"></span>
-        <button class="modal-aval-nav-btn" id="formAvalNext" onclick="dpNavForm(1)" title="Próximo colaborador" style="display:none" disabled>&#8250;</button>
-        <button class="btn btn-secondary btn-sm" onclick="fecharFormAval()" style="flex-shrink:0;margin-left:4px">Fechar</button>
+        <div class="dp-nav-grp" data-dp-nav style="display:none"></div>
+        <button class="btn btn-secondary btn-sm" onclick="dpFecharFormAvalSeguro()" style="flex-shrink:0;margin-left:4px">Fechar</button>
       </div>
       <div class="modal-aval-progress"><div class="modal-aval-progress-fill" id="formAvalProgressFill" style="width:0%"></div></div>
       <div class="modal-aval-progress-label" style="margin-top:5px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center">
@@ -11117,9 +11209,12 @@ function trVoltarLista() {
       </div>
     </div>
     <div class="modal-aval-body" id="formAvalBody"></div>
-    <div class="modal-aval-footer" id="formAvalFooter">
-      <button class="btn btn-sm" style="color:var(--red);border:1px solid var(--red);background:transparent;padding:6px 14px" onclick="dpLimparAvaliacao()">Limpar avaliação</button>
-      <button class="btn btn-secondary btn-sm" onclick="salvarAvaliacao('em_andamento')">Salvar</button>
+    <div class="modal-aval-footer">
+      <div class="dp-nav-grp" data-dp-nav style="display:none"></div>
+      <div class="modal-aval-footer-acoes" id="formAvalFooter">
+        <button class="btn btn-sm" style="color:var(--red);border:1px solid var(--red);background:transparent;padding:6px 14px" onclick="dpLimparAvaliacao()">Limpar avaliação</button>
+        <button class="btn btn-secondary btn-sm" onclick="salvarAvaliacao('em_andamento')">Salvar</button>
+      </div>
     </div>
   </div>
 </div>
