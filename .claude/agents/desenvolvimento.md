@@ -3106,3 +3106,11 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - `dpShowDcTab` não trata mais 'info'/'historico'.
 - Harness: `dpdet` (6 linhas T). `dpenc` T2 mostra "só informação" sem Editar (botão foi para o rodapé do painel) — esperado.
 - Em aberto (Dani vai validar): filtros da aba Avaliações em painel (recomendado manter inline) e duplicar Atualizar/Incluir na aba Avaliações (recomendado não duplicar). Adiados: reabrir ciclo encerrado; cancelar ciclo liberado por engano.
+
+## Formulário Novo ciclo — "Começar em branco" (publicado 17/12/2026)
+- `_dpLimparFormCiclo()`: fonte única da limpeza do formulário (usada na abertura e no "em branco").
+- `_dpCicloBase` guarda o último ciclo (maior data_fim) usado como base. `dpCicloUsarBase()` limpa + `_dpPreencherPeloUltimo(base)` e mostra em `#dpCicloBaseInfo` o aviso com link "Começar em branco". `dpCicloComecarEmBranco()` limpa tudo (inclusive modelo), sem etiquetas "sugerido", aviso "Formulário em branco. ↻ Preencher com base em “…”". Alterna nos dois sentidos.
+- `_dpTxt()` escapa o nome do ciclo, pois o aviso agora usa innerHTML. Classe `.dpf-base-link`.
+- Editar ciclo e Avaliação individual não usam base (aviso oculto).
+- Harness `dpform`: agora 14 linhas (TB branco / TB voltar base).
+- Nota: a base vem de `_dpCiclos` em memória; se o usuário excluir ciclo em outra aba sem recarregar, a base pode ficar desatualizada (F5 resolve).
