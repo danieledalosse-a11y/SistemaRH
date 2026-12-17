@@ -2133,7 +2133,6 @@ let _dpCicloAtual          = null;
 let _dpCicloEditandoId     = null; // id do ciclo sendo editado (null = novo ciclo)
 let _dpParticipantes       = [];   // participantes do ciclo aberto no drawer
 let _dpElegColabSel        = new Set(); // ids selecionados no picker de colaboradores
-let _dpSidebarAvalCounts   = null; // { total, concluidas, emAndamento, naoIniciadas } do ciclo ativo
 let _dpEncerrarPendente    = false; // flag: encerramento iniciado pelo sidebar com pendentes
 
 /* dp_avaliacoes / dp_respostas / dp_resultados */
@@ -2885,8 +2884,6 @@ function dpRenderCiclosUnificado(ciclosInput, opts = {}) {
         <div style="font-size:14px;font-weight:700;color:var(--text);line-height:1">${concluidas} <span style="font-size:12px;font-weight:400;color:var(--text-ter)">/ ${total} avaliações</span></div>
         ${dots ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px">${dots}</div>` : ''}
       ` : `<div style="font-size:12px;color:var(--text-ter);margin-top:8px">Avaliações não iniciadas</div>`;
-      if (containerId === 'ciclosList') _dpSidebarAvalCounts = { total, concluidas, emAndamento, naoIniciadas, pendentes };
-      const btnLabel = pendentes > 0 ? `Encerrar ciclo <span style="opacity:.7;font-size:11px">(${pendentes} pendente${pendentes!==1?'s':''})</span>` : 'Encerrar ciclo';
       sideEl.innerHTML = `
         <div style="margin-bottom:4px">
           <div style="font-size:13px;font-weight:600;color:var(--text);line-height:1.3">${cicloObj.nome}</div>
@@ -2898,7 +2895,7 @@ function dpRenderCiclosUnificado(ciclosInput, opts = {}) {
         </div>
         <div style="border-top:1px solid var(--border-light);margin:10px 0"></div>
         ${progressBlock}
-        ${showBtnEncerrar ? `<button class="btn btn-secondary btn-sm" style="margin-top:12px;width:100%" onclick="dpEncerrarCicloSidebar('${cicloObj.id}')">${btnLabel}</button>` : ''}`;
+        ${showBtnEncerrar ? `<button class="btn btn-secondary btn-sm" style="margin-top:12px;width:100%" onclick="_dpCicloClickFn('${cicloObj.id}')">Acompanhar →</button>` : ''}`;
     });
   }
 
@@ -2965,7 +2962,6 @@ function dpRenderCiclosUnificado(ciclosInput, opts = {}) {
       <div class="ciclo-actions">
         <span class="ciclo-badge ${st}">${DP_CICLO_STATUS_LABEL[st]||st}</span>
         ${showBtnAbrir && st === 'rascunho' && _perfil !== 'diretoria' ? `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();_dpCicloClickFn('${c.id}')">Continuar preparação →</button>` : ''}
-        ${showBtnEncerrar && (st === 'aberto' || st === 'em_andamento') && _perfil !== 'diretoria' ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();dpMudarStatus('${c.id}','encerrado')">Encerrar</button>` : ''}
       </div>
     </div>`;
   }
@@ -5246,7 +5242,12 @@ function dpRenderEtapasCiclo() {
     guia = `<div class="dp-etapa-guia"><span>👉 <b>Próximo passo:</b> confira a lista de participantes. Se estiver correta, libere o ciclo para o gestor avaliar.</span>
       ${podeAgir ? `<button class="btn btn-primary btn-sm" onclick="dpLiberarCiclo('${c.id}')">🚀 Liberar para o gestor</button>` : ''}</div>`;
   } else if (!fim) {
-    guia = `<div class="dp-etapa-guia"><span>📋 <b>Em avaliação:</b> o gestor já pode avaliar${c.prazo_avaliacao ? ' — prazo ' + formatDate(c.prazo_avaliacao) : ''}. Acompanhe pela aba Avaliações.</span></div>`;
+    const ativos = (_dpParticipantes || []).filter(p => !p.nao_participa);
+    const idsAtivos = new Set(ativos.map(p => p.id));
+    const concl = (_dpAvaliacoes || []).filter(a => idsAtivos.has(a.participante_id) && (a.status === 'concluida' || a.status === 'publicada')).length;
+    const prog = ativos.length ? ` — <b>${concl} de ${ativos.length}</b> concluídas` : '';
+    guia = `<div class="dp-etapa-guia"><span>📋 <b>Em avaliação:</b> o gestor está avaliando${prog}${c.prazo_avaliacao ? ' · prazo ' + formatDate(c.prazo_avaliacao) : ''}. Acompanhe pela aba Avaliações.</span>
+      ${podeAgir ? `<button class="btn btn-secondary btn-sm" onclick="dpEncerrarCiclo('${c.id}')">Encerrar ciclo</button>` : ''}</div>`;
   } else {
     guia = `<div class="dp-etapa-guia fim"><span>✅ Ciclo ${st === 'cancelado' ? 'cancelado' : 'encerrado'}. Consulte as avaliações e os resultados.</span></div>`;
   }
@@ -5350,6 +5351,7 @@ async function dpAbrirDrawerCiclo(cicloId, abaInicial) {
     // dpLoadResultados depende de _dpAvaliacoes — manter sequencial
     await dpLoadAvaliacoes(cicloId);
     await dpLoadResultados(cicloId);
+    dpRenderEtapasCiclo();          // atualiza o progresso da faixa de etapas
   }
   // Se a aba inicial é avaliações, renderizar agora (após load)
   if (tabAlvo === 'avaliacoes') _dpRenderAvaliacoesComFiltro();
@@ -5712,12 +5714,7 @@ function dpRenderInfoCiclo() {
     ${_perfil !== 'gestor' && _perfil !== 'diretoria' ? `<div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
       <button class="btn btn-secondary btn-sm" onclick="dpAbrirModalCiclo('${c.id}')">Editar ciclo</button>
     </div>` : ''}
-    ${c.status === 'rascunho' && _perfil !== 'diretoria' && _perfil !== 'gestor' ? `<div style="margin-top:10px;display:flex;gap:8px">
-      <button class="btn btn-primary btn-sm" onclick="dpLiberarCiclo('${c.id}')">🚀 Liberar para o gestor</button>
-    </div>` : ''}
-    ${c.status === 'aberto' && _perfil !== 'diretoria' ? `<div style="margin-top:10px">
-      <button class="btn btn-secondary btn-sm" onclick="dpMudarStatus('${c.id}','encerrado')">Encerrar ciclo</button>
-    </div>` : ''}`;
+`;
 }
 
 /* ─────────────────────────────────────────────
@@ -6918,9 +6915,18 @@ function dpRenderAvaliacoes(opts = {}) {
 }
 
 // Chamado pelo sidebar quando há pendentes: abre drawer na aba Avaliações com banner
-async function dpEncerrarCicloSidebar(cicloId) {
-  const counts = _dpSidebarAvalCounts;
-  const pendentes = counts ? counts.pendentes : null;
+// Encerrar ciclo (único ponto, chamado pela faixa de etapas). Pendentes contados no banco para este ciclo.
+async function dpEncerrarCiclo(cicloId) {
+  const [parts, avals] = await Promise.all([
+    sbGet(`/rest/v1/dp_ciclo_participantes?ciclo_id=eq.${cicloId}&select=id,nao_participa`),
+    sbGet(`/rest/v1/dp_avaliacoes?ciclo_id=eq.${cicloId}&select=status,participante_id`)
+  ]);
+  const ativos = new Set((parts || []).filter(p => !p.nao_participa).map(p => p.id));
+  // mesma regra do aviso de pendências da aba Avaliações
+  const avalsAtivas = (avals || []).filter(a => ativos.has(a.participante_id));
+  const pendentes = avalsAtivas.length
+    ? avalsAtivas.filter(a => a.status !== 'concluida' && a.status !== 'publicada').length
+    : ativos.size;
   if (pendentes === 0) {
     // Todas concluídas: confirmação simples com overlay
     const overlay = document.createElement('div');
@@ -7905,13 +7911,11 @@ function dpRenderResultados(opts = {}) {
     const part = _rPartByPartId.get(aval.participante_id) || _rPartByColabId.get(aval.colaborador_id);
     return !part || !part.nao_participa;
   }).length;
-  const podeEncerrar = !_readonly && _dpCicloAtual && _dpCicloAtual.status === 'aberto' && calculados > 0;
   html += `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;padding:0 2px;gap:8px;flex-wrap:wrap">
     <span style="font-size:12px;color:var(--text-ter)">${calculados} de ${total} calculados</span>
     ${_readonly ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap">
       ${aguardando.length ? `<button class="btn btn-secondary btn-sm" onclick="dpCalcularTodos()" style="font-size:12px">Calcular resultados (${aguardando.length})</button>` : ''}
       <button class="btn btn-secondary btn-sm" onclick="dpExportarResultados()" style="font-size:12px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px;vertical-align:-2px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Exportar Excel</button>
-      ${podeEncerrar && _perfil !== 'diretoria' ? `<button class="btn btn-primary btn-sm" id="btnEncerrarCiclo" onclick="dpEncerrarCiclo()" style="font-size:12px">Encerrar ciclo</button>` : ''}
     </div>`}
   </div>`;
 
@@ -8331,26 +8335,6 @@ async function dpExportarResultados() {
   document.body.appendChild(a);
   a.click();
   setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
-}
-
-async function dpEncerrarCiclo() {
-  const btn = document.getElementById('btnEncerrarCiclo');
-  if (!btn) return;
-  if (btn.dataset.confirming !== 'true') {
-    btn.dataset.confirming = 'true';
-    btn.textContent = 'Confirmar encerramento';
-    btn.style.background = 'var(--red)';
-    btn.style.borderColor = 'var(--red)';
-    setTimeout(() => {
-      btn.dataset.confirming = 'false';
-      btn.textContent = 'Encerrar ciclo';
-      btn.style.background = '';
-      btn.style.borderColor = '';
-    }, 4000);
-    return;
-  }
-  await dpMudarStatus(_dpCicloAtual.id, 'encerrado');
-  dpFecharDrawerCiclo();
 }
 
 async function dpLoadHistorico(cicloId) {
