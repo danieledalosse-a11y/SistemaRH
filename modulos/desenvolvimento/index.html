@@ -456,6 +456,10 @@
   .dpp-busca input { border:none; outline:none; background:none; font:inherit; font-size:12.5px; color:var(--text); flex:1; min-width:0; }
   .dpp-busca .n { font-size:11px; font-weight:600; color:var(--accent); white-space:nowrap; }
   .dpp-pr[hidden], .dpp-busca .x[hidden] { display:none !important; }
+  .dp-aval-linha { cursor:pointer; transition:background .12s; }
+  .dp-aval-linha:hover { background:var(--bg) !important; }
+  .dp-aval-linha:hover .dp-aval-nome { color:var(--blue); }
+  .dp-aval-nome { text-decoration:underline; text-decoration-color:var(--border); text-underline-offset:2px; }
   .dp-aval-carregando { display:flex; align-items:center; justify-content:center; gap:10px; padding:64px 16px; color:var(--text-sec); font-size:13px; }
   .dp-aval-carregando .spinner { width:18px; height:18px; border-width:2px; margin:0; }
   #formAvalPanel.dp-carregando .modal-aval-footer-acoes { visibility:hidden; }
@@ -7211,15 +7215,16 @@ function dpRenderAvaliacoes(opts = {}) {
         const editarBtn     = (concluido && st === 'concluida' && (_perfil === 'rh' || _perfil === 'admin'))
           ? `<button style="${_ib}" title="Ajustar avaliação (RH)" onclick="dpIniciarAjuste('${p.id}')">${svgEditar}</button>`
           : '';
-        return `<div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border-light)${exp ? ';background:rgba(245,158,11,0.04)' : ''}">
+        // Linha inteira abre a avaliação (concluída → visualizar); botões da direita mantêm a ação própria
+        const abrirFn = concluido ? 'dpAbrirFormAvaliacaoReadonly' : _onAvaliarFn;
+        const linhaClick = p.nao_participa ? '' : ` onclick="if(!event.target.closest('button'))${abrirFn}('${p.id}')" title="${concluido ? 'Visualizar avaliação' : 'Abrir avaliação'}"`;
+        return `<div class="${p.nao_participa ? '' : 'dp-aval-linha'}"${linhaClick} style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border-light)${exp ? ';background:rgba(245,158,11,0.04)' : ''}">
           ${avatarHtml}
           <div style="flex:1;min-width:0">
             <div style="font-size:13px;font-weight:600;color:var(--text);display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${p.nao_participa
                   ? `<span>${snap.nome || '—'}</span>`
-                  : concluido
-                    ? `<span style="cursor:pointer;text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:2px" onmouseover="this.style.color='var(--blue)'" onmouseout="this.style.color=''" onclick="dpAbrirFormAvaliacaoReadonly('${p.id}')" title="Visualizar avaliação">${snap.nome || '—'}</span>`
-                    : `<span style="cursor:pointer;text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:2px" onmouseover="this.style.color='var(--blue)'" onmouseout="this.style.color=''" onclick="${_onAvaliarFn}('${p.id}')" title="Abrir avaliação">${snap.nome || '—'}</span>`
+                  : `<span class="dp-aval-nome">${snap.nome || '—'}</span>`
               }
               ${exp ? '<span style="font-size:10px;font-weight:600;color:#b45309;background:rgba(245,158,11,0.15);border:1px solid rgba(180,83,9,0.3);border-radius:4px;padding:1px 5px;white-space:nowrap">⏱ Em experiência</span>' : ''}
             </div>
@@ -8866,6 +8871,7 @@ async function dpLimparAvaliacao(btn) {
     _dpAplicarHistorico();        // devolve o histórico do mês anterior (já em memória)
     dpAtualizarProgressoAval();
     dpAvalFormSetReadonly(false);
+    _dpAtualizarListasAval();     // lista por trás já mostra "Não iniciada"
     toast('Avaliação limpa.');
   } catch (e) {
     toast('Erro ao limpar avaliação: ' + e.message, true);
