@@ -3044,3 +3044,11 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Diferença assumida: o Encerrar da aba Resultados exigia resultado calculado; o da faixa não (igual ao antigo do quadro lateral).
 - Checagem obrigatória antes de publicar: nenhuma função com nome duplicado no arquivo (script node que conta `function nome`).
 - Harness: `%TEMP%/dpenc_run.js` + `dpenc_tests.js`.
+
+### Excluir ciclo em preparação (PUBLICADA 17/12/2026)
+- Lixeira 🗑️ SÓ no card da lista (`renderCicloCard`), apenas `status='rascunho'` e perfil rh/admin. Não colocar em outros lugares.
+- `dpExcluirCiclo(id)`: relê no banco ciclo/participantes/avaliações; bloqueia se não for rascunho ou se houver avaliação; confirmação com `dpEscolhaDialog` (botão `perigo: true` = vermelho); `sbDelete('dp_ciclos?id=eq.X&status=eq.rascunho')`; confirma que sumiu (RLS pode retornar ok sem apagar); registra `ciclo_excluido` {nome, participantes} em `dp_historico_eventos` (sem FK, sobrevive à exclusão).
+- Banco: FK dp_ciclo_participantes → ON DELETE CASCADE; dp_avaliacoes e dev_historico → NO ACTION (por isso só rascunho sem avaliações). RLS dp_ciclos_del = rh/admin.
+- `dpEscolhaDialog` ganhou opção `perigo` (reutilizar para ações destrutivas).
+- Harness: `%TEMP%/dpdel_run.js` + `dpdel_tests.js`.
+- Ciclo liberado/encerrado não tem exclusão; se precisar desfazer liberação, discutir "cancelar" (pendente de conversa).
