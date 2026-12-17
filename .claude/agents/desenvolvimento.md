@@ -3077,3 +3077,14 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Etiquetas `.dpf-sug` (`#sug_<idCampo>`) via `_dpMarcarSugerido(id, on)`: ligadas quando o sistema preenche (mês, início, fim, prazo, nome); somem quando o usuário altera.
 - Texto do bloco ③: "Selecione o gestor avaliador ao lado" / "Equipe de NOME".
 - Testes: `dpform_tests.js` T1–T12 (T11 mês duplicado, T12 etiqueta).
+
+### Etapa 2 — Participantes em painéis (PUBLICADA 17/12/2026)
+- Componente reutilizável: `dpAbrirPainel({titulo, sub, corpo, rodape})` / `dpFecharPainel()` sobre `#dpPainel` (`.dpp-ov`, z-index 9500, CSS `.dpp-*`). Não fecha clicando fora; não fecha durante gravação; `dpFecharDrawerCiclo` fecha o painel. Usar este componente nas Etapas 3/4 (Detalhes, Histórico, Filtros).
+- Lista em preparação (`dpRenderParticipantes`, só quando !readonly): resumo `.dpp-resumo` com total + `_dpDescSelecaoCiclo(ciclo)` + botões "↻ Atualizar pela equipe|seleção" (oculto em por_colaborador) e "+ Incluir outra pessoa"; "✕ Remover" por linha. Ciclo liberado: sem ações (Etapa 3).
+- `dpAbrirAtualizarEquipe()`: busca inativos dos participantes ausentes em `_colaboradores` (`id=in.(…)`), usa a regra única `_dpFiltrarElegiveis`. Grupos: Entraram (marcados), Saíram (desmarcados, motivo: desligamento/hoje na equipe de X/admitido depois/fora da seleção), Sem data de admissão (desmarcados). Participante só sem admissão NÃO conta como saída; desligado no meio do período continua elegível.
+- `dpAplicarAtualizacao(btn)`: flag `_dpAplicando`; DELETE em lote primeiro (`ciclo_id=eq&id=in.(…)`) — se falhar, para ("Nada foi alterado"); depois `dpAdicionarColaboradores(inc,{silencioso:true})`.
+- `dpAbrirIncluirPessoa()`/`_dpIncFiltrar`/`_dpIncAlternar`/`dpConfirmarIncluir`: busca nome/matrícula em ativos, seleção múltipla, "Já está no ciclo" não selecionável.
+- `dpAdicionarColaboradores(colabs, opts)` agora retorna boolean e aceita `silencioso`. Histórico: `participante_adicionado` / `participante_removido` em dp_historico_eventos (entidade dp_ciclos, `{quantidade, nomes}` via `_dpNomesCurto`, até 10 nomes). `dpRemoverParticipante` também registra.
+- REMOVIDOS: dpGerarPreviewParticipantes, dpAbrirPickerParticipante, dpFecharPicker, dpFiltrarPicker, dpAdicionarUm, dpIsElegivel, _dpPickerColabs, #dpParticipantesBotoes.
+- Harness: `dppan` (11 linhas T). Deploy: se o GitHub Actions falhar com "No artifacts named github-pages", é falha do GitHub → `gh run rerun <id>`.
+- Próximo: Etapa 3 (RH ajusta lista com ciclo liberado; quem tem respostas vira "não participa") e Etapa 4 (Detalhes/Histórico/Filtros em painéis).
