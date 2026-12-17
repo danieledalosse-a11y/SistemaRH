@@ -3027,3 +3027,11 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Etapa 3: RH/admin ajusta lista com ciclo liberado (incluir cria avaliação; retirar com respostas = nao_participa; tudo no histórico). Gestor/Diretoria inalterados.
 - Etapa 4: abas Informações/Histórico viram painéis (botões ℹ️ Detalhes do ciclo / 🕒 Histórico); filtros da lista de avaliações em painel ⚙️ com etiquetas ativas.
 - Depois: reabrir ciclo encerrado (só RH); simplificar formulário Novo ciclo e guia de parametrização.
+
+### Correção — gravação de participantes em lote (PUBLICADA 17/12/2026)
+- Causa do ciclo Dez/2026 com 59 de 83: `dpAdicionarColaboradores` gravava 1 POST por pessoa em ordem alfabética usando `_dpCicloAtual.id` a cada volta; fechar o drawer zerava `_dpCicloAtual` → TypeError e parada silenciosa (parou no "M").
+- Agora: um único POST via `_dpInsertLoteMinimal(path, linhas)` (`Prefer: resolution=ignore-duplicates,return=minimal`, `?on_conflict=ciclo_id,colaborador_id` — índice único existente). Tudo ou nada; ciclo fixado no início; aviso claro em falha; contagem real de incluídos ("já estavam no ciclo" se nenhum novo).
+- `_dpGravandoParticipantes`: `dpFecharDrawerCiclo` não fecha durante a gravação.
+- Cor da etapa atual: `--accent` / `--accent-light` (módulo não tem `--primary`).
+- Harness: `%TEMP%/dppart_run.js` + `dppart_tests.js`.
+- Pendente: Dani completar Dez/2026 via "Gerar sugestão automática" (24 faltantes) → conferir no banco (leitura) 83 sem duplicados.
