@@ -5656,7 +5656,7 @@ function dpRenderParticipantes(opts = {}) {
   let html = '';
   const npCount = _dpParticipantes.filter(p => p.nao_participa).length;
   const ativos = _dpParticipantes.length - npCount;
-  if (!readonly && ciclo) {
+  if (ciclo && (!readonly || podeNP)) {
     const porColab = ciclo.tipo_elegibilidade === 'por_colaborador';
     html += `<div class="dpp-resumo">
       <div><div class="t">${ativos} participante${ativos === 1 ? '' : 's'}${npCount ? ` · ${npCount} não participam` : ''}</div>
@@ -5664,14 +5664,15 @@ function dpRenderParticipantes(opts = {}) {
       <div class="a">
         ${porColab ? '' : `<button class="btn btn-secondary btn-sm" onclick="dpAbrirAtualizarEquipe()" title="Mostra quem entrou ou saiu desde que a lista foi gerada">↻ Atualizar pela ${ciclo.tipo_elegibilidade === 'por_gestor' ? 'equipe' : 'seleção'}</button>`}
         <button class="btn btn-secondary btn-sm" onclick="dpAbrirIncluirPessoa()">+ Incluir outra pessoa</button>
-      </div></div>`;
+      </div>${readonly ? '<div class="d" style="flex-basis:100%">Ciclo liberado: ajustes da lista somente pelo RH. Quem sai passa a “não participa” (dá para reverter); quem entra aparece na hora para o gestor.</div>' : ''}</div>`;
   }
+  const temResumo = ciclo && (!readonly || podeNP);
   if (!_dpParticipantes.length) {
     html += `<div style="text-align:center;padding:32px;color:var(--text-ter);font-size:13px">
       ${readonly ? 'Nenhum participante neste ciclo.' : 'Nenhum participante ainda. Use “Atualizar” ou “Incluir outra pessoa”.'}
     </div>`;
   } else {
-    if (readonly) html += `<div style="font-size:12px;color:var(--text-ter);margin-bottom:8px">${ativos} participante(s) ativo(s)${npCount ? ` · ${npCount} não participam` : ''}</div>`;
+    if (!temResumo) html += `<div style="font-size:12px;color:var(--text-ter);margin-bottom:8px">${ativos} participante(s) ativo(s)${npCount ? ` · ${npCount} não participam` : ''}</div>`;
     html += _dpParticipantes.map(p => {
       const snap = p.snapshot || {};
       const exp  = isEmExperienciaNoContexto(snap, _dpCicloAtual?.data_fim);
@@ -5806,6 +5807,10 @@ async function dpAbrirAtualizarEquipe() {
   const sairam = _dpParticipantes.filter(p => !p.nao_participa && !elegIds.has(p.colaborador_id)).map(p => ({ p, c: conhecidos.get(p.colaborador_id) }))
     .filter(({ c }) => !(c && !c.data_admissao && elegSemDatas.has(c.id)));   // falta de admissão não é "saída"
   _dpAtuColabs = new Map(todos.map(c => [c.id, c]));
+  const liberado = ciclo.status !== 'rascunho';
+  if (liberado && !_dpMotivosNaoParticipa.length) await loadDpMotivosNaoParticipa();
+  const motivos = _dpMotivosNaoParticipa.filter(m => m.ativo);
+  const motPadrao = (motivos.find(m => /deslig/i.test(m.descricao)) || motivos[0] || {}).id;
   const motivo = ({ p, c }) => {
     if (!c) return 'Não encontrado no cadastro';
     if (c.ativo === false || c.data_demissao) return 'Desligamento: ' + (_dpDataBr(c.data_demissao) || 'sem data');
@@ -5819,9 +5824,12 @@ async function dpAbrirAtualizarEquipe() {
     corpo = '<div class="dpp-vazio">✓ A lista está em dia com o cadastro.<br>Ninguém entrou ou saiu desde que ela foi gerada.</div>';
   } else {
     if (entraram.length) corpo += `<div class="dpp-g"><div class="dpp-gt">Entraram · marque quem incluir (${entraram.length})</div>${entraram.map(c => ck('incluir', c.id, true, _dpLinhaPessoa(c, c.data_admissao ? ' · Admissão: ' + _dpDataBr(c.data_admissao) : ''))).join('')}</div>`;
-    if (sairam.length) corpo += `<div class="dpp-g"><div class="dpp-gt">Saíram · marque quem retirar (${sairam.length})</div>${sairam.map(x => ck('retirar', x.p.id, false, _dpLinhaPessoa(x.c || x.p.snapshot || { nome: '—' }, ' · ' + motivo(x)))).join('')}</div>`;
+    if (sairam.length) corpo += `<div class="dpp-g"><div class="dpp-gt">Saíram · marque quem ${liberado ? 'passa a “não participa”' : 'retirar'} (${sairam.length})</div>${sairam.map(x => ck('retirar', x.p.id, false, _dpLinhaPessoa(x.c || x.p.snapshot || { nome: '—' }, ' · ' + motivo(x)))).join('')}
+      ${liberado ? (motivos.length ? `<div class="form-group" style="margin:8px 0 0"><label class="form-label">Motivo da não participação</label><select class="form-input" id="dpAtuMotivo">${motivos.map(m => `<option value="${m.id}"${m.id === motPadrao ? ' selected' : ''}>${m.descricao}</option>`).join('')}</select></div>` : '<div class="dpp-wr">⚠ Cadastre os motivos de não participação em Configurações para poder retirar.</div>') : ''}</div>`;
     if (semData.length) corpo += `<div class="dpp-g"><div class="dpp-gt">Sem data de admissão no cadastro (${semData.length})</div>${semData.map(c => ck('incluir', c.id, false, _dpLinhaPessoa(c, '<div class="dpp-wr">⚠ Corrija o cadastro ou marque para incluir mesmo assim</div>'))).join('')}</div>`;
-    corpo += '<div class="dpp-nota">Nada muda até você clicar em <b>Aplicar</b>.</div>';
+    corpo += liberado
+      ? '<div class="dpp-nota">Ciclo liberado: ninguém é apagado. Quem sai passa a “não participa” (dá para reverter) e quem entra aparece na hora para o gestor. Nada muda até você clicar em <b>Aplicar</b>.</div>'
+      : '<div class="dpp-nota">Nada muda até você clicar em <b>Aplicar</b>.</div>';
   }
   const temItens = entraram.length || sairam.length || semData.length;
   document.getElementById('dpPainelCorpo').innerHTML = corpo;
@@ -5837,8 +5845,10 @@ function _dpAtuMarcados() {
 }
 function _dpAtuContar() {
   const { inc, ret } = _dpAtuMarcados();
-  const cnt = document.getElementById('dpAtuCnt'); if (cnt) cnt.textContent = `${inc.length} a incluir · ${ret.length} a retirar`;
-  const ok = document.getElementById('dpAtuOk'); if (ok) ok.disabled = !inc.length && !ret.length;
+  const liberado = _dpCicloAtual && _dpCicloAtual.status !== 'rascunho';
+  const cnt = document.getElementById('dpAtuCnt'); if (cnt) cnt.textContent = `${inc.length} a incluir · ${ret.length} ${liberado ? 'não participa(m)' : 'a retirar'}`;
+  const semMotivo = liberado && ret.length && !(document.getElementById('dpAtuMotivo') || {}).value;
+  const ok = document.getElementById('dpAtuOk'); if (ok) ok.disabled = (!inc.length && !ret.length) || !!semMotivo;
 }
 let _dpAplicando = false;
 async function dpAplicarAtualizacao(btn) {
@@ -5850,16 +5860,36 @@ async function dpAplicarAtualizacao(btn) {
     const cicloId = _dpCicloAtual.id;
     const nomesRet = _dpParticipantes.filter(p => ret.includes(String(p.id))).map(p => (p.snapshot || {}).nome || '');
     let okRet = true, okInc = true;
-    if (ret.length) {
+    const liberado = _dpCicloAtual.status !== 'rascunho';
+    if (ret.length && liberado) {
+      const sel = document.getElementById('dpAtuMotivo');
+      const motivoId = sel && sel.value, motivoTexto = sel && sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : '';
+      if (!motivoId) { toast('Escolha o motivo da não participação.', true); return; }
+      let feitos = 0;
+      for (const pid of ret) {
+        _sbLastError = null;
+        await sbRpc('dp_fn_marcar_nao_participa', { p_participante_id: pid, p_motivo_id: motivoId, p_motivo_texto: motivoTexto, p_obs: 'Atualização pela equipe' });
+        if (_sbLastError) break;
+        feitos++;
+      }
+      if (feitos < ret.length) {
+        await dpLoadParticipantes(cicloId); dpRenderParticipantes(); _dpRenderAvaliacoesComFiltro();
+        toast(`${feitos ? feitos + ' marcado(s) como não participa; ' : ''}não foi possível marcar ${((_dpParticipantes.find(p => String(p.id) === ret[feitos]) || {}).snapshot || {}).nome || 'as pessoas restantes'}. Nenhuma inclusão foi feita. ` + sbErrMsg(), true); return;
+      }
+    } else if (ret.length) {
       okRet = await sbDelete(`/rest/v1/dp_ciclo_participantes?ciclo_id=eq.${cicloId}&id=in.(${ret.join(',')})`);
       if (!okRet) { toast('Não foi possível retirar as pessoas marcadas. Nada foi alterado. ' + sbErrMsg(), true); return; }
       dpRegistrarEvento('participante_removido', 'dp_ciclos', cicloId, { quantidade: ret.length, nomes: _dpNomesCurto(nomesRet) });
     }
     if (inc.length) okInc = await dpAdicionarColaboradores(inc, { silencioso: true });
     else if (_dpCicloAtual && _dpCicloAtual.id === cicloId) { await dpLoadParticipantes(cicloId); dpRenderParticipantes(); }
+    if (liberado && _dpCicloAtual && _dpCicloAtual.id === cicloId) {
+      if (!inc.length) { await dpLoadParticipantes(cicloId); dpRenderParticipantes(); }
+      _dpRenderAvaliacoesComFiltro(); dpRenderEtapasCiclo();
+    }
     if (okInc) {
       dpFecharPainel();
-      toast([inc.length ? `${inc.length} incluído(s)` : '', ret.length ? `${ret.length} retirado(s)` : ''].filter(Boolean).join(' · ') + '.');
+      toast([inc.length ? `${inc.length} incluído(s)` : '', ret.length ? `${ret.length} ${liberado ? 'marcado(s) como não participa' : 'retirado(s)'}` : ''].filter(Boolean).join(' · ') + '.');
     } else {
       toast((ret.length ? `${ret.length} retirado(s), mas ` : '') + 'não foi possível incluir as pessoas marcadas. Tente novamente.', true);
     }
@@ -5873,7 +5903,8 @@ async function dpAplicarAtualizacao(btn) {
 let _dpIncSel = new Set();
 function dpAbrirIncluirPessoa() {
   _dpIncSel = new Set();
-  dpAbrirPainel({ titulo: '+ Incluir outra pessoa', sub: 'Para quem está fora da seleção do ciclo (ex.: emprestado de outra equipe).',
+  const lib = _dpCicloAtual && _dpCicloAtual.status !== 'rascunho';
+  dpAbrirPainel({ titulo: '+ Incluir outra pessoa', sub: 'Para quem está fora da seleção do ciclo (ex.: emprestado de outra equipe).' + (lib ? ' Ciclo liberado: a pessoa aparece na hora para o gestor avaliar.' : ''),
     corpo: `<div class="search-box" style="margin-bottom:8px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
       <input type="text" id="dpIncBusca" placeholder="Buscar por nome ou matrícula" oninput="_dpIncFiltrar()" autocomplete="off"></div><div id="dpIncRes"></div>`,
     rodape: `<span class="dpp-cnt" id="dpIncCnt"></span><div style="display:flex;gap:8px"><button class="btn btn-secondary" onclick="dpFecharPainel()">Cancelar</button><button class="btn btn-primary" id="dpIncOk" onclick="dpConfirmarIncluir(this)" disabled>Incluir</button></div>` });
@@ -5905,7 +5936,10 @@ async function dpConfirmarIncluir(btn) {
   if (!lista.length || _dpGravandoParticipantes) return;
   btn.disabled = true;
   const ok = await dpAdicionarColaboradores(lista, { silencioso: true });
-  if (ok) { dpFecharPainel(); toast(`${lista.length} pessoa(s) incluída(s) no ciclo.`); }
+  if (ok) {
+    if (_dpCicloAtual && _dpCicloAtual.status !== 'rascunho') { _dpRenderAvaliacoesComFiltro(); dpRenderEtapasCiclo(); }
+    dpFecharPainel(); toast(`${lista.length} pessoa(s) incluída(s) no ciclo.`);
+  }
   else { btn.disabled = false; toast('Não foi possível incluir. Tente novamente.', true); }
 }
 
