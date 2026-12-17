@@ -3052,3 +3052,14 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - `dpEscolhaDialog` ganhou opção `perigo` (reutilizar para ações destrutivas).
 - Harness: `%TEMP%/dpdel_run.js` + `dpdel_tests.js`.
 - Ciclo liberado/encerrado não tem exclusão; se precisar desfazer liberação, discutir "cancelar" (pendente de conversa).
+
+### Formulário de novo ciclo em 4 blocos (PUBLICADA 17/12/2026)
+- Modal `#modalDpCiclo`: atalho `#dpCicloRepetirBox` (só criar ciclo normal) + blocos ① Modelo (`#dpCicloVersao`) ② Gestor avaliador (`#dpCicloAvaliadorResp`; `#dpCicloAvaliador` oculto) ③ Quem será avaliado (rádio `dpCicloQuem` equipe|outra; "outra" usa `#dpCicloElegTipo` setor/cargo/por_gestor/colaborador/todos) + prévia `#dpCicloPreview` ④ Quando (`#dpCicloMes` input month, início/fim/prazo, nome). IDs antigos mantidos.
+- Campos gravados IGUAIS aos de antes. Tipo de avaliador: criar = `_dpTipoGestorId()` (label "Gestor " tem espaço no banco → trim); editar = `_dpCicloTipoOriginal`. RH/Auto/Avaliador específico ocultos (não apagados).
+- Equipe do avaliador: `_dpApelidoDoAvaliador(userId)` = usuário (fn_get_usuarios_perfil) → `colaborador_id` → nome do colaborador = `param_gestor.nome` → apelido (fallback: apelido = nome do usuário). Conferido: 13/13 gestores mapeiam; Oriel → ORIEL.
+- `_dpLerElegForm()` = fonte única do que o formulário escolheu; `_dpFiltrarElegiveis(colabs, ciclo)` = regra ÚNICA de quem entra (prévia, criação e "Gerar sugestão automática"). `dpIsElegivel` (picker) não foi alterada.
+- Sugestões: `_dpUltimoCicloDoModelo(versaoId)` (maior data_fim do mesmo modelo); `dpCicloMesEscolhido()` desloca início/fim por k meses (`_dpIsoAddMeses`, ajusta dia 31), prazo = mesma distância em dias, nome troca "Mês/AAAA" só se o usuário não editou (`_dpNomeSugerido`). Sem ciclo anterior → datas em branco.
+- `dpSalvarCiclo`: trava `_dpSalvandoCiclo` (duplo clique); avisos por bloco; criar → POST rascunho → `await dpAbrirDrawerCiclo` → `dpAdicionarColaboradores(_dpFiltrarElegiveis(...))` (lote). Editar → PATCH (salvar sem mexer = zero campos alterados).
+- `dpAbrirModalCiclo(cicloId, {individual})`; `dpAbrirModalCicloIndividual` agora aguarda (corrigido race antigo que resetava a seleção).
+- Removidas variáveis sem uso `_dpCicloElegSetorTemp/_dpCicloElegCargoTemp`.
+- Harness: `%TEMP%/dpform_run.js` + `dpform_tests.js` (T1–T10).
