@@ -416,6 +416,7 @@
   .dpf-head { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:20px 26px 16px; border-bottom:1px solid var(--border-light); flex-shrink:0; }
   .dpf-head .modal-title { font-size:18px; margin:0; } .dpf-head .modal-sub { margin:3px 0 0; }
   .dpf-base { margin-top:8px; font-size:12px; color:var(--accent); background:var(--accent-light); border-radius:6px; padding:4px 10px; display:inline-block; }
+  .dpf-base-link { margin-left:10px; font-weight:600; color:var(--accent); text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
   .dpf-sug { font-size:10.5px; font-weight:600; color:var(--accent); background:var(--accent-light); border-radius:5px; padding:0 6px; margin-left:6px; vertical-align:1px; }
   .dpf-aviso { margin:0 0 12px; padding:8px 12px; border-radius:8px; background:#FEF3F2; border:1px solid #FECDCA; color:#B42318; font-size:12.5px; font-weight:600; }
   .dpf-body { padding:18px 26px; overflow-y:auto; background:var(--bg, #F7F8FA); flex:1; min-height:0; }
@@ -5200,6 +5201,31 @@ function dpCicloMesEscolhido() {
   dpCicloFormAtualizar();
 }
 // Novo ciclo: já vem preenchido a partir do último ciclo, avançando um mês (tudo editável)
+// Limpa os campos do formulário de ciclo (abertura e "Começar em branco")
+function _dpLimparFormCiclo() {
+  ['dpCicloNome','dpCicloInicio','dpCicloFim','dpCicloPrazoAvaliacao','dpCicloMes','dpCicloElegCargo'].forEach(id => { document.getElementById(id).value = ''; _dpMarcarSugerido(id, false); });
+  document.querySelector('input[name="dpCicloQuem"][value="equipe"]').checked = true;
+  document.getElementById('dpCicloElegTipo').value = 'por_setor';
+  ['dpCicloAvaliadorResp','dpCicloElegSetor','dpCicloElegGestor'].forEach(id => document.getElementById(id).value = '');
+  _dpElegColabSel.clear();
+}
+// Novo ciclo: alterna entre "preenchido pelo último ciclo" e "em branco"
+let _dpCicloBase = null;
+const _dpTxt = t => String(t || '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+function dpCicloUsarBase() {
+  const base = _dpCicloBase; if (!base) return;
+  _dpLimparFormCiclo(); _dpNomeSugerido = '';
+  _dpPreencherPeloUltimo(base);
+  document.getElementById('dpCicloBaseInfo').innerHTML = `↻ Preenchido com base em “${_dpTxt(base.nome)}”. Revise e ajuste se precisar. <a href="#" class="dpf-base-link" onclick="dpCicloComecarEmBranco();return false">Começar em branco</a>`;
+  dpCicloFormAtualizar();
+}
+function dpCicloComecarEmBranco() {
+  _dpLimparFormCiclo(); _dpNomeSugerido = '';
+  document.getElementById('dpCicloVersao').value = '';
+  dpAtualizarElegibilidade();
+  document.getElementById('dpCicloBaseInfo').innerHTML = `Formulário em branco. <a href="#" class="dpf-base-link" onclick="dpCicloUsarBase();return false">↻ Preencher com base em “${_dpTxt(_dpCicloBase ? _dpCicloBase.nome : '')}”</a>`;
+  dpCicloFormAtualizar();
+}
 function _dpPreencherPeloUltimo(base) {
   _dpPreencherFormCiclo(base, { comoNovo: true });
   document.getElementById('dpCicloMes').value = _dpMesDe(_dpIsoAddMeses(base.data_fim, 1));
@@ -5273,13 +5299,8 @@ async function dpAbrirModalCiclo(cicloId = null, opts = {}) {
   selGest.innerHTML = '<option value="">— Selecione o gestor —</option>' + _dpFormGestoresParam.map(g => `<option value="${g.apelido}">${g.nome || g.apelido}</option>`).join('');
   selAvResp.innerHTML = (us ? '<option value="">— Selecione o gestor —</option>' : '<option value="">— Erro ao carregar gestores —</option>')
     + [..._dpFormUsuarios].sort((a,b) => (a.nome||'').localeCompare(b.nome||'')).map(u => `<option value="${u.user_id}">${u.nome}</option>`).join('');
-  // Limpa
-  ['dpCicloNome','dpCicloInicio','dpCicloFim','dpCicloPrazoAvaliacao','dpCicloMes','dpCicloElegCargo'].forEach(id => { document.getElementById(id).value = ''; _dpMarcarSugerido(id, false); });
+  _dpLimparFormCiclo();
   document.getElementById('dpCicloNome').placeholder = individual ? 'Ex: Avaliação de Experiência — João Silva' : 'Ex: Gratificação CD - Janeiro/2027';
-  document.querySelector('input[name="dpCicloQuem"][value="equipe"]').checked = true;
-  document.getElementById('dpCicloElegTipo').value = 'por_setor';
-  ['dpCicloAvaliadorResp','dpCicloElegSetor','dpCicloElegGestor'].forEach(id => document.getElementById(id).value = '');
-  _dpElegColabSel.clear();
   _dpCicloTipoOriginal = null;
   if (cicloId) {
     let ciclo = _dpCiclos.find(c => c.id === cicloId);
@@ -5298,10 +5319,9 @@ async function dpAbrirModalCiclo(cicloId = null, opts = {}) {
   }
   // Novo ciclo normal: preenche pelo último ciclo (individual e edição não)
   const base = (!cicloId && !individual) ? [..._dpCiclos].filter(c => c.data_fim).sort((a, b) => b.data_fim.localeCompare(a.data_fim))[0] : null;
-  const baseEl = document.getElementById('dpCicloBaseInfo');
-  baseEl.style.display = base ? '' : 'none';
-  if (base) { _dpPreencherPeloUltimo(base); baseEl.textContent = `↻ Preenchido com base em “${base.nome}”. Revise e ajuste se precisar.`; }
-  dpCicloFormAtualizar();
+  _dpCicloBase = base;
+  document.getElementById('dpCicloBaseInfo').style.display = base ? '' : 'none';
+  if (base) dpCicloUsarBase(); else dpCicloFormAtualizar();
   document.getElementById('modalDpCiclo').classList.add('open');
 }
 
