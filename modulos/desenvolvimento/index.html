@@ -7475,6 +7475,7 @@ function _dpExibirForm(d, navList) {
   _dpVersaoCritsParaForm = d.versaoCrits;
   _dpRespostasAtual      = d.respostas;
   _dpHistoricoCriterios  = {};   // histórico é carregado em background — não bloqueia a abertura
+  _dpHistResultado       = null;
 
   document.getElementById('formAvalTitulo').textContent = snap.nome || '—';
   document.getElementById('formAvalSub').textContent = `${snap.cargo || '—'} · ${snap.setor || '—'}`;
@@ -7520,29 +7521,27 @@ function _dpExibirForm(d, navList) {
       // Aborta se o usuário navegou para outro colaborador antes da resposta chegar
       if (!_dpAvaliacaoAtual || _dpAvaliacaoAtual.id !== _thisAvalId) return;
       // null = sbRpc capturou erro silenciosamente; tratar igual a falha
-      if (batch === null) {
-        for (const vc of _dpVersaoCritsParaForm) {
-          const el = document.getElementById('dp-hist-' + vc.id);
-          if (el && el.classList.contains('aval-hist-chip')) {
-            el.innerHTML = '<span style="color:var(--text-ter);font-size:11px;">Histórico indisponível</span>';
-          }
-        }
-        return;
-      }
+      if (batch === null) { _dpHistResultado = { avalId: _thisAvalId, ok: false }; _dpAplicarHistorico(); return; }
       if (!Array.isArray(batch)) return;
       // [] = válido: colaborador sem ciclo anterior → chips mostrarão "1ª avaliação"
       batch.forEach(row => { _dpHistoricoCriterios[row.versao_criterio_id] = row.resultado; });
-      _dpAtualizarChipsHistorico();
+      _dpHistResultado = { avalId: _thisAvalId, ok: true }; _dpAplicarHistorico();
     }).catch(() => {
       // Timeout ou rejeição explícita — limpa loading de todos os critérios
       if (!_dpAvaliacaoAtual || _dpAvaliacaoAtual.id !== _thisAvalId) return;
-      for (const vc of _dpVersaoCritsParaForm) {
-        const el = document.getElementById('dp-hist-' + vc.id);
-        if (el && el.classList.contains('aval-hist-chip')) {
-          el.innerHTML = '<span style="color:var(--text-ter);font-size:11px;">Histórico indisponível</span>';
-        }
-      }
+      _dpHistResultado = { avalId: _thisAvalId, ok: false }; _dpAplicarHistorico();
     });
+  }
+}
+
+// Histórico dos ciclos anteriores já recebido para a avaliação aberta — reaplicado quando a tela é redesenhada (ex.: Limpar)
+let _dpHistResultado = null;   // { avalId, ok }
+function _dpAplicarHistorico() {
+  if (!_dpHistResultado || !_dpAvaliacaoAtual || _dpHistResultado.avalId !== _dpAvaliacaoAtual.id) return;   // ainda carregando: o retorno preenche
+  if (_dpHistResultado.ok) return _dpAtualizarChipsHistorico();
+  for (const vc of _dpVersaoCritsParaForm) {
+    const el = document.getElementById('dp-hist-' + vc.id);
+    if (el && el.classList.contains('aval-hist-chip')) el.innerHTML = '<span style="color:var(--text-ter);font-size:11px;">Histórico indisponível</span>';
   }
 }
 
@@ -8824,17 +8823,23 @@ function dpAvalFormSetReadonly(readonly, concluida_em) {
       <button class="btn btn-secondary btn-sm" onclick="salvarAvaliacao('em_andamento')">Salvar ajuste</button>`;
   } else {
     footer.innerHTML = `
-      <button class="btn btn-sm" style="color:var(--red);border:1px solid var(--red);background:transparent;padding:6px 14px" onclick="dpLimparAvaliacao()">Limpar avaliação</button>
+      <button class="btn btn-sm" style="color:var(--red);border:1px solid var(--red);background:transparent;padding:6px 14px" onclick="dpLimparAvaliacao(this)">Limpar avaliação</button>
       <button class="btn btn-secondary btn-sm" onclick="salvarAvaliacao('em_andamento')">Salvar</button>`;
   }
 }
 
 // Conclui avaliação individual diretamente da lista (sem abrir o formulário)
-async function dpLimparAvaliacao() {
-  if (!_dpAvaliacaoAtual) return;
+async function dpLimparAvaliacao(btn) {
+  if (!_dpAvaliacaoAtual || _dpLimpando) return;
   const avalId = _dpAvaliacaoAtual.id;
   if (_dpAvaliacaoAtual.status === 'concluida' || _dpAvaliacaoAtual.status === 'publicada') {
     toast('Avaliação concluída não pode ser limpa.', true);
+    return;
+  }
+  // Nada gravado, nada marcado e ainda "Não iniciada": não há o que limpar (sem diálogo, sem banco)
+  const temGravado = _dpRespostasAtual.some(r => r.resposta_texto != null || r.escala_opcao_id != null || r.valor_numerico_livre != null || (r.observacao || '').trim());
+  if (!temGravado && !_dpFormTemAlteracoes() && _dpAvaliacaoAtual.status === 'nao_iniciada') {
+    toast('Não há respostas para limpar.');
     return;
   }
   const ok = await dpConfirmDialog(
@@ -8843,23 +8848,33 @@ async function dpLimparAvaliacao() {
     'Limpar'
   );
   if (!ok) return;
+  _dpLimpando = true;
+  const txtBtn = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Limpando…'; }
   try {
     const ok1 = await sbDelete(`/rest/v1/dp_respostas?avaliacao_id=eq.${avalId}`);
     if (!ok1) throw new Error(sbErrMsg());
-    const ok2 = await sbPatch(`/rest/v1/dp_avaliacoes?id=eq.${avalId}`, { status: 'nao_iniciada', concluida_em: null });
+    const ok2 = await _dpPatchMinimal(`/rest/v1/dp_avaliacoes?id=eq.${avalId}`, { status: 'nao_iniciada', concluida_em: null });
     if (!ok2) throw new Error(sbErrMsg());
+    if (!_dpAvaliacaoAtual || _dpAvaliacaoAtual.id !== avalId) return;   // tela trocou durante a limpeza
     _dpRespostasAtual = [];
     _dpAvaliacaoAtual.status = 'nao_iniciada';
     _dpAvaliacaoAtual.concluida_em = null;
     const avalIdx = _dpAvaliacoes.findIndex(a => a.id === avalId);
     if (avalIdx >= 0) { _dpAvaliacoes[avalIdx].status = 'nao_iniciada'; _dpAvaliacoes[avalIdx].concluida_em = null; }
     dpRenderFormAvaliacao();
+    _dpAplicarHistorico();        // devolve o histórico do mês anterior (já em memória)
+    dpAtualizarProgressoAval();
     dpAvalFormSetReadonly(false);
     toast('Avaliação limpa.');
   } catch (e) {
     toast('Erro ao limpar avaliação: ' + e.message, true);
+  } finally {
+    _dpLimpando = false;
+    if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = txtBtn; }
   }
 }
+let _dpLimpando = false;
 
 async function dpConcluirAvaliacaoIndividual(participanteId) {
   const part = _dpParticipantes.find(p => p.id === participanteId)
@@ -11690,7 +11705,7 @@ function trVoltarLista() {
     <div class="modal-aval-footer">
       <div class="dp-nav-grp" data-dp-nav style="display:none"></div>
       <div class="modal-aval-footer-acoes" id="formAvalFooter">
-        <button class="btn btn-sm" style="color:var(--red);border:1px solid var(--red);background:transparent;padding:6px 14px" onclick="dpLimparAvaliacao()">Limpar avaliação</button>
+        <button class="btn btn-sm" style="color:var(--red);border:1px solid var(--red);background:transparent;padding:6px 14px" onclick="dpLimparAvaliacao(this)">Limpar avaliação</button>
         <button class="btn btn-secondary btn-sm" onclick="salvarAvaliacao('em_andamento')">Salvar</button>
       </div>
     </div>
