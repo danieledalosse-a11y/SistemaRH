@@ -3118,3 +3118,11 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 ## Formulário de ciclo — ✕ e linha de datas (publicado 17/12/2026)
 - `.dpf-head` tem botão `✕` (classe `.dpp-x`, mesmo padrão dos painéis) → `dpFecharModalCiclo()`. Vale para Novo ciclo, Editar ciclo e Avaliação individual (mesmo modal).
 - Linha `.dpf-row3` (datas): rótulos curtos "Início" / "Fim" / "Prazo do gestor" (title com "… do período avaliado"); CSS: form-group flex column, label `nowrap` + ellipsis, input `margin-top:auto` → campos sempre alinhados mesmo com a etiqueta "sugerido". Fonte mantida.
+
+## Tela do ciclo reorganizada + confirmação de retirada (publicado 17/12/2026)
+- `dpRemoverParticipante` (ciclo em preparação): pede `dpConfirmDialog('Retirar da lista?', …, 'Retirar')` antes do DELETE; regra igual (sem motivo). Harness `dprem` (2 linhas T).
+- Cabeçalho do drawer: `<span class="dp-hd-acoes">` com `.dp-hd-btn` "ℹ️ Detalhes" / "🕒 Histórico" (ghost, ao lado do ✕). `.dp-dc-acoes` removido da linha de abas.
+- Linha de abas `#dpDcTabs` oculta quando o ciclo não é aberto/em_andamento/encerrado (em preparação só existe Participantes) — controlado em `dpAbrirDrawerCiclo`.
+- `#drawerDpCiclo .drawer-body { padding-top:0 }`.
+- `.dpp-resumo` agora é barra FIXA (`position:sticky; top:0`), 1 linha: "**N participantes** · seleção" + botões "↻ Atualizar" (title "Atualizar pela equipe/seleção: …") e "+ Incluir pessoa". Aviso do ciclo liberado virou ícone `.i` (title) + `<span class="d" hidden>` com o texto.
+- Testes dppan/dplib atualizados para os rótulos curtos (procuram "↻ Atualizar<", "+ Incluir pessoa", title "Atualizar pela …").
