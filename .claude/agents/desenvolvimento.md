@@ -3126,3 +3126,9 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - `#drawerDpCiclo .drawer-body { padding-top:0 }`.
 - `.dpp-resumo` agora é barra FIXA (`position:sticky; top:0`), 1 linha: "**N participantes** · seleção" + botões "↻ Atualizar" (title "Atualizar pela equipe/seleção: …") e "+ Incluir pessoa". Aviso do ciclo liberado virou ícone `.i` (title) + `<span class="d" hidden>` com o texto.
 - Testes dppan/dplib atualizados para os rótulos curtos (procuram "↻ Atualizar<", "+ Incluir pessoa", title "Atualizar pela …").
+
+## Incluir pessoa — seleção do ciclo primeiro (publicado 17/12/2026)
+- `_dpIncFiltrar`: busca continua em TODOS os ativos (permite empréstimo de outra equipe), mas agrupa: `daSel` = `_dpFiltrarElegiveis(ativos, {...ciclo, data_inicio:null, data_fim:null})` (seleção ignorando datas) → seção com título `_dpDescSelecaoCiclo` (por_gestor: "Equipe de …"; demais: "Da seleção do ciclo — …"); resto em "Outras equipes" (por_gestor) / "Fora da seleção". Até 30 por seção.
+- Sem texto digitado: dica `.dpp-dica` + lista de quem é elegível e está fora da lista, usando `_dpFiltrarElegiveis(ativos, ciclo)` COM datas (mesma regra do ↻ Atualizar). Se ninguém, mostra "Digite um nome ou matrícula".
+- Subtítulo do painel explica a busca. Gravação/regras inalteradas. Harness `dpinc` (6 linhas T).
+- Lição: "Incluir pessoa" ≠ "Atualizar" — o usuário tende a usar Incluir para trazer alguém da própria equipe; por isso a equipe aparece primeiro.
