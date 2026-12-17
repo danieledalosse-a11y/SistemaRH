@@ -3070,3 +3070,10 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - REGRA OBRIGATÓRIA antes de publicar qualquer alteração de HTML: rodar a checagem estrutural (fora de <script>/<style>): nenhuma tag com "<" dentro dos atributos, nenhum id duplicado, contagem de abre/fecha de div/button/label/select igual. Rodar também no arquivo baixado de produção.
 - Layout: `.modal.dpf-modal` (min(1080px,96vw), max-height 94vh, flex coluna, sem padding) → `.dpf-head` (título + atalho Repetir à direita) / `.dpf-body` (rolagem só se necessário) com `.dpf-grid` 2x2 de cartões `.dpf-blk` (①② em cima, ③④ embaixo) / `.dpf-foot` fixo. ③: `.dpf-opcs` lado a lado; "Selecionar por" + valor em `.form-row`. ④: `.dpf-row2` (mês | nome) + `.dpf-row3` (início | fim | prazo). Abaixo de 860px vira 1 coluna.
 - Prévia estática para validação visual (sem browser): extrair <style> + HTML do modal com valores de exemplo para um .html no scratchpad e enviar à Dani.
+
+### Formulário de ciclo — pré-preenchido, mês duplicado e "sugerido" (PUBLICADA 17/12/2026)
+- Atalho "Repetir o ciclo anterior" REMOVIDO. Novo ciclo normal já abre preenchido por `_dpPreencherPeloUltimo(base)` (último ciclo por data_fim, +1 mês: modelo, gestor, equipe, datas, prazo, nome). Linha `#dpCicloBaseInfo` abaixo do título: "↻ Preenchido com base em …". Edição e avaliação individual NÃO pré-preenchem.
+- Mês duplicado BLOQUEADO (decisão da Dani): `_dpCicloDuplicadoNoMes()` = mesmo modelo + mesmo mês de data_fim (ou `#dpCicloMes`), ignora o próprio ciclo em edição e cancelados. Aviso vermelho `#dpCicloAvisoMes` no bloco ④, botão Criar desativado em `dpCicloFormAtualizar`, e guarda extra em `dpSalvarCiclo`.
+- Etiquetas `.dpf-sug` (`#sug_<idCampo>`) via `_dpMarcarSugerido(id, on)`: ligadas quando o sistema preenche (mês, início, fim, prazo, nome); somem quando o usuário altera.
+- Texto do bloco ③: "Selecione o gestor avaliador ao lado" / "Equipe de NOME".
+- Testes: `dpform_tests.js` T1–T12 (T11 mês duplicado, T12 etiqueta).
