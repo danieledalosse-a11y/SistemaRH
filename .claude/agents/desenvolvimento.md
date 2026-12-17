@@ -3088,3 +3088,12 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - REMOVIDOS: dpGerarPreviewParticipantes, dpAbrirPickerParticipante, dpFecharPicker, dpFiltrarPicker, dpAdicionarUm, dpIsElegivel, _dpPickerColabs, #dpParticipantesBotoes.
 - Harness: `dppan` (11 linhas T). Deploy: se o GitHub Actions falhar com "No artifacts named github-pages", é falha do GitHub → `gh run rerun <id>`.
 - Próximo: Etapa 3 (RH ajusta lista com ciclo liberado; quem tem respostas vira "não participa") e Etapa 4 (Detalhes/Histórico/Filtros em painéis).
+
+## Etapa 3 participantes — ajustes com ciclo liberado (publicado 17/12/2026)
+- `dpRenderParticipantes`: botões Atualizar/Incluir aparecem quando `ciclo && (!readonly || podeNP)`; `podeNP` = status aberto/em_andamento + perfil rh/admin + não visão gestor. Linha "Ciclo liberado: ajustes da lista somente pelo RH…". ✕ Remover NÃO aparece no liberado (fica só ⊘). Encerrado e gestor: sem ações.
+- `dpAbrirAtualizarEquipe` no liberado: grupo Saíram vira "marque quem passa a “não participa”", `<select id="dpAtuMotivo">` (padrão motivo /deslig/i; sem motivos → aviso). `_dpAtuContar`: rodapé "X a incluir · Y não participa(m)"; Aplicar desabilitado se há saída marcada sem motivo.
+- `dpAplicarAtualizacao` no liberado: saídas via RPC `dp_fn_marcar_nao_participa` sequencial (obs 'Atualização pela equipe'), NUNCA DELETE; na 1ª falha recarrega, toast com quem foi marcado e quem falhou, e NÃO faz inclusões. Depois inclui e atualiza `_dpRenderAvaliacoesComFiltro()` + `dpRenderEtapasCiclo()`. Rascunho continua com DELETE.
+- `dpAbrirIncluirPessoa`/`dpConfirmarIncluir` no liberado: aviso "aparece na hora para o gestor" e refresh da lista de avaliações/barra de etapas.
+- Banco: nenhuma mudança (RLS já permitia INSERT rh/admin e RPC SECURITY DEFINER).
+- Harness: `dplib` (10 linhas T); `dppan` T8 atualizado (liberado agora tem Atualizar, sem ✕ Remover).
+- Próximo: Etapa 4 (Detalhes/Histórico/Filtros em painéis via `dpAbrirPainel`; talvez botões Atualizar/Incluir na barra de filtros de Avaliações). Adiados: reabrir ciclo encerrado; cancelar ciclo liberado por engano.
