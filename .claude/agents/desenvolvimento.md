@@ -3132,3 +3132,8 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Sem texto digitado: dica `.dpp-dica` + lista de quem é elegível e está fora da lista, usando `_dpFiltrarElegiveis(ativos, ciclo)` COM datas (mesma regra do ↻ Atualizar). Se ninguém, mostra "Digite um nome ou matrícula".
 - Subtítulo do painel explica a busca. Gravação/regras inalteradas. Harness `dpinc` (6 linhas T).
 - Lição: "Incluir pessoa" ≠ "Atualizar" — o usuário tende a usar Incluir para trazer alguém da própria equipe; por isso a equipe aparece primeiro.
+
+## Busca na lista de participantes (publicado 17/12/2026)
+- Campo `.dpp-busca` (#dpPartBusca) dentro da barra fixa `.dpp-resumo` (só quando há participantes e a barra aparece: RH/admin, preparação/liberado). Linhas da lista têm `class="dpp-pr"` + `data-busca="nome matrícula"` (minúsculas, via `_dpTxt`).
+- `_dpPartBusca` (estado) + `_dpPartFiltrar()`: esconde linhas via `hidden` (CSS `.dpp-pr[hidden]{display:none!important}` — necessário porque a linha tem display:flex inline), contador "N de T" em #dpPartAchados, ✕ só com texto, aviso #dpPartNada. Digitar NÃO re-renderiza (foco preservado); `dpRenderParticipantes` reaplica o filtro ao final. `dpFecharDrawerCiclo` zera a busca.
+- Visão do gestor (containerId gdptab-participantes) sem busca. Só visual — nenhum dado alterado. Harness `dpbus` (8 linhas T).
