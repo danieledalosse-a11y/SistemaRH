@@ -3063,3 +3063,10 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - `dpAbrirModalCiclo(cicloId, {individual})`; `dpAbrirModalCicloIndividual` agora aguarda (corrigido race antigo que resetava a seleção).
 - Removidas variáveis sem uso `_dpCicloElegSetorTemp/_dpCicloElegCargoTemp`.
 - Harness: `%TEMP%/dpform_run.js` + `dpform_tests.js` (T1–T10).
+
+### Layout do formulário de ciclo + correção do botão Criar (PUBLICADA 17/12/2026)
+- Incidente: a publicação de 14:09 deixou no rodapé um `<button id="dpSalvarCicloBtn"` malformado + botão duplicado (o "cut" do script de edição manteve o trecho final). "Criar" podia não responder; nenhum ciclo foi criado no intervalo (conferido no banco). Corrigido às 14:18.
+- Causa de não ter sido pego: harness simula DOM e não valida HTML.
+- REGRA OBRIGATÓRIA antes de publicar qualquer alteração de HTML: rodar a checagem estrutural (fora de <script>/<style>): nenhuma tag com "<" dentro dos atributos, nenhum id duplicado, contagem de abre/fecha de div/button/label/select igual. Rodar também no arquivo baixado de produção.
+- Layout: `.modal.dpf-modal` (min(1080px,96vw), max-height 94vh, flex coluna, sem padding) → `.dpf-head` (título + atalho Repetir à direita) / `.dpf-body` (rolagem só se necessário) com `.dpf-grid` 2x2 de cartões `.dpf-blk` (①② em cima, ③④ embaixo) / `.dpf-foot` fixo. ③: `.dpf-opcs` lado a lado; "Selecionar por" + valor em `.form-row`. ④: `.dpf-row2` (mês | nome) + `.dpf-row3` (início | fim | prazo). Abaixo de 860px vira 1 coluna.
+- Prévia estática para validação visual (sem browser): extrair <style> + HTML do modal com valores de exemplo para um .html no scratchpad e enviar à Dani.
