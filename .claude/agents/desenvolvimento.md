@@ -3114,3 +3114,7 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Editar ciclo e Avaliação individual não usam base (aviso oculto).
 - Harness `dpform`: agora 14 linhas (TB branco / TB voltar base).
 - Nota: a base vem de `_dpCiclos` em memória; se o usuário excluir ciclo em outra aba sem recarregar, a base pode ficar desatualizada (F5 resolve).
+
+## Formulário de ciclo — ✕ e linha de datas (publicado 17/12/2026)
+- `.dpf-head` tem botão `✕` (classe `.dpp-x`, mesmo padrão dos painéis) → `dpFecharModalCiclo()`. Vale para Novo ciclo, Editar ciclo e Avaliação individual (mesmo modal).
+- Linha `.dpf-row3` (datas): rótulos curtos "Início" / "Fim" / "Prazo do gestor" (title com "… do período avaliado"); CSS: form-group flex column, label `nowrap` + ellipsis, input `margin-top:auto` → campos sempre alinhados mesmo com a etiqueta "sugerido". Fonte mantida.
