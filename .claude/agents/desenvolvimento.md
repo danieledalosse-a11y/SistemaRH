@@ -2995,3 +2995,16 @@ let _pdiDrawerPlano   = null;  // cópia de trabalho do plano aberto no drawer
 - `dpAtualizarProgressoAval`: com o formulário aberto, a escala conta pelo que está na tela (não pelo banco).
 - Inalterado: avaliação concluída (inputs disabled por `dpAvalFormSetReadonly`), conclusão exige todos os critérios (`dpConcluirAvaliacaoIndividual`), modo ajuste, permissões, cálculo da gratificação.
 - Hoje todos os critérios em uso são binários (10). Harness: `%TEMP%/dp_run.js` + `dp_tests.js`.
+
+## Navegação estável do formulário de avaliação (17/12/2026)
+- Fluxo ÚNICO de abertura (lista, setas, modo leitura, modo ajuste): `_dpCarregarForm(participanteId)` busca avaliação (cria se não existir), critérios (cache `_dpFormCache`) e respostas SEM tocar no estado da tela e lança erro em falha; `_dpExibirForm(dados, navList)` é o único ponto que troca `_dpAvaliacaoAtual`, `_dpRespostasAtual`, `_dpVersaoCritsParaForm`, `_dpFormNavList/Idx` e renderiza.
+- `dpAbrirFormAvaliacao` retorna boolean (callers de leitura/ajuste checam; ajuste reseta `_dpModoAjuste` se falhar). Lista de navegação: `_dpMontarNavList`.
+- Trava `_dpFormCarregando` (setas desativadas, contador "Carregando…"); `_dpFormLoadSeq` descarta respostas atrasadas (fecharFormAval incrementa).
+- `dpNavForm`: `Promise.allSettled([_dpSalvarParaNavegar, _dpCarregarForm(next)])` — só navega se salvar E carregar derem certo; senão fica no atual com aviso. `_dpSalvarParaNavegar` nunca lança (wrapper de `_dpSalvarParaNavegarInt`).
+- `_dpGetEstrito`: GET que falha em erro (sbGet devolve [] e faria colaborador com respostas parecer vazio → risco de sobrescrever com null). Usado no carregador.
+- Antecipação `_dpRespPrefetch` (anterior/próximo, só leitura, TTL 2 min, iniciada após o salvamento; limpa ao fechar).
+- Fechamento: overlay NÃO fecha ao clicar fora; botão Fechar → `dpFecharFormAvalSeguro` (Continuar / Descartar / Salvar e fechar). Modo ajuste: `_dpConfirmarDescarte` ao navegar/fechar com alteração (ajuste salva só por "Salvar ajuste").
+- Diálogos: `dpEscolhaDialog(titulo, corpo, opcoes)`; `dpConfirmDialog` é wrapper dele. Listas após salvar: `_dpAtualizarListasAval`.
+- Botões: `_dpAtualizarNavBtns` gera "‹ Anterior · N de T · Próximo ›" (title com o nome) em todos os `[data-dp-nav]` (cabeçalho e rodapé). Rodapé: `.modal-aval-footer` > `[data-dp-nav]` + `#formAvalFooter.modal-aval-footer-acoes` (dpAvalFormSetReadonly continua trocando só o innerHTML de #formAvalFooter).
+- Harness: `%TEMP%/dpnav_run.js` + `dpnav_tests.js` (T1–T10, relógio simulado; o teste replica o desenho dos campos a partir das respostas).
+- Pendente/futuro: atalhos de teclado e "Próximo pendente" (adiados pela Dani).
