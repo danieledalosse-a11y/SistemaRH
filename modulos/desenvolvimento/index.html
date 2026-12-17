@@ -2962,6 +2962,7 @@ function dpRenderCiclosUnificado(ciclosInput, opts = {}) {
       <div class="ciclo-actions">
         <span class="ciclo-badge ${st}">${DP_CICLO_STATUS_LABEL[st]||st}</span>
         ${showBtnAbrir && st === 'rascunho' && _perfil !== 'diretoria' ? `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();_dpCicloClickFn('${c.id}')">Continuar preparação →</button>` : ''}
+        ${showBtnAbrir && st === 'rascunho' && (_perfil === 'rh' || _perfil === 'admin') ? `<button class="btn btn-secondary btn-sm" title="Excluir ciclo em preparação" aria-label="Excluir ciclo" onclick="event.stopPropagation();dpExcluirCiclo('${c.id}')" onmouseenter="this.style.color='var(--red)'" onmouseleave="this.style.color=''">🗑️</button>` : ''}
       </div>
     </div>`;
   }
@@ -5252,6 +5253,32 @@ function dpRenderEtapasCiclo() {
     guia = `<div class="dp-etapa-guia fim"><span>✅ Ciclo ${st === 'cancelado' ? 'cancelado' : 'encerrado'}. Consulte as avaliações e os resultados.</span></div>`;
   }
   el.innerHTML = `<div class="dp-etapas-linha">${linha}</div>${guia}`;
+}
+
+// Exclui ciclo EM PREPARAÇÃO (rh/admin). Confere no banco antes; participantes saem junto (cascade).
+async function dpExcluirCiclo(id) {
+  if (_perfil !== 'rh' && _perfil !== 'admin') return;
+  const [cic, parts, avals] = await Promise.all([
+    sbGet(`/rest/v1/dp_ciclos?id=eq.${id}&select=id,nome,status`),
+    sbGet(`/rest/v1/dp_ciclo_participantes?ciclo_id=eq.${id}&select=id`),
+    sbGet(`/rest/v1/dp_avaliacoes?ciclo_id=eq.${id}&select=id&limit=1`)
+  ]);
+  const c = (cic || [])[0];
+  if (!c) { toast('Ciclo não encontrado. Atualize a página.', true); return; }
+  if (c.status !== 'rascunho' || (avals || []).length) {
+    toast('Só é possível excluir ciclos em preparação, sem avaliações.', true); return;
+  }
+  const n = (parts || []).length;
+  const op = await dpEscolhaDialog('🗑️ Excluir ciclo?',
+    `Excluir o ciclo <b>${c.nome}</b>?${n ? ` Os <b>${n} participante${n !== 1 ? 's' : ''}</b> da lista também serão removidos.` : ''}<br><br>Esta ação não pode ser desfeita.`,
+    [{ label: 'Cancelar', valor: null }, { label: 'Excluir ciclo', valor: 'excluir', primario: true, perigo: true }]);
+  if (op !== 'excluir') return;
+  const ok = await sbDelete(`/rest/v1/dp_ciclos?id=eq.${id}&status=eq.rascunho`);
+  const resta = ok ? await sbGet(`/rest/v1/dp_ciclos?id=eq.${id}&select=id`) : null;
+  if (!ok || (resta || []).length) { toast('Não foi possível excluir o ciclo. ' + (ok ? 'Verifique se ele ainda está em preparação.' : sbErrMsg()), true); return; }
+  await dpRegistrarEvento('ciclo_excluido', 'dp_ciclos', id, { nome: c.nome, participantes: n });
+  toast('Ciclo excluído.');
+  await renderCiclos();
 }
 
 // Libera o ciclo para o gestor: mostra o resumo e só então muda o status (reaproveita dpMudarStatus)
@@ -8403,7 +8430,7 @@ function dpEscolhaDialog(titulo, corpo, opcoes) {
         <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:8px">${titulo}</div>
         <div style="font-size:13px;color:var(--text-sec);margin-bottom:24px;line-height:1.55">${corpo}</div>
         <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
-          ${opcoes.map((o, i) => `<button class="btn ${o.primario ? 'btn-primary' : 'btn-secondary'} btn-sm" data-i="${i}" style="padding:7px 18px">${o.label}</button>`).join('')}
+          ${opcoes.map((o, i) => `<button class="btn ${o.primario ? 'btn-primary' : 'btn-secondary'} btn-sm" data-i="${i}" style="padding:7px 18px${o.perigo ? ';background:var(--red);border-color:var(--red);color:#fff' : ''}">${o.label}</button>`).join('')}
         </div>
       </div>`;
     document.body.appendChild(el);
