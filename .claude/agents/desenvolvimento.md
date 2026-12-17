@@ -3008,3 +3008,22 @@ let _pdiDrawerPlano   = null;  // cópia de trabalho do plano aberto no drawer
 - Botões: `_dpAtualizarNavBtns` gera "‹ Anterior · N de T · Próximo ›" (title com o nome) em todos os `[data-dp-nav]` (cabeçalho e rodapé). Rodapé: `.modal-aval-footer` > `[data-dp-nav]` + `#formAvalFooter.modal-aval-footer-acoes` (dpAvalFormSetReadonly continua trocando só o innerHTML de #formAvalFooter).
 - Harness: `%TEMP%/dpnav_run.js` + `dpnav_tests.js` (T1–T10, relógio simulado; o teste replica o desenho dos campos a partir das respostas).
 - Pendente/futuro: atalhos de teclado e "Próximo pendente" (adiados pela Dani).
+
+## Simplificação do fluxo de ciclos — plano em 4 etapas (aprovado em 17/12/2026)
+Mockup de referência (visual aprovado): telas 1–1E, 2 e 3 (scratchpad da sessão; recriar se necessário seguindo esta descrição).
+Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajustar tudo; não mexer no que não foi aprovado.
+
+### Etapa 1 — PUBLICADA (17/12/2026)
+- `DP_CICLO_STATUS_LABEL` = fonte única dos rótulos: rascunho → "Em preparação", aberto/em_andamento → "Em avaliação", encerrado/fechado → "Encerrado". Banco inalterado.
+- `DP_CICLO_ETAPAS` + `_dpCicloEtapaAtual(c)` + `dpRenderEtapasCiclo()` → `#dpDcEtapas` (abaixo do head do drawer) e `#dpDcStatus` (badge no head). Chamado em `dpAbrirDrawerCiclo` e após `dpMudarStatus`.
+- `dpLiberarCiclo(id)`: conta participantes ativos (sem nao_participa), busca nome do avaliador via `fn_get_usuarios_perfil`, mostra resumo em `dpEscolhaDialog` (Voltar e revisar / Liberar para o gestor) e chama `dpMudarStatus(id,'aberto')`. Após liberar, o drawer é reaberto (`dpAbrirDrawerCiclo`) para exibir abas de avaliação.
+- Lista (`dpRenderCiclosUnificado`): seção "Em preparação", card com "Etapa 2 de 5…" e botão "Continuar preparação →" (abre o drawer); sidebar mostra o ciclo em preparação quando não há ativo (botão só rh/admin).
+- Botões de liberar: só rh/admin (Diretoria vê etapas sem botões; Gestor usa drawer próprio, sem rascunhos).
+- Harness: `%TEMP%/dpet_run.js` + `dpet_tests.js`.
+- Código morto identificado (NÃO removido, aguarda aprovação): `dpRenderCiclos()` (container `avaliacoesList` inexistente, botão "Abrir" antigo). `onCicloChange` usa rótulos antigos de `_ciclos` (outro fluxo, não alterado).
+
+### Próximas (aguardam aprovação)
+- Etapa 2: componente único de painel flutuante (✕/Esc, pergunta se houver marcação); "Atualizar pela equipe" (grupos: admitidos / desligados / sem data de admissão, botão Aplicar, quem tem respostas vira nao_participa) e "Incluir outra pessoa" (busca, "Já está no ciclo"); resumo + botão "Continuar — liberar" na aba Participantes. Elegibilidade atual (`dpIsElegivelPeriodo`) já inclui admitidos até o fim do período e desligados após o início — manter; "Em experiência" e data de admissão mantidos.
+- Etapa 3: RH/admin ajusta lista com ciclo liberado (incluir cria avaliação; retirar com respostas = nao_participa; tudo no histórico). Gestor/Diretoria inalterados.
+- Etapa 4: abas Informações/Histórico viram painéis (botões ℹ️ Detalhes do ciclo / 🕒 Histórico); filtros da lista de avaliações em painel ⚙️ com etiquetas ativas.
+- Depois: reabrir ciclo encerrado (só RH); simplificar formulário Novo ciclo e guia de parametrização.
