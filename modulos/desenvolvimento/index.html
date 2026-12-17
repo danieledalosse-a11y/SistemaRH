@@ -456,6 +456,9 @@
   .dpp-busca input { border:none; outline:none; background:none; font:inherit; font-size:12.5px; color:var(--text); flex:1; min-width:0; }
   .dpp-busca .n { font-size:11px; font-weight:600; color:var(--accent); white-space:nowrap; }
   .dpp-pr[hidden], .dpp-busca .x[hidden] { display:none !important; }
+  .dp-aval-carregando { display:flex; align-items:center; justify-content:center; gap:10px; padding:64px 16px; color:var(--text-sec); font-size:13px; }
+  .dp-aval-carregando .spinner { width:18px; height:18px; border-width:2px; margin:0; }
+  #formAvalPanel.dp-carregando .modal-aval-footer-acoes { visibility:hidden; }
   .dpp-busca .x { background:none; border:none; cursor:pointer; color:var(--text-ter); font-size:12px; padding:0 2px; }
   .dpf-blk { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:14px 16px 4px; min-width:0; }
   .dpf-tit { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:700; color:var(--text); }
@@ -2242,7 +2245,7 @@ let _dpAvalFiltroStatus    = '';        // chip de status ativo: ''|'nao_iniciad
 
 /* ─── Cache de performance ─── */
 // Grupo A: cache de dados estáticos do formulário (imutáveis por versão)
-let _dpFormCache            = {};    // { [versaoId]: { versaoCrits, modeloId } }
+let _dpFormCache            = {};    // { [versaoId]: Promise<{ versaoCrits, modeloId }> } — promessa compartilhada (pré-carga e abertura)
 // Grupo D: guardas de recarregamento por ciclo
 let _dpResultadosCicloId    = null;  // cicloId dos resultados já carregados
 let _dpHistoricoCarregadoCicloId = null; // cicloId do histórico já carregado
@@ -5649,7 +5652,7 @@ function dpShowDcTab(id, btn) {
   document.querySelectorAll('#drawerDpCiclo .drawer-sec').forEach(s => s.classList.remove('active'));
   if (btn) btn.classList.add('active');
   document.getElementById(`dptab-${id}`).classList.add('active');
-  if (id === 'avaliacoes') _dpRenderAvaliacoesComFiltro();
+  if (id === 'avaliacoes') { _dpRenderAvaliacoesComFiltro(); _dpPreCarregarVersaoForm(_dpCicloAtual?.versao_id); }
   // Grupo D: guarda — só rebusca se ciclo mudou
   if (id === 'resultados') {
     const cicloId = _dpCicloAtual ? _dpCicloAtual.id : null;
@@ -7384,7 +7387,11 @@ async function _dpCarregarForm(participanteId) {
   const part = _dpParticipantes.find(p => p.id === participanteId);
   if (!part || !_dpCicloAtual) throw new Error('Colaborador não encontrado no ciclo');
   const snap = part.snapshot || {};
+  // Critérios da versão começam a carregar já (em paralelo com a criação da avaliação)
+  const versaoP = _dpCarregarVersaoForm(_dpCicloAtual.versao_id);
+  versaoP.catch(() => {});   // erro tratado no await abaixo
   let aval = _dpAvaliacoes.find(a => a.participante_id === part.id || a.colaborador_id === part.colaborador_id);
+  const novaAval = !aval;
   if (!aval) {
     const res = await sbPost('/rest/v1/dp_avaliacoes', {
       ciclo_id:          _dpCicloAtual.id,
@@ -7402,9 +7409,19 @@ async function _dpCarregarForm(participanteId) {
   // (criterio_id NOT NULL → PostgREST faz INNER JOIN que zera resultados ao cruzar RLS para gestor)
   // Dados estáticos da versão são imutáveis — cache por versaoId
   const versaoId = _dpCicloAtual.versao_id;
-  const respsP   = _dpBuscarRespostas(aval.id);
+  const respsP   = novaAval ? Promise.resolve([]) : _dpBuscarRespostas(aval.id);   // recém-criada: ainda não tem respostas
   respsP.catch(() => {});   // erro tratado no await abaixo
-  if (!_dpFormCache[versaoId]) {
+  const versao    = await versaoP;
+  const respostas = await respsP;
+  return { part, aval, versaoId, respostas: Array.isArray(respostas) ? respostas : [], ...versao };
+}
+
+// Critérios, escalas e modelo da versão — dados imutáveis, buscados UMA vez por versão.
+// Usado pela pré-carga (ao entrar na aba Avaliações) e pela abertura: a mesma promessa é reaproveitada.
+function _dpCarregarVersaoForm(versaoId) {
+  if (!versaoId) return Promise.reject(new Error('Ciclo sem versão'));
+  if (_dpFormCache[versaoId]) return _dpFormCache[versaoId];
+  const p = (async () => {
     const vc = await _dpGetEstrito(`/rest/v1/dp_versao_criterios?versao_id=eq.${versaoId}&order=ordem.asc&select=*`);
     const criterioIds = [...new Set((vc||[]).map(c => c.criterio_id).filter(Boolean))];
     const escalaIds   = [...new Set((vc||[]).map(c => c.escala_id).filter(Boolean))];
@@ -7416,17 +7433,40 @@ async function _dpCarregarForm(participanteId) {
     ]);
     const criterioMap = Object.fromEntries((criteriosData||[]).map(c => [c.id, c]));
     const escalaMap   = Object.fromEntries((escalasData||[]).map(e => [e.id, { ...e, dp_escala_opcoes: (opcoesData||[]).filter(o => o.escala_id === e.id) }]));
-    _dpFormCache[versaoId] = {
+    return {
       versaoCrits: (vc||[]).map(c => ({ ...c, dp_criterios: criterioMap[c.criterio_id] || null, dp_escalas: c.escala_id ? (escalaMap[c.escala_id] || null) : null })),
       modeloId: versaoData?.[0]?.modelo_id
     };
-  }
-  const respostas = await respsP;
-  return { part, aval, versaoId, respostas: Array.isArray(respostas) ? respostas : [], ..._dpFormCache[versaoId] };
+  })();
+  _dpFormCache[versaoId] = p;
+  p.catch(() => { if (_dpFormCache[versaoId] === p) delete _dpFormCache[versaoId]; });   // falhou: próxima tentativa busca de novo
+  return p;
+}
+function _dpPreCarregarVersaoForm(versaoId) { if (versaoId) _dpCarregarVersaoForm(versaoId).catch(() => {}); }
+
+
+// Abre a tela na hora: só nome/cargo/foto (dados certos do participante) e um indicador de carregamento.
+// Nenhuma avaliação fica "atual" até _dpExibirForm — salvar/limpar ficam ocultos e não há respostas de outro colaborador na tela.
+function _dpFormMostrarCarregando(part) {
+  const snap = part.snapshot || {};
+  _dpAvaliacaoAtual = null; _dpVersaoCritsParaForm = []; _dpRespostasAtual = [];
+  _dpFormNavList = []; _dpFormNavIdx = -1; _dpAtualizarNavBtns();
+  document.getElementById('formAvalTitulo').textContent = snap.nome || '—';
+  document.getElementById('formAvalSub').textContent = `${snap.cargo || '—'} · ${snap.setor || '—'}`;
+  const memFoto = (Array.isArray(_colaboradores) ? _colaboradores.find(c => Number(c.id) === Number(part.colaborador_id)) : null)?.foto_url;
+  _dpRenderAvalAvatar(memFoto || null, snap.nome);
+  document.getElementById('formAvalProgressFill').style.width = '0%';
+  document.getElementById('formAvalProgressLabel').textContent = '';
+  document.getElementById('formAvalValorAcumulado').style.display = 'none';
+  document.getElementById('formAvalBody').innerHTML = '<div class="dp-aval-carregando"><div class="spinner"></div><span>Carregando avaliação…</span></div>';
+  document.getElementById('formAvalPanel').classList.add('dp-carregando');
+  document.getElementById('formAvalOverlay').classList.add('open');
+  document.body.style.overflow = 'hidden';
 }
 
 // Exibe o colaborador carregado — único ponto que troca o estado da tela
 function _dpExibirForm(d, navList) {
+  document.getElementById('formAvalPanel').classList.remove('dp-carregando');
   const { part, aval, versaoId, modeloId } = d;
   const snap = part.snapshot || {};
   _dpFormNavList         = navList;
@@ -7513,18 +7553,21 @@ async function dpAbrirFormAvaliacao(participanteId, navList) {
   if (_dpFormCarregando) return false;
   const lista = _dpMontarNavList(participanteId, navList);
   const seq = ++_dpFormLoadSeq;
-  _dpFormCarregando = true; _dpAtualizarNavBtns();
+  _dpFormCarregando = true;
+  _dpFormMostrarCarregando(part);
   let dados;
   try {
     dados = await _dpCarregarForm(participanteId);
   } catch (e) {
+    _dpFormCarregando = false;
+    if (seq !== _dpFormLoadSeq) return false;   // usuário já fechou a tela
+    fecharFormAval();
     toast('Não foi possível abrir a avaliação. Verifique a conexão e tente novamente.', true);
     console.error('[dpAbrirFormAvaliacao]', e);
     return false;
-  } finally {
-    _dpFormCarregando = false; _dpAtualizarNavBtns();
   }
-  if (seq !== _dpFormLoadSeq) return false;   // resposta atrasada — outra abertura começou depois
+  _dpFormCarregando = false;
+  if (seq !== _dpFormLoadSeq) return false;   // resposta atrasada ou tela fechada durante o carregamento
   _dpExibirForm(dados, lista);
   return true;
 }
@@ -8148,6 +8191,7 @@ function _dpConfirmarDescarte() {
 }
 // Botão "Fechar": não perde respostas sem perguntar. Clicar fora do quadro não fecha mais.
 async function dpFecharFormAvalSeguro() {
+  if (_dpFormCarregando && !_dpAvaliacaoAtual) return fecharFormAval();   // abrindo: fecha e descarta o carregamento
   if (_dpFormCarregando) return;
   if (!_dpFormTemAlteracoes()) return fecharFormAval();
   if (_dpModoAjuste) { if (await _dpConfirmarDescarte()) fecharFormAval(); return; }   // ajuste salva por "Salvar ajuste"
@@ -8196,6 +8240,7 @@ async function fecharFormAval(foiSalvo = false) {
   _dpTrajetoriaPendente = null;
   _dpModoAjuste = false;
   document.getElementById('formAvalOverlay').classList.remove('open');
+  document.getElementById('formAvalPanel').classList.remove('dp-carregando');
   document.body.style.overflow = '';
   _dpAvaliacaoAtual = null;
   _dpRespostasAtual = [];
@@ -9464,6 +9509,7 @@ function gestorDpShowTab(id, btn) {
     dpRenderParticipantes({ containerId: 'gdptab-participantes', readonly: true });
   }
   if (id === 'avaliacoes') {
+    _dpPreCarregarVersaoForm(_gdpCicloAtual?.versao_id);
     let filtered = _dpFiltrarParticipantes(_gdpParticipantes, _gdpAvalFiltroNome, _gdpAvalFiltroCargos);
     if (_gdpAvalFiltroStatus === 'nao_participa') {
       filtered = filtered.filter(p => p.nao_participa);
