@@ -3097,3 +3097,12 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Banco: nenhuma mudança (RLS já permitia INSERT rh/admin e RPC SECURITY DEFINER).
 - Harness: `dplib` (10 linhas T); `dppan` T8 atualizado (liberado agora tem Atualizar, sem ✕ Remover).
 - Próximo: Etapa 4 (Detalhes/Histórico/Filtros em painéis via `dpAbrirPainel`; talvez botões Atualizar/Incluir na barra de filtros de Avaliações). Adiados: reabrir ciclo encerrado; cancelar ciclo liberado por engano.
+
+## Etapa 4 — Detalhes do ciclo e Histórico em painéis (publicado 17/12/2026)
+- Drawer do ciclo: abas Informações e Histórico REMOVIDAS (e `#dptab-info`, `#dptab-historico`, `#dptabBtn-historico`). Abas restantes: Participantes, Avaliações, Resultados. À direita, `<span class="dp-dc-acoes">` com botões ℹ️ Detalhes do ciclo / 🕒 Histórico.
+- `dpAbrirDetalhesCiclo()`: `dpAbrirPainel` com corpo `<div id="dpInfoBody">` e chama `dpRenderInfoCiclo()` (agora grade `.dp-dl` label/valor; sem botão interno). Rodapé: Fechar + "✏️ Editar ciclo" só se perfil ≠ gestor/diretoria (`dpFecharPainel();dpAbrirModalCiclo(id)`).
+- `dpAbrirHistoricoCiclo()`: painel com `<div id="dpHistoricoBody">` e `dpLoadHistorico(id)` SEMPRE (sem guarda de cache). `_dpHistoricoCarregadoCicloId` ainda existe mas não bloqueia mais nada.
+- `dpRenderInfoCiclo` / `dpLoadHistorico` retornam cedo se o elemento não existe (painel fechado) — chamada em `dpAlterarStatusCiclo` é segura.
+- `dpShowDcTab` não trata mais 'info'/'historico'.
+- Harness: `dpdet` (6 linhas T). `dpenc` T2 mostra "só informação" sem Editar (botão foi para o rodapé do painel) — esperado.
+- Em aberto (Dani vai validar): filtros da aba Avaliações em painel (recomendado manter inline) e duplicar Atualizar/Incluir na aba Avaliações (recomendado não duplicar). Adiados: reabrir ciclo encerrado; cancelar ciclo liberado por engano.
