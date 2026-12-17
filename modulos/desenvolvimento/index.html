@@ -100,8 +100,8 @@
   .dp-etapa-n { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border); background: var(--bg); display: flex; align-items: center; justify-content: center; font-size: 11px; flex-shrink: 0; }
   .dp-etapa.feita { color: var(--green); } .dp-etapa.feita .dp-etapa-n { background: var(--green); border-color: var(--green); color: #fff; }
   .dp-etapa.feita::after { background: var(--green); }
-  .dp-etapa.atual { color: var(--primary); } .dp-etapa.atual .dp-etapa-n { background: var(--primary); border-color: var(--primary); color: #fff; }
-  .dp-etapa-guia { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: 8px; background: var(--primary-light, #EEF4FF); border: 1px solid #C7D7FE; font-size: 13px; color: var(--text); }
+  .dp-etapa.atual { color: var(--accent); } .dp-etapa.atual .dp-etapa-n { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .dp-etapa-guia { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: 8px; background: var(--accent-light); border: 1px solid #C7D7FE; font-size: 13px; color: var(--text); }
   .dp-etapa-guia.fim { background: var(--border-light); border-color: var(--border); color: var(--text-sec); }
   @media (max-width: 760px) { .dp-etapas-linha { overflow-x: auto; } }
 
@@ -2045,6 +2045,8 @@ async function sbUpsert(path,body)  { const h={...HDR,Prefer:'resolution=merge-d
 // Variantes D&P sem return=representation: evitam o SELECT pós-escrita no PostgREST, reduzindo custo de RLS duplo.
 // Usadas SOMENTE nas 4 chamadas de salvamento do D&P — não afetam outros módulos.
 async function _dpUpsertMinimal(path,body) { const h={...HDR,Prefer:'resolution=merge-duplicates,return=minimal'}; const r=await fetch(SB_URL+path,{method:'POST',headers:h,body:JSON.stringify(body)}); if(r.ok) return true; _sbLastError=await r.json().catch(()=>null); _sbLastError={...(_sbLastError||{}),_status:r.status}; return null; }
+// Inserção em lote, tudo-ou-nada; ignora quem já existe pela chave única (ex.: ciclo_id,colaborador_id)
+async function _dpInsertLoteMinimal(path,body) { const h={...HDR,Prefer:'resolution=ignore-duplicates,return=minimal'}; const r=await fetch(SB_URL+path,{method:'POST',headers:h,body:JSON.stringify(body)}); if(r.ok) return true; _sbLastError=await r.json().catch(()=>null); _sbLastError={...(_sbLastError||{}),_status:r.status}; return null; }
 async function _dpPatchMinimal(path,body)  { const h={...HDR,Prefer:'return=minimal'}; const r=await fetch(SB_URL+path,{method:'PATCH',headers:h,body:JSON.stringify(body)}); if(r.ok) return true; _sbLastError=await r.json().catch(()=>null); _sbLastError={...(_sbLastError||{}),_status:r.status}; return null; }
 async function sbRpc(fn, params={}) { try { const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`,{method:'POST',headers:{...HDR,'Content-Type':'application/json'},body:JSON.stringify(params)}); if (r.ok) { const t = await r.text(); return t ? JSON.parse(t) : null; } _sbLastError = await r.json().catch(()=>null); _sbLastError = {...(_sbLastError||{}), _status: r.status}; return null; } catch(e) { _sbLastError = {message: e.message, _status: 0}; return null; } }
 let _sbLastError = null;
@@ -5354,6 +5356,7 @@ async function dpAbrirDrawerCiclo(cicloId, abaInicial) {
 }
 
 function dpFecharDrawerCiclo() {
+  if (_dpGravandoParticipantes) { toast('Aguarde: gravando participantes…'); return; }
   document.getElementById('drawerDpCicloOverlay').classList.remove('open');
   document.body.style.overflow = '';
   _dpCicloAtual     = null;
@@ -5516,9 +5519,12 @@ async function dpGerarPreviewParticipantes() {
   }).then(async ok => { if (ok) await dpAdicionarColaboradores(novos); });
 }
 
+let _dpGravandoParticipantes = false;
+// Grava todos de uma vez (tudo ou nada). O ciclo é fixado no início: fechar a tela não interrompe a gravação.
 async function dpAdicionarColaboradores(colabs) {
-  let erros = 0;
-  for (const c of colabs) {
+  if (_dpGravandoParticipantes || !_dpCicloAtual || !colabs.length) return;
+  const cicloId = _dpCicloAtual.id;
+  const linhas = colabs.map(c => {
     const snap = {
       nome:          c.nome          || '',
       matricula:     c.matricula     || '',
@@ -5531,17 +5537,22 @@ async function dpAdicionarColaboradores(colabs) {
       data_fim_experiencia: c.data_fim_experiencia || null,
       data_admissao:       c.data_admissao || ''
     };
-    const res = await sbPost('/rest/v1/dp_ciclo_participantes', {
-      ciclo_id:       _dpCicloAtual.id,
-      colaborador_id: c.id,
-      snapshot:       snap
-    });
-    if (!res) erros++;
-  }
-  await dpLoadParticipantes(_dpCicloAtual.id);
-  dpRenderParticipantes();
-  if (erros) toast(`${erros} participante(s) não foram adicionados (podem já estar no ciclo).`, true);
-  else toast(`${colabs.length} participante(s) adicionados.`);
+    return { ciclo_id: cicloId, colaborador_id: c.id, snapshot: snap };
+  });
+  _dpGravandoParticipantes = true;
+  const body = document.getElementById('dpParticipantesBody');
+  if (body) body.innerHTML = `<div class="loader"><div class="spinner"></div></div><div style="text-align:center;font-size:12px;color:var(--text-sec)">Gravando ${linhas.length} participante(s)… aguarde.</div>`;
+  let ok = null;
+  try { ok = await _dpInsertLoteMinimal('/rest/v1/dp_ciclo_participantes?on_conflict=ciclo_id,colaborador_id', linhas); }
+  catch(e) { _sbLastError = { message: e.message, _status: 0 }; }
+  _dpGravandoParticipantes = false;
+  if (!ok) toast('Não foi possível gravar os participantes. Nenhum foi incluído — verifique a conexão e tente novamente. ' + sbErrMsg(), true);
+  if (_dpCicloAtual && _dpCicloAtual.id === cicloId) {
+    const antes = _dpParticipantes.length;
+    await dpLoadParticipantes(cicloId);
+    dpRenderParticipantes();
+    if (ok) { const n = _dpParticipantes.length - antes; toast(n > 0 ? `${n} participante(s) adicionados.` : 'Essas pessoas já estavam no ciclo.'); }
+  } else if (ok) toast(`${linhas.length} participante(s) adicionados.`);
 }
 
 let _dpPickerColabs = [];
