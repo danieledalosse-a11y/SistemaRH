@@ -2988,3 +2988,10 @@ let _pdiDrawerPlano   = null;  // cópia de trabalho do plano aberto no drawer
 - **Visual:** fundo `#f0f5ff` com borda `#c7d9fb`, título `#1a3a6e`, barra `#2563EB`. Dark mode via `prefers-color-scheme`. Substituiu gradiente escuro anterior.
 - **Percentual:** `<span class="ciclo-banner-pct" id="cbannerPct_${containerId}">` exibido à direita da barra, atualizado junto com o fill.
 - **Base do cálculo:** `respondidas = avals onde status ∈ ['respondida','concluida','publicada']` ÷ total de participantes ativos. Em andamento e não iniciadas ficam fora do numerador — representam o que ainda falta responder.
+
+## Desmarcar resposta + coleta única de respostas (17/12/2026)
+- Clicar de novo na opção marcada desmarca: `dpAvalBinario` (Sim/Não) zera o valor; escala usa `dpAvalRadioClick` + `data-sel` (o `change` não dispara ao clicar no radio já marcado). Ao desmarcar: tendência limpa (`_dpAtualizarTendencia` com valor vazio), observação digitada preservada.
+- **`_dpColetarRespostasForm(avalId)`** — fonte ÚNICA dos payloads de `salvarAvaliacao` e `_dpSalvarParaNavegar`. Pergunta sem resposta vai como null (escala: `escala_opcao_id` + snapshots null) para não manter a resposta anterior no upsert.
+- `dpAtualizarProgressoAval`: com o formulário aberto, a escala conta pelo que está na tela (não pelo banco).
+- Inalterado: avaliação concluída (inputs disabled por `dpAvalFormSetReadonly`), conclusão exige todos os critérios (`dpConcluirAvaliacaoIndividual`), modo ajuste, permissões, cálculo da gratificação.
+- Hoje todos os critérios em uso são binários (10). Harness: `%TEMP%/dp_run.js` + `dp_tests.js`.
