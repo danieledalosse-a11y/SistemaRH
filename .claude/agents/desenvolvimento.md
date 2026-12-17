@@ -3035,3 +3035,12 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Cor da etapa atual: `--accent` / `--accent-light` (módulo não tem `--primary`).
 - Harness: `%TEMP%/dppart_run.js` + `dppart_tests.js`.
 - Pendente: Dani completar Dez/2026 via "Gerar sugestão automática" (24 faltantes) → conferir no banco (leitura) 83 sem duplicados.
+
+### Ações de status num lugar só (PUBLICADA 17/12/2026)
+- Regra: o que muda a etapa do ciclo (Liberar / Encerrar) fica SOMENTE na faixa `#dpDcEtapas` (rh/admin). Não recriar botões em abas, cards ou quadro lateral.
+- `dpEncerrarCiclo(cicloId)` é a função ÚNICA de encerrar: busca participantes e avaliações do ciclo no banco, pendentes = mesma regra do aviso da aba Avaliações (avaliações de ativos não concluídas; sem avaliações → todos os ativos). 0 pendentes → confirmação simples → `dpMudarStatus(id,'encerrado')`; com pendentes → `_dpEncerrarPendente=true` + `dpAbrirDrawerCiclo(id,'avaliacoes')` (banner "Encerrar mesmo assim" → `dpConcluirEncerramento`).
+- Removidos: botões Liberar/Encerrar da aba Informações; "Encerrar ciclo" da aba Resultados (antiga `dpEncerrarCiclo()` de 2 cliques, que tinha o MESMO nome — conflito evitado); "Encerrar" do card da lista; `_dpSidebarAvalCounts`/`dpEncerrarCicloSidebar`. Quadro lateral agora tem "Acompanhar →".
+- Faixa "Em avaliação" mostra "X de Y concluídas" (ativos sem nao_participa); `dpRenderEtapasCiclo()` é chamada de novo após `dpLoadResultados` no drawer.
+- Diferença assumida: o Encerrar da aba Resultados exigia resultado calculado; o da faixa não (igual ao antigo do quadro lateral).
+- Checagem obrigatória antes de publicar: nenhuma função com nome duplicado no arquivo (script node que conta `function nome`).
+- Harness: `%TEMP%/dpenc_run.js` + `dpenc_tests.js`.
