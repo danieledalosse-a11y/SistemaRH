@@ -442,6 +442,7 @@
   .dpp-ck:hover { background:var(--bg); } .dpp-ck input { margin-top:3px; }
   .dpp-nm { font-weight:600; font-size:13px; color:var(--text); } .dpp-ct { font-size:12px; color:var(--text-ter); } .dpp-wr { font-size:12px; color:#b45309; }
   .dpp-nota { font-size:12px; color:var(--text-sec); background:var(--bg); border-radius:8px; padding:8px 10px; }
+  .dpp-dica { font-size:12.5px; color:var(--text-sec); background:var(--accent-light); border-radius:8px; padding:9px 12px; margin-bottom:12px; line-height:1.45; }
   .dpp-vazio { text-align:center; padding:26px 10px; color:var(--text-sec); font-size:13px; }
   .dpp-r { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 10px; border-bottom:1px solid var(--border-light); cursor:pointer; }
   .dpp-r:hover { background:var(--bg); } .dpp-r.sel { background:var(--accent-light); } .dpp-r.ja { opacity:.55; cursor:default; }
@@ -5921,7 +5922,7 @@ let _dpIncSel = new Set();
 function dpAbrirIncluirPessoa() {
   _dpIncSel = new Set();
   const lib = _dpCicloAtual && _dpCicloAtual.status !== 'rascunho';
-  dpAbrirPainel({ titulo: '+ Incluir outra pessoa', sub: 'Para quem está fora da seleção do ciclo (ex.: emprestado de outra equipe).' + (lib ? ' Ciclo liberado: a pessoa aparece na hora para o gestor avaliar.' : ''),
+  dpAbrirPainel({ titulo: '+ Incluir outra pessoa', sub: 'Busque qualquer colaborador ativo. Quem é da seleção do ciclo aparece primeiro; os demais (ex.: emprestado de outra equipe) aparecem em seguida.' + (lib ? ' Ciclo liberado: a pessoa aparece na hora para o gestor avaliar.' : ''),
     corpo: `<div class="search-box" style="margin-bottom:8px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
       <input type="text" id="dpIncBusca" placeholder="Buscar por nome ou matrícula" oninput="_dpIncFiltrar()" autocomplete="off"></div><div id="dpIncRes"></div>`,
     rodape: `<span class="dpp-cnt" id="dpIncCnt"></span><div style="display:flex;gap:8px"><button class="btn btn-secondary" onclick="dpFecharPainel()">Cancelar</button><button class="btn btn-primary" id="dpIncOk" onclick="dpConfirmarIncluir(this)" disabled>Incluir</button></div>` });
@@ -5935,13 +5936,26 @@ function _dpIncFiltrar() {
   const nomesSel = _colaboradores.filter(c => _dpIncSel.has(c.id)).map(c => c.nome);
   document.getElementById('dpIncCnt').textContent = nomesSel.length ? `${nomesSel.length} selecionada(s): ${nomesSel.join(', ')}` : 'Nenhuma pessoa selecionada';
   document.getElementById('dpIncOk').disabled = !nomesSel.length;
-  if (!q) { res.innerHTML = '<div class="dpp-vazio">Digite um nome ou matrícula para buscar.</div>'; return; }
-  const lista = _colaboradores.filter(c => c.ativo !== false && ((c.nome || '').toLowerCase().includes(q) || String(c.matricula || '').includes(q)));
-  if (!lista.length) { res.innerHTML = '<div class="dpp-vazio">Ninguém encontrado com essa busca.</div>'; return; }
-  res.innerHTML = lista.slice(0, 30).map(c => {
+  // Pessoas que se encaixam na seleção do ciclo (ignora datas) — aparecem primeiro
+  const ciclo = _dpCicloAtual || {};
+  const ativos = _colaboradores.filter(c => c.ativo !== false);
+  const daSel = new Set(ciclo.tipo_elegibilidade ? _dpFiltrarElegiveis(ativos, { ...ciclo, data_inicio: null, data_fim: null }).map(c => c.id) : []);
+  const tituloSel = ciclo.tipo_elegibilidade === 'por_gestor' ? _dpDescSelecaoCiclo(ciclo) : 'Da seleção do ciclo — ' + _dpDescSelecaoCiclo(ciclo);
+  const linha = c => {
     const ja = jaIds.has(c.id), sel = _dpIncSel.has(c.id);
     return `<div class="dpp-r${ja ? ' ja' : sel ? ' sel' : ''}"${ja ? '' : ` onclick="_dpIncAlternar(${c.id})"`}>${_dpLinhaPessoa(c, c.gestor ? ' · Gestor: ' + c.gestor : '')}<span class="ac">${ja ? 'Já está no ciclo' : sel ? '✓ Selecionado' : 'Selecionar'}</span></div>`;
-  }).join('') + (lista.length > 30 ? `<div class="dpp-ct" style="padding:8px 10px">Mostrando 30 de ${lista.length} — refine a busca.</div>` : '');
+  };
+  const grupo = (titulo, arr) => arr.length ? `<div class="dpp-g"><div class="dpp-gt">${titulo} (${arr.length})</div>${arr.slice(0, 30).map(linha).join('')}${arr.length > 30 ? `<div class="dpp-ct" style="padding:8px 10px">Mostrando 30 de ${arr.length} — refine a busca.</div>` : ''}</div>` : '';
+  if (!q) {
+    const fora = ciclo.tipo_elegibilidade ? _dpFiltrarElegiveis(ativos, ciclo).filter(c => !jaIds.has(c.id)) : [];  // mesma regra do ↻ Atualizar (respeita o período)
+    res.innerHTML = fora.length
+      ? `<div class="dpp-dica">💡 ${_dpNomesCurto(fora.map(c => c.nome).slice(0, 2))}${fora.length > 2 ? ` e mais ${fora.length - 2}` : ''} ${fora.length === 1 ? 'é' : 'são'} da seleção do ciclo e ${fora.length === 1 ? 'está' : 'estão'} fora da lista. Selecione abaixo ou use ↻ Atualizar. Para outra pessoa, digite o nome ou matrícula.</div>${grupo(tituloSel + ' · fora da lista', fora)}`
+      : '<div class="dpp-vazio">Digite um nome ou matrícula para buscar.</div>';
+    return;
+  }
+  const lista = ativos.filter(c => (c.nome || '').toLowerCase().includes(q) || String(c.matricula || '').includes(q));
+  if (!lista.length) { res.innerHTML = '<div class="dpp-vazio">Ninguém encontrado com essa busca.</div>'; return; }
+  res.innerHTML = grupo(tituloSel, lista.filter(c => daSel.has(c.id))) + grupo(ciclo.tipo_elegibilidade === 'por_gestor' ? 'Outras equipes' : 'Fora da seleção', lista.filter(c => !daSel.has(c.id)));
 }
 function _dpIncAlternar(id) {
   if (_dpParticipantes.some(p => p.colaborador_id === id)) return;
