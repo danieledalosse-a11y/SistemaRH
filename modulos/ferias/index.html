@@ -1416,6 +1416,7 @@
   .dpx-in b { display:block; font-size:13px; font-weight:600; color:var(--text); line-height:1.35; } .dpx-in small { font-size:12px; color:var(--text-sec); }
   .dpx-mp .clk { cursor:pointer; } .dpx-mp .clk:hover { outline:2px solid #0E7490; outline-offset:-2px; }
   .dpx-rs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; } .dpx-rs span { font-size:12px; background:var(--bg); border:1px solid var(--border-light); border-radius:999px; padding:4px 10px; color:var(--text); }
+  .dpx-eq { margin:10px 0 4px; } .dpx-eq-t { font-size:12px; font-weight:700; color:var(--text-sec); text-transform:uppercase; letter-spacing:.04em; padding:6px 2px; border-bottom:1px solid var(--border-light,#EEF0F3); margin-bottom:2px; } .dpx-eq-t span { font-weight:500; text-transform:none; letter-spacing:0; color:var(--text-ter); margin-left:8px; }
   .dpx-bl { margin-bottom:16px; } .dpx-bl-t { font-size:13px; font-weight:700; color:var(--text); margin-bottom:6px; }
   .dpx-p { display:flex; align-items:center; gap:10px; padding:7px 6px; border-radius:8px; cursor:pointer; } .dpx-p:hover { background:var(--bg); }
   .dpx-p > div { flex:1; min-width:0; } .dpx-p b { display:block; font-size:13px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .dpx-p small { display:block; font-size:11.5px; color:var(--text-sec); }
@@ -15271,11 +15272,11 @@ const _DV_GES = { colabs: () => GESTOR_COLABS.map(c => (c.__key ||= 'g' + c.id, 
 let _dv = _DV_DIR;
 const _dirLancsAtivos = c => _dv.lancs(c);
 
-function _dirPessoaHtml(c, tag, cls) {
+function _dirPessoaHtml(c, tag, cls, semSetor) {
   const av = c.nome.split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
   return `<div class="dpx-p"${_dv.abre ? ` onclick="fecharDrawer();setTimeout(()=>abrirDrawer('${c.__key}'),180)"` : ' style="cursor:default"'}>
     ${(() => { const u = c.fotoUrl || c.foto_url; return u && /^https?:\/\//.test(u) ? `<img class="dpx-av" src="${_dvEsc(u)}" alt="" style="object-fit:cover;background:${avatarColor(c.nome)}" onerror="this.outerHTML='<span class=&quot;dpx-av&quot; style=&quot;background:${avatarColor(c.nome)}&quot;>${av}</span>'">` : `<span class="dpx-av" style="background:${avatarColor(c.nome)}">${av}</span>`; })()}
-    <div><b>${c.nome}</b><small>${[c.cargo, c.setor].filter(Boolean).join(' · ')}</small></div>
+    <div><b>${c.nome}</b><small>${[c.cargo, semSetor ? '' : c.setor].filter(Boolean).join(' · ')}</small></div>
     ${tag ? `<span class="dpx-tg ${cls || ''}">${tag}</span>` : ''}</div>`;
 }
 const _dirBloco = (t, itens, vazio) => `<div class="dpx-bl"><div class="dpx-bl-t">${t}</div>${itens.length ? itens.join('') : `<div class="dpx-vazio">${vazio}</div>`}</div>`;
@@ -15314,7 +15315,12 @@ function _dirAbrirLista(tipo) {
   const colabs = _dv.colabs();
   if (tipo === 'hoje') {
     const l = _dirEmFeriasHoje(colabs);
-    abrirDrawerGenerico('Em férias hoje', _dirBloco(`🏖️ ${l.length} em férias`, l.map(({ c, l }) => _dirPessoaHtml(c, `volta em ${_dirVolta(l)}`, 'c')), 'Ninguém em férias hoje.'));
+    // Agrupado por equipe (setor): mais gente em férias primeiro; dentro, ordem de volta (como antes)
+    const grp = {}; l.forEach(x => { const k = x.c.setor || 'Sem setor'; (grp[k] = grp[k] || []).push(x); });
+    const eqs = Object.entries(grp).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'pt-BR'));
+    abrirDrawerGenerico('Em férias hoje', l.length
+      ? `<div class="dpx-bl-t">🏖️ ${l.length} em férias · ${eqs.length} equipe${eqs.length > 1 ? 's' : ''}</div>` + eqs.map(([eq, it]) => `<div class="dpx-eq"><div class="dpx-eq-t">${eq}<span>${it.length} em férias</span></div>${it.map(({ c, l }) => _dirPessoaHtml(c, `volta em ${_dirVolta(l)}`, 'c', true)).join('')}</div>`).join('')
+      : _dirBloco('🏖️ 0 em férias', [], 'Ninguém em férias hoje.'));
   } else if (tipo === 'retornos') {
     const lim = _dirMaisDias(7), l = _dirEmFeriasHoje(colabs).filter(x => x.l.fim <= lim);
     abrirDrawerGenerico('Retornam esta semana', _dirBloco(`🔁 ${l.length} retornam até ${_dirFmtD(lim)}`, l.map(({ c, l }) => _dirPessoaHtml(c, `volta em ${_dirVolta(l)}`, 'c')), 'Ninguém retorna esta semana.'));
