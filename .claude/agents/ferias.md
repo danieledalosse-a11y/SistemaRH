@@ -5260,9 +5260,16 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - `salvarEditLanc` lê o banco (`_feriasLerAtual`), edita o item por id e grava com `_feriasPatchSeIgual` (preserva solicitação alterada pelo Gestor; conflito → aviso). Não grava status.
 - Harness: `%TEMP%/fe_rh.js` + `fe_rh_tests.js` (ferramentas por perfil × status do PA + edição E1–E3).
 
-## Botão ‹ Voltar na janela genérica (18/12/2026)
-- `abrirDrawerGenerico(titulo, html, _voltando)`: se a janela genérica JÁ está aberta, empilha a tela atual em `_drwGenPilha` ({titulo, html = innerHTML atual do #drawerGenericBody, scroll}); senão zera a pilha. Com pilha, o título ganha `<button class="drw-voltar">‹ Voltar</button>` → `voltarDrawerGenerico()` (desempilha, reabre com _voltando=true e restaura scrollTop). Corpo novo abre com scrollTop 0.
-- `fecharDrawer()` zera `_drwGenPilha`/`_drwGenAtual` (× e overlay fecham tudo).
-- Automático para todas as listas da Diretoria que abrem detalhe (Riscos para a operação → alerta, Ver todos de Por Setor → equipe, Setores, etc.). Detalhe aberto direto do painel: sem Voltar. Drawer do colaborador (modo perfil) não é afetado.
-- Atenção: o Voltar restaura o HTML (inline onclick funciona); conteúdo com listeners via JS (ex.: #dirDwCal) não é recriado se for tela-pai — hoje ele só é detalhe.
-- Teste: `%TEMP%/fevolta.js` (6 cenários). Arquivo do Férias é CRLF: scripts de edição devem normalizar \r\n; comparar prod com `tr -d '\r'`.
+## Janela genérica: × volta para a lista (18/12/2026)
+- `abrirDrawerGenerico(titulo, html, _voltando)`: se a janela genérica JÁ está aberta, empilha a tela atual em `_drwGenPilha` ({titulo, html = innerHTML atual do #drawerGenericBody, scroll}); senão zera a pilha. O × do título chama `voltarDrawerGenerico()`: com pilha → reabre a tela anterior (mesma rolagem; title 'Voltar à lista'); sem pilha → `fecharDrawer()` (title 'Fechar'). Clicar fora (overlay) fecha tudo. `fecharDrawer()` zera a pilha.
+- Botão '‹ Voltar' foi feito e REMOVIDO a pedido da Dani (não quer botão extra; o próprio × volta).
+- Automático para todas as listas da Diretoria que abrem detalhe (Riscos para a operação, Ver todos de Por Setor, Setores...). Drawer do colaborador (modo perfil) não é afetado.
+- Atenção: a volta restaura HTML (inline onclick funciona); conteúdo montado por JS depois (ex.: #dirDwCal) não é recriado se for tela-pai — hoje só aparece como detalhe.
+- Teste: `%TEMP%/fevolta.js` (9 cenários).
+
+## Em férias hoje agrupado por equipe (18/12/2026)
+- Card 'Em férias hoje' (Diretoria): agrupa por `c.setor` — equipes com mais pessoas em férias primeiro (empate alfabético); dentro, ordem de volta (como antes). Cabeçalho `.dpx-eq-t` = faixa #F1F5F9 + nome em <b> maiúsculo 13px + selo `.dpx-tg c` 'N em férias'. Topo 'N em férias · M equipes'.
+- `_dirPessoaHtml(c, tag, cls, semSetor)`: 4º parâmetro omite o setor na linha (só cargo). Demais chamadas inalteradas.
+- **Riscos para a operação NÃO foi agrupado** — Dani achou que já está organizado; pensar melhor antes de mexer.
+- Teste: `%TEMP%/fegrp.js`.
+- Arquivo do Férias é CRLF: scripts de edição normalizam \r\n; comparar prod com `tr -d '\r'`.
