@@ -1069,6 +1069,13 @@
   .aval-hist-tend.up   { color: var(--green); }
   .aval-hist-tend.down { color: var(--red); }
   .aval-hist-tend.same { color: var(--text-ter); }
+  /* observação do mês anterior: 💬 no selo + balão flutuante */
+  .aval-hist-chip.tem-obs { cursor: help; }
+  .aval-hist-obs { font-size: 11px; line-height: 1; }
+  #dpHistTip { position: fixed; z-index: 10050; max-width: 260px; padding: 7px 11px; border-radius: 8px;
+    background: #F5F8FF; border: 1px solid #C7D7FE; box-shadow: 0 6px 16px rgba(16,24,40,.08);
+    color: var(--text-sec); font-size: 12px; line-height: 1.45; white-space: pre-wrap; pointer-events: none; }
+  #dpHistTip[hidden] { display: none; }
   /* ── não participante ── */
   .dp-np-row { display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #FECACA;background:#FFF5F5;border-left:3px solid #EF4444; }
   .dp-np-badge { font-size:10px;font-weight:700;color:#DC2626;background:#FEE2E2;border:1px solid #FECACA;border-radius:4px;padding:2px 7px;white-space:nowrap;flex-shrink:0;letter-spacing:.02em; }
@@ -7964,6 +7971,7 @@ function dpRenderFormAvaliacao() {
 
 /* Preenche os placeholders de histórico após o batch RPC retornar em background */
 function _dpAtualizarChipsHistorico() {
+  _dpHistTipEsconder();
   for (const vc of _dpVersaoCritsParaForm) {
     const el = document.getElementById('dp-hist-' + vc.id);
     if (!el) continue;
@@ -8006,7 +8014,11 @@ function _dpAtualizarChipsHistorico() {
 
     el.className = 'aval-hist-chip' + (chipClass ? ' ' + chipClass : '');
     el.dataset.histTipo = tipo;
-    el.innerHTML = `<span class="aval-hist-ciclo">${cicloLabel}:</span>${respHtml}<span id="dp-tend-${vc.id}" class="aval-hist-tend"></span>`;
+    const obsAnt = (hist.observacao || '').trim();
+    el.innerHTML = `<span class="aval-hist-ciclo">${cicloLabel}:</span>${respHtml}${obsAnt ? '<span class="aval-hist-obs">💬</span>' : ''}<span id="dp-tend-${vc.id}" class="aval-hist-tend"></span>`;
+    el.classList.toggle('tem-obs', !!obsAnt);
+    el.onmouseenter = obsAnt ? () => _dpHistTipMostrar(el, obsAnt) : null;
+    el.onmouseleave = obsAnt ? _dpHistTipEsconder : null;
 
     // Se já há resposta atual (avaliação parcialmente preenchida), mostrar tendência imediatamente
     if (tipo === 'binario') {
@@ -8015,6 +8027,19 @@ function _dpAtualizarChipsHistorico() {
     }
   }
 }
+
+// Balão da observação do mês anterior (flutuante: não é cortado pela rolagem da lista)
+function _dpHistTipMostrar(el, texto) {
+  let tip = document.getElementById('dpHistTip');
+  if (!tip) { tip = document.createElement('div'); tip.id = 'dpHistTip'; document.body.appendChild(tip); }
+  tip.textContent = texto;
+  tip.hidden = false;
+  const r = el.getBoundingClientRect(), t = tip.getBoundingClientRect();
+  const left = Math.max(8, Math.min(r.left + r.width / 2 - t.width / 2, window.innerWidth - t.width - 8));
+  const top  = r.top - t.height - 8 >= 8 ? r.top - t.height - 8 : r.bottom + 8;
+  tip.style.left = left + 'px'; tip.style.top = top + 'px';
+}
+function _dpHistTipEsconder() { const tip = document.getElementById('dpHistTip'); if (tip) tip.hidden = true; }
 
 function _dpAtualizarTendencia(vcId, valAtual, valAnterior) {
   const tend = document.getElementById('dp-tend-' + vcId);
@@ -8217,6 +8242,7 @@ async function dpFecharFormAvalSeguro() {
 }
 
 async function fecharFormAval(foiSalvo = false) {
+  _dpHistTipEsconder();
   // Recalcula e registra apenas quando o usuário efetivamente salvou o ajuste.
   // Fechar sem salvar (Fechar / clique fora) não altera o banco — o status já é 'concluida'.
   if (_dpModoAjuste && _dpAvaliacaoAtual && foiSalvo) {
