@@ -1726,6 +1726,7 @@
   .gestor-aviso.show { display: block; }
   .gestor-erro { background: var(--red-bg); border: 1px solid #FEE4E2; border-radius: 8px; padding: 10px 12px; font-size: 12px; color: var(--red); margin-bottom: 12px; display: none; }
   .gestor-erro.show { display: block; }
+.drw-voltar{background:none;border:1px solid var(--border-light,#E5E7EB);border-radius:6px;padding:3px 9px;margin-right:10px;font-size:12px;font-weight:600;color:var(--text-sec);cursor:pointer;white-space:nowrap}.drw-voltar:hover{background:var(--bg,#F8FAFC);color:var(--text)}
 </style>
 </head>
 <body>
@@ -3508,6 +3509,7 @@ function _abrirDrawerInterno(key) {
 }
 
 function fecharDrawer() {
+  _drwGenPilha = []; _drwGenAtual = null;
   // Se estiver no modo genérico, restaurar o modo perfil antes de fechar
   if (_drawerModoGenerico) {
     _drawerModoGenerico = false;
@@ -3528,7 +3530,17 @@ function fecharDrawer() {
   _drawerKey = null;
 }
 
-function abrirDrawerGenerico(titulo, html) {
+// Pilha do "‹ Voltar": detalhe aberto de dentro de uma lista (janela genérica já aberta) guarda a tela anterior
+let _drwGenPilha = [], _drwGenAtual = null;
+function abrirDrawerGenerico(titulo, html, _voltando) {
+  const _jaAberta = _drawerModoGenerico && document.getElementById('drawer')?.classList.contains('open');
+  if (!_voltando) {
+    if (_jaAberta && _drwGenAtual) {
+      const bAnt = document.getElementById('drawerGenericBody');
+      _drwGenPilha.push({ titulo: _drwGenAtual.titulo, html: bAnt ? bAnt.innerHTML : _drwGenAtual.html, scroll: bAnt ? bAnt.scrollTop : 0 });
+    } else _drwGenPilha = [];
+  }
+  _drwGenAtual = { titulo, html };
   _drawerModoGenerico = true;
   // Ocultar seções de perfil
   ['drawer-hdr','drawer-tabs','drawer-tabs-line','drawer-body'].forEach(cls => {
@@ -3540,14 +3552,23 @@ function abrirDrawerGenerico(titulo, html) {
   const titleEl = document.getElementById('drawerGenericTitle');
   const bodyEl  = document.getElementById('drawerGenericBody');
   if (titleEl) {
-    titleEl.innerHTML = `<span style="flex:1;">${titulo}</span><button onclick="fecharDrawer()" style="background:none;border:none;cursor:pointer;padding:4px 6px;color:var(--text-sec);font-size:18px;line-height:1;border-radius:4px;" title="Fechar">×</button>`;
+    const voltar = _drwGenPilha.length ? `<button class="drw-voltar" onclick="voltarDrawerGenerico()" title="Voltar à lista">‹ Voltar</button>` : '';
+    titleEl.innerHTML = `${voltar}<span style="flex:1;">${titulo}</span><button onclick="fecharDrawer()" style="background:none;border:none;cursor:pointer;padding:4px 6px;color:var(--text-sec);font-size:18px;line-height:1;border-radius:4px;" title="Fechar">×</button>`;
     titleEl.style.display = 'flex';
     titleEl.style.alignItems = 'center';
   }
-  if (bodyEl)  { bodyEl.innerHTML = html;       bodyEl.style.display = 'flex'; bodyEl.style.flexDirection = 'column'; }
+  if (bodyEl)  { bodyEl.innerHTML = html;       bodyEl.style.display = 'flex'; bodyEl.style.flexDirection = 'column'; bodyEl.scrollTop = 0; }
   // Abrir drawer
   document.getElementById('drawer').classList.add('open');
   document.getElementById('drawerOverlay').classList.add('open');
+}
+
+function voltarDrawerGenerico() {
+  const ant = _drwGenPilha.pop();
+  if (!ant) return fecharDrawer();
+  abrirDrawerGenerico(ant.titulo, ant.html, true);
+  const b = document.getElementById('drawerGenericBody');
+  if (b) b.scrollTop = ant.scroll || 0;
 }
 
 // ─── Drag do modal RH ───────────────────────────────────────────────────────
