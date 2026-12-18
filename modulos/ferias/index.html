@@ -16028,8 +16028,10 @@ function _dirAbrirGrupo(gi) {
   const g = _dirAn.__gr?.[gi];
   if (!g) return;
   const G = g.G || _DAN_GRUPOS[gi], ges = G.rot === 'Gestores', zel = G.rot === 'Zeladoria';
-  const chave = c => ges ? 'Gestores' : zel ? _dvCidadeSetor(c.setor) : (c.setor || 'Sem setor') + '|' + _dvGrupoFuncao(c.cargo);
-  const rotulo = k => ges ? 'Gestores' : zel ? 'Zeladoria · ' + k : k.replace('|', ' · ');
+  // Gestores: todos no grupo, mas comparados por área (Comercial = vendas/comercial; demais pela área do cargo)
+  const areaGes = c => /vendas?|comercial/i.test(c.cargo || '') ? 'Comercial' : ((c.cargo || '').replace(/^(gerente|gestor|coordenador|supervisor)\S*\s+(de\s+|d[ao]s?\s+)?/i, '').trim() || 'Outras áreas');
+  const chave = c => ges ? areaGes(c) : zel ? _dvCidadeSetor(c.setor) : (c.setor || 'Sem setor') + '|' + _dvGrupoFuncao(c.cargo);
+  const rotulo = k => ges ? 'Gestores · ' + k : zel ? 'Zeladoria · ' + k : k.replace('|', ' · ');
   const tamDe = k => ges || zel ? Math.max(g.lst.filter(x => chave(x.c) === k).length, g.base.filter(b => _danGrupo(b) === gi && chave(b) === k).length) : (g.tam[k] || 1);
   const it = g.lst.map(x => ({ c: x.c, l: x.ls.find(l => l.inicio <= g.b && l.fim >= g.a) })).filter(x => x.l).sort((a, b) => a.l.inicio.localeCompare(b.l.inicio));
   // pico por unidade dentro do período (dias seguidos com o maior nº fora)
@@ -16041,15 +16043,15 @@ function _dirAbrirGrupo(gi) {
   // Layout: veredito em 1 linha → pessoas por função (cabeçalho + selo) → análise só com o que pede ação
   const lbl = ['Sem conflito', 'Atenção', 'Crítico'], cls = ['ok', 'at', 'cr'];
   const per = r => r.pi === r.pf ? `em ${_dirFmtD(r.pi)}` : `de ${_dirFmtD(r.pi)} a ${_dirFmtD(r.pf)}`;
-  const regra = ges ? 'gestores comparados entre si' : zel ? 'zeladoras comparadas por cidade (cidades diferentes não se cobrem)' : 'comparação dentro do mesmo setor e da mesma função';
+  const regra = ges ? 'gestores comparados dentro da mesma área (comercial com comercial, TI com TI…)' : zel ? 'zeladoras comparadas por cidade (cidades diferentes não se cobrem)' : 'comparação dentro do mesmo setor e da mesma função';
   let picoT = 0; for (let d = new Date(g.a + 'T12:00:00'), e = new Date(g.b + 'T12:00:00'); d <= e; d.setDate(d.getDate() + 1)) { const ds = d.toISOString().slice(0, 10); picoT = Math.max(picoT, it.filter(x => x.l.inicio <= ds && x.l.fim >= ds).length); }
   const risco = res.filter(r => r.nv > 0), unicas = res.filter(r => r.n === 1), nvMax = Math.max(0, ...res.map(r => r.nv));
   const fmtP = n => `${n} ${n === 1 ? 'pessoa' : 'pessoas'} fora no pico`;
-  const ver = `<div class="dan-vd ${cls[nvMax]}">${nvMax ? '⚠️' : '✅'} <span>${nvMax ? `<b>${risco.length} ${risco.length === 1 ? 'função' : 'funções'} em ${nvMax === 2 ? 'risco crítico' : 'atenção'}</b>` : '<b>Sem risco de cobertura</b> neste período'} · ${fmtP(picoT)}</span><i title="${_dvEsc(regra)} · Atenção a partir de ${_dirCfg.att}% · Crítico a partir de ${_dirCfg.crit}% (2 ou mais fora) · função com 1 pessoa = sem substituto (informativo)">i</i></div>`;
+  const ver = `<div class="dan-vd ${cls[nvMax]}">${nvMax ? '⚠️' : '✅'} <span>${nvMax ? `<b>${risco.length} ${risco.length === 1 ? (ges ? 'área' : 'função') : (ges ? 'áreas' : 'funções')} em ${nvMax === 2 ? 'risco crítico' : 'atenção'}</b>` : '<b>Sem risco de cobertura</b> neste período'} · ${fmtP(picoT)}</span><i title="${_dvEsc(regra)} · Atenção a partir de ${_dirCfg.att}% · Crítico a partir de ${_dirCfg.crit}% (2 ou mais fora) · função com 1 pessoa = sem substituto (informativo)">i</i></div>`;
   const listas = res.map(r => `<div class="dan-gp"><div class="dan-gh"><b>${_dvEsc(rotulo(r.k))}</b><small>${r.pico} de ${r.n} fora</small><span class="dan-pl ${r.n === 1 && !r.nv ? 'ss' : cls[r.nv]}">${r.n === 1 && !r.nv ? 'Sem substituto' : lbl[r.nv]}</span></div>${r.lst.map(({ c, l }) => _dirPessoaHtml(c, `${_dirFmtD(l.inicio)} a ${_dirFmtD(l.fim)}`, 's')).join('')}</div>`).join('');
   const sugs = risco.map(r => { let k = 1; while (k < r.pico && _dvNivel(r.pico - k, r.n) > 0) k++;
     return `<div class="dan-sg2">💡 <b>${_dvEsc(rotulo(r.k))}:</b> ${r.pico} de ${r.n} fora ${per(r)}. Remanejar ${k === 1 ? '1 dessas saídas' : k + ' dessas saídas'} para fora desse período deixa <b>sem conflito</b>.</div>`; }).join('');
-  const uni = unicas.filter(r => !r.nv), info = uni.length ? `<div class="dan-in2">👤 ${uni.length === 1 ? '1 função com uma só pessoa' : uni.length + ' funções com uma só pessoa'} (${uni.map(r => _dvEsc(rotulo(r.k))).join(', ')}) — combine a cobertura com o gestor.</div>` : '';
+  const uni = unicas.filter(r => !r.nv), info = uni.length ? `<div class="dan-in2">👤 ${ges ? (uni.length === 1 ? '1 área com um só gestor' : uni.length + ' áreas com um só gestor') : uni.length === 1 ? '1 função com uma só pessoa' : uni.length + ' funções com uma só pessoa'} (${uni.map(r => _dvEsc(rotulo(r.k))).join(', ')}) — combine a cobertura com o gestor.</div>` : '';
   const analise = sugs || info ? `<div class="dan-an2"><h4>Análise</h4>${sugs}${info}</div>` : '';
   abrirDrawerGenerico(`${G.ic} ${g.rot} · ${_dirFmtD(g.a)} a ${_dirFmtD(g.b)}`, it.length ? ver + listas + analise : '<div class="dpx-vazio">Ninguém no período.</div>');
 }
