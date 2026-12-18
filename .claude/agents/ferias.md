@@ -5268,7 +5268,7 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - Teste: `%TEMP%/fevolta.js` (9 cenários).
 
 ## Em férias hoje agrupado por equipe (18/12/2026)
-- Card 'Em férias hoje' (Diretoria): agrupa por `c.setor` — equipes com mais pessoas em férias primeiro (empate alfabético); dentro, ordem de volta (como antes). Cabeçalho `.dpx-eq-t` = faixa #F1F5F9 + nome em <b> maiúsculo 13px + selo `.dpx-tg c` 'N em férias'. Topo 'N em férias · M equipes'.
+- Card 'Em férias hoje' (Diretoria): agrupa por `c.setor` — equipes com mais pessoas em férias primeiro (empate alfabético); dentro, ordem de volta (como antes). Cabeçalho `.dpx-eq-t` = faixa #F1F5F9 + nome <b> maiúsculo 14,5px negrito + `.dpx-eq-n` "N em férias" 14px negrito cinza (sem selo ciano: ciano só nas datas de volta). Topo 'N em férias · M equipes'.
 - `_dirPessoaHtml(c, tag, cls, semSetor)`: 4º parâmetro omite o setor na linha (só cargo). Demais chamadas inalteradas.
 - **Riscos para a operação NÃO foi agrupado** — Dani achou que já está organizado; pensar melhor antes de mexer.
 - Teste: `%TEMP%/fegrp.js`.
