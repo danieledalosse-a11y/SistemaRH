@@ -1397,7 +1397,19 @@
   .dan-lga { display:flex; flex-wrap:wrap; gap:16px; font-size:11.5px; color:#4A5872; margin:6px 0 2px; } .dan-lga i { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
   .dan-lga i.ab { background:repeating-linear-gradient(135deg,#C9DBFA 0 4px,#EAF1FD 4px 8px); border:1px dashed #9DB9EC; }
   .dan-bar .call { position:absolute; top:0; background:#EAF1FE; color:#0B3D91; border:1px solid #C9DCFB; border-radius:10px; padding:4px 10px; font-weight:700; font-size:12px; white-space:nowrap; z-index:2; }
-  .dan-dn { display:flex; align-items:center; gap:16px; } .dan-lg { flex:1; display:flex; flex-direction:column; gap:9px; min-width:0; }
+  .dan-dn { display:flex; align-items:center; gap:28px; flex:1; min-height:240px; }
+  .dan-r2 > .dan-c { display:flex; flex-direction:column; }
+  .dan-rs circle { transition:opacity .15s; } .dan-rs circle.apag { opacity:.25 !important; }
+  .dan-lt { flex:1; display:flex; flex-direction:column; gap:2px; min-width:0; }
+  .dan-lr { display:grid; grid-template-columns:12px minmax(0,1fr) 34px 44px; column-gap:10px; align-items:center; padding:6px 8px; border-radius:8px; font-size:13px; color:#4A5872; font-weight:600; cursor:pointer; }
+  .dan-lr:hover { background:#F5F8FC; } .dan-lr i { width:11px; height:11px; border-radius:3px; } .dan-lr span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dan-lr b { color:#0F1E3A; text-align:right; } .dan-lr em { font-style:normal; text-align:right; color:#6B7A93; }
+  .dan-lr u { grid-column:2 / 5; display:block; height:4px; border-radius:3px; background:#F0F4FA; margin-top:4px; } .dan-lr u s { display:block; height:100%; border-radius:3px; }
+  .dan-lr.on span { color:#0B3D91; text-decoration:underline; } .dan-lr.of { opacity:.4; }
+  .dan-sw { display:inline-flex; align-items:center; gap:8px; border:1px solid #E2E8F0; border-radius:999px; padding:4px 12px 4px 5px; font-size:12px; font-weight:600; color:#4A5872; cursor:pointer; user-select:none; background:#fff; }
+  .dan-sw .k { width:30px; height:17px; border-radius:9px; background:#CBD5E1; position:relative; transition:background .15s; } .dan-sw .k::after { content:''; position:absolute; top:2px; left:2px; width:13px; height:13px; border-radius:50%; background:#fff; transition:left .15s; }
+  .dan-sw.on { border-color:#C9DCFB; background:#F3F7FE; color:#0B3D91; } .dan-sw.on .k { background:#0B3D91; } .dan-sw.on .k::after { left:15px; }
+  .dan-bar .bc.so .pr > span { max-width:56px; } .dan-lg { flex:1; display:flex; flex-direction:column; gap:9px; min-width:0; }
   .dan-lg div { display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer; } .dan-lg i { width:10px; height:10px; border-radius:50%; flex:none; } .dan-lg span { flex:1; color:#4A5872; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .dan-lg div.on span { color:#0B3D91; text-decoration:underline; } .dan-lg div.of { opacity:.4; }
   .dan-gb { display:flex; flex-direction:column; gap:11px; } .dan-gb-r { display:grid; grid-template-columns:140px minmax(0,1fr); gap:8px; align-items:center; font-weight:600; color:#4A5872; font-size:12.5px; cursor:pointer; }
@@ -15849,6 +15861,11 @@ function _danMesesAno(y) {
   const p2 = n => String(n).padStart(2, '0'), M3 = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
   return M3.map((r, m) => ({ y, m, a: `${y}-${p2(m + 1)}-01`, b: `${y}-${p2(m + 1)}-${p2(new Date(y, m + 1, 0).getDate())}`, rot: `${r}/${String(y).slice(2)}` }));
 }
+// Destaca na rosca a fatia da unidade sob o mouse na legenda
+function _danRoscaHl(el, i) {
+  const svg = el.closest('.dan-dn')?.querySelector('.dan-rs');
+  if (svg) svg.querySelectorAll('circle[data-i]').forEach(c => c.classList.toggle('apag', i != null && +c.dataset.i !== i));
+}
 const _danOv = (x, a, b) => x.ls.some(l => l.inicio <= b && l.fim >= a);
 const _danL = () => _DV_DIR.colabs().map(c => ({ c, ls: _ganttPrepararLancs(c, 'rh').filter(l => l.inicio && l.fim && l.aprovado) }));
 // Minigráfico de tendência dos cards (pessoas em férias e setores com alerta, mês a mês)
@@ -15896,24 +15913,29 @@ function _dirRenderAnual() {
     const COL = Object.entries(ini).filter(([, o]) => o.n >= 20).map(([d, o]) => ({ d, n: o.n, f: o.f }));   // férias coletivas = 20+ pessoas começando no mesmo dia
     const coletDe = m => COL.find(c => c.d <= m.b && c.f >= m.a);
     const fmtV = v => modo === 'q' ? v : String(v).replace('.', ',') + '%';
-    const vA = MY.map(val), vR = MR.map(val), topoA = Math.ceil(Math.max(...vA, ...vR, 1) / passo) * passo, pkA = vA.indexOf(Math.max(...vA));
+    const vA = MY.map(val), vR = MR.map(val), cmp = !!_dirAn.cmp, topoA = Math.ceil(Math.max(...vA, ...(cmp ? vR : []), 1) / passo) * passo;
     let eixoA = ''; for (let k = 0; k <= 4; k++) { const v = topoA * k / 4; eixoA += `<div class="ax" style="bottom:${k / 4 * 180}px"><span>${fmtV(v)}</span></div>`; }
     const barras = eixoA + '<div></div>' + MY.map((x, i) => { const r = MR[i], ab = x.a > lim30, d = x.ps.length - r.ps.length, cR = coletDe(r), cA = coletDe(x);
-      const tit = `${x.rot}: ${x.ps.length} · ${r.rot}: ${r.ps.length}${cR ? ` (férias coletivas: ${cR.n} pessoas a partir de ${_dirFmtD(cR.d)}/${cR.d.slice(0, 4)})` : ''}${cA ? ` (férias coletivas: ${cA.n} pessoas a partir de ${_dirFmtD(cA.d)}/${cA.d.slice(0, 4)})` : ''} · ${ab ? 'programação em aberto (só férias já aprovadas)' : (d > 0 ? '+' : '') + d + ' vs ano anterior'}`;
-      return `<div class="bc${i === pkA ? ' pk' : ''}${i === _dirAn.mes ? ' sel' : ''}" onclick="${go(`_dirAn.mes=${i}`)}" title="${tit}">${cR || cA ? `<em class="colet">🏖️ Férias coletivas</em>` : ''}<div class="pr"><span class="rf"><b>${fmtV(vR[i])}</b><i style="height:${vR[i] / topoA * 180}px"></i></span><span class="at${ab ? ' ab' : ''}"><b>${fmtV(vA[i])}</b><i style="height:${vA[i] / topoA * 180}px"></i></span></div><small>${x.rot.slice(0, 3)}</small></div>`; }).join('');
+      const tit = `${x.rot}: ${x.ps.length}${cmp ? ` · ${r.rot}: ${r.ps.length}` : ''}${cmp && cR ? ` (férias coletivas: ${cR.n} pessoas a partir de ${_dirFmtD(cR.d)}/${cR.d.slice(0, 4)})` : ''}${cA ? ` (férias coletivas: ${cA.n} pessoas a partir de ${_dirFmtD(cA.d)}/${cA.d.slice(0, 4)})` : ''} ${ab ? ' · programação em aberto (só férias já aprovadas)' : cmp ? ` · ${d > 0 ? '+' : ''}${d} vs ano anterior` : ''}`;
+      return `<div class="bc${cmp ? '' : ' so'}${i === _dirAn.mes ? ' sel' : ''}" onclick="${go(`_dirAn.mes=${i}`)}" title="${tit}">${(cmp && cR) || cA ? `<em class="colet">🏖️ Férias coletivas</em>` : ''}<div class="pr">${cmp ? `<span class="rf"><b>${fmtV(vR[i])}</b><i style="height:${vR[i] / topoA * 180}px"></i></span>` : ''}<span class="at${ab ? ' ab' : ''}"><b>${fmtV(vA[i])}</b><i style="height:${vA[i] / topoA * 180}px"></i></span></div><small>${x.rot.slice(0, 3)}</small></div>`; }).join('');
     const anoNav = `<span class="dan-ano"><button onclick="${go('_dirAn.ano--;_dirAn.mes=null;_dirAn.un=null')}" title="Ano anterior">‹</button><b>${ANO}</b><button onclick="${go('_dirAn.ano++;_dirAn.mes=null;_dirAn.un=null')}" title="Próximo ano">›</button></span>`;
-    const legA = `<div class="dan-lga"><span><i style="background:#8DB6F7"></i>${ANO}</span><span><i style="background:#D9DEE7"></i>${ANO - 1} (ano anterior)</span>${MY.some(x => x.a > lim30) ? '<span><i class="ab"></i>programação em aberto (só férias já aprovadas)</span>' : ''}</div>`;
+    const cmpSw = `<span class="dan-sw${cmp ? ' on' : ''}" onclick="${go('_dirAn.cmp=!_dirAn.cmp')}" title="Mostrar ou ocultar o ano anterior"><span class="k"></span>Comparar com ${ANO - 1}</span>`;
+    const legA = `<div class="dan-lga">${cmp ? `<span><i style="background:#8DB6F7"></i>${ANO}</span><span><i style="background:#D9DEE7"></i>${ANO - 1} (comparação)</span>` : ''}${MY.some(x => x.a > lim30) ? '<span><i class="ab"></i>programação em aberto (só férias já aprovadas)</span>' : ''}</div>`;
     const seg = `<div class="dan-sg"><span class="${modo === 'q' ? 'on' : ''}" onclick="${go("_dirAn.modo='q'")}">Qtd. de pessoas</span><span class="${modo === 'p' ? 'on' : ''}" onclick="${go("_dirAn.modo='p'")}">% do quadro</span></div>`;
     // 2 · Por unidade (rosca do mês escolhido)
     const cnt = {}; s.ps.forEach(p => { const u = _dvUnidade(p.c.setor); cnt[u] = (cnt[u] || 0) + 1; });
     let us = Object.entries(cnt).sort((a, b) => b[1] - a[1]);
     if (_dirAn.un && !cnt[_dirAn.un]) _dirAn.un = null;
-    const tt = s.ps.length || 1, PAL = ['#0B3D91', '#1E5FD8', '#3A78E8', '#5B93F0', '#7DA9F3', '#9BBDF6', '#B6CFF8', '#CDDEFA', '#DFE9FC', '#EBF1FD'], C = 2 * Math.PI * 52;
+    const tt = s.ps.length || 1, C = 2 * Math.PI * 80, uMax = Math.max(1, ...us.map(([, v]) => v));
+    // cor fixa por unidade (ordem = tamanho do quadro), igual em qualquer mês
+    const PAL = ['#2563EB', '#0D9488', '#7C3AED', '#E11D48', '#EA8A0C', '#16A34A', '#0891B2', '#A16207', '#64748B', '#DB2777', '#4F46E5', '#65A30D'];
+    const uOrd = Object.entries((base.length ? base : L.map(x => x.c)).reduce((m, c) => { const u = _dvUnidade(c.setor); m[u] = (m[u] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).map(([u]) => u);
+    const corU = u => { const k = uOrd.indexOf(u); return PAL[(k < 0 ? uOrd.length : k) % PAL.length]; };
     const clU = u => ` onclick="${go(`_dirAn.un=_dirAn.un===${_dvEsc(JSON.stringify(u))}?null:${_dvEsc(JSON.stringify(u))}`)}"`;
     let ac = 0;
-    const rosca = s.ps.length ? `<svg width="150" height="150" viewBox="0 0 150 150" style="flex:none"><circle cx="75" cy="75" r="52" fill="none" stroke="#F0F4FA" stroke-width="22"/>${us.map(([u, v], i) => { const Lg = v / tt * C, o = `<circle cx="75" cy="75" r="52" fill="none" stroke="${PAL[i % PAL.length]}" stroke-width="22" stroke-dasharray="${Math.max(0, Lg - 2)} ${C - Lg + 2}" stroke-dashoffset="${-ac}" transform="rotate(-90 75 75)" style="cursor:pointer;opacity:${_dirAn.un && _dirAn.un !== u ? .35 : 1}"${clU(u)}><title>${_dvEsc(u)}: ${v}</title></circle>`; ac += Lg; return o; }).join('')}
-      <text x="75" y="72" text-anchor="middle" font-size="28" font-weight="800" fill="#0F1E3A">${s.ps.length}</text><text x="75" y="90" text-anchor="middle" font-size="11" fill="#4A5872">em férias</text><text x="75" y="103" text-anchor="middle" font-size="11" fill="#4A5872">em ${s.rot.toLowerCase()}</text></svg>
-      <div class="dan-lg">${us.map(([u, v], i) => `<div class="${_dirAn.un === u ? 'on' : _dirAn.un ? 'of' : ''}"${clU(u)} title="clique para ver os setores da unidade"><i style="background:${PAL[i % PAL.length]}"></i><span>${_dvEsc(u)}</span><b>${Math.round(v / tt * 100)}%</b></div>`).join('')}</div>` : '<div class="dpx-vazio">Ninguém em férias neste mês.</div>';
+    const rosca = s.ps.length ? `<svg class="dan-rs" width="220" height="220" viewBox="0 0 220 220" style="flex:none"><circle cx="110" cy="110" r="80" fill="none" stroke="#F0F4FA" stroke-width="30"/>${us.map(([u, v], i) => { const Lg = v / tt * C, o = `<circle data-i="${i}" cx="110" cy="110" r="80" fill="none" stroke="${corU(u)}" stroke-width="30" stroke-dasharray="${Math.max(0, Lg - 2)} ${C - Lg + 2}" stroke-dashoffset="${-ac}" transform="rotate(-90 110 110)" style="cursor:pointer;opacity:${_dirAn.un && _dirAn.un !== u ? .3 : 1}"${clU(u)}><title>${_dvEsc(u)}: ${v}</title></circle>`; ac += Lg; return o; }).join('')}
+      <text x="110" y="106" text-anchor="middle" font-size="38" font-weight="800" fill="#0F1E3A">${s.ps.length}</text><text x="110" y="128" text-anchor="middle" font-size="12" fill="#4A5872">em férias</text><text x="110" y="143" text-anchor="middle" font-size="12" fill="#4A5872">em ${s.rot.toLowerCase()}</text></svg>
+      <div class="dan-lt">${us.map(([u, v], i) => `<div class="dan-lr${_dirAn.un === u ? ' on' : _dirAn.un ? ' of' : ''}"${clU(u)} onmouseenter="_danRoscaHl(this,${i})" onmouseleave="_danRoscaHl(this,null)" title="clique para ver os setores da unidade"><i style="background:${corU(u)}"></i><span>${_dvEsc(u)}</span><b>${v}</b><em>${Math.round(v / tt * 100)}%</em><u><s style="width:${v / uMax * 100}%;background:${corU(u)}"></s></u></div>`).join('')}</div>` : '<div class="dpx-vazio">Ninguém em férias neste mês.</div>';
     // 3 · Por setor: % da própria equipe fora no mês · cor = situação (riscos primeiro)
     const situacao = (lst, a, b) => { let r = { nv: 0, why: '' }, rz = 0;
       for (let d = new Date(a + 'T12:00:00'), e = new Date(b + 'T12:00:00'); d <= e; d.setDate(d.getDate() + 1)) { const ds = d.toISOString().slice(0, 10), c = {};
@@ -15949,7 +15971,7 @@ function _dirRenderAnual() {
       <div class="it"><span>📅</span><div>${tot6 ? `<b>${MS[pk].rot}</b> concentra ${pct1(MS[pk].ps.length, tot6)}% das férias dos próximos 6 meses.` : 'Nenhuma férias aprovada nos próximos 6 meses.'}</div></div>
       <div class="it"><span>🏬</span><div>${crit.length ? `Atenção para <b>${crit.map(_dvEsc).join(' e ')}</b>, com mais da metade de uma função fora ao mesmo tempo.` : 'Nenhum setor com conflito crítico de cobertura.'}</div></div>
       <div class="it"><span>🛡️</span><div>Cobertura mínima prevista de <b>${cobPk}%</b> do quadro, em ${MESF[MS[pk].m]}.</div></div>`;
-    el.innerHTML = `<div class="dan-c dan-full"><div class="dan-ct"><h3>📊 Férias por Mês</h3><span style="display:flex;gap:14px;align-items:center">${anoNav}${seg}</span></div>${legA}<div class="dan-bar y12">${barras}</div><div style="height:22px"></div></div>
+    el.innerHTML = `<div class="dan-c dan-full"><div class="dan-ct"><h3>📊 Férias por Mês</h3><span style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:flex-end">${anoNav}${cmpSw}${seg}</span></div>${legA}<div class="dan-bar y12">${barras}</div><div style="height:22px"></div></div>
       <div class="dan-r2">
         <div class="dan-c"><div class="dan-ct"><h3>📍 Por Unidade</h3><small>${s.rot.toLowerCase()}</small></div><div class="dan-dn">${rosca}</div></div>
         <div class="dan-c"><div class="dan-ct"><h3>🏢 Por Setor</h3><small>${SE.length} ${SE.length === 1 ? 'setor' : 'setores'}</small></div><div class="dan-sub">% da equipe em férias em ${s.rot.toLowerCase()}${_dirAn.un ? ` · ${_dvEsc(_dirAn.un)} <a onclick="${go('_dirAn.un=null')}">× todas</a>` : ' · riscos primeiro'}</div><div class="dan-gb">${setorBar}</div></div>
