@@ -7662,6 +7662,18 @@ function _dpAtualizarNavBtns() {
 
 /* Coleta as respostas do formulário aberto — fonte única para Salvar e para Navegar entre colaboradores.
    Pergunta sem resposta (inclusive desmarcada) é gravada como null, para não manter a resposta anterior no banco. */
+// Resposta/linha tem conteúdo? (resposta marcada, valor ou observação)
+function _dpRespPreenchida(r) {
+  return r.resposta_texto != null || r.escala_opcao_id != null || r.valor_numerico_livre != null || !!(r.observacao || '').trim();
+}
+// Status pelo que está gravado: nada preenchido → nao_iniciada; tudo respondido → respondida; senão em_andamento
+function _dpStatusPelasRespostas() {
+  const totalCrits  = _dpVersaoCritsParaForm.length;
+  const respondidos = _dpRespostasAtual.filter(r => r.resposta_texto != null || r.escala_opcao_id != null || r.valor_numerico_livre != null).length;
+  if (totalCrits > 0 && respondidos >= totalCrits) return 'respondida';
+  return _dpRespostasAtual.some(_dpRespPreenchida) ? 'em_andamento' : 'nao_iniciada';
+}
+
 function _dpColetarRespostasForm(avalId) {
   const payloads = [];
   for (const vc of _dpVersaoCritsParaForm) {
@@ -7687,6 +7699,8 @@ function _dpColetarRespostasForm(avalId) {
     }
     const obsEl = document.getElementById(`obs_${vc.id}`);
     if (obsEl) body.observacao = obsEl.value || null;
+    // Critério em branco só vai ao banco se já havia linha gravada (para apagar a resposta anterior)
+    if (!_dpRespPreenchida(body) && !_dpRespostasAtual.some(r => r.versao_criterio_id === vc.id)) continue;
     payloads.push(body);
   }
   return payloads;
@@ -7744,12 +7758,8 @@ async function _dpSalvarParaNavegarInt() {
     _dpRespostasAtual = novo;
   }
 
-  // Detecta completude via payloads (estado atual do formulário)
-  const totalCrits   = _dpVersaoCritsParaForm.length;
-  const respondidos  = payloads.filter(b =>
-    b.resposta_texto != null || b.escala_opcao_id != null || b.valor_numerico_livre != null
-  ).length;
-  const statusNav  = (totalCrits > 0 && respondidos >= totalCrits) ? 'respondida' : 'em_andamento';
+  const statusNav  = _dpStatusPelasRespostas();
+  if (statusNav === 'nao_iniciada' && st === 'nao_iniciada') return true;   // nada preenchido: não grava status
   const patchAval  = { status: statusNav, iniciada_em: _dpAvaliacaoAtual.iniciada_em || new Date().toISOString() };
   const resAval    = await _dpPatchMinimal(`/rest/v1/dp_avaliacoes?id=eq.${avalId}`, patchAval);
   if (!resAval) {
@@ -8134,17 +8144,11 @@ async function salvarAvaliacao(status) {
   // recalcular e restaurar 'concluida' após as respostas serem salvas.
   let statusEfetivo = status;
   if (!_dpModoAjuste) {
-    // Detecta completude: se 'em_andamento' e todos os critérios respondidos → 'respondida'
-    if (status === 'em_andamento') {
-      const totalCrits = _dpVersaoCritsParaForm.length;
-      const respondidos = _dpRespostasAtual.filter(r =>
-        r.resposta_texto != null || r.escala_opcao_id != null || r.valor_numerico_livre != null
-      ).length;
-      if (totalCrits > 0 && respondidos >= totalCrits) statusEfetivo = 'respondida';
-    }
+    // Salvar comum: status pelo que está gravado (nada preenchido continua "Não iniciada")
+    if (status === 'em_andamento') statusEfetivo = _dpStatusPelasRespostas();
     const patchAval = { status: statusEfetivo };
     if (statusEfetivo === 'concluida') patchAval.concluida_em = new Date().toISOString();
-    else patchAval.iniciada_em = _dpAvaliacaoAtual.iniciada_em || new Date().toISOString();
+    else if (statusEfetivo !== 'nao_iniciada') patchAval.iniciada_em = _dpAvaliacaoAtual.iniciada_em || new Date().toISOString();
     const resAval = await _dpPatchMinimal(`/rest/v1/dp_avaliacoes?id=eq.${avalId}`, patchAval);
     if (!resAval) {
       toast('Erro ao atualizar status da avaliação: ' + sbErrMsg(), true);
