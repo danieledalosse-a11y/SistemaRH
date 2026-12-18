@@ -5273,3 +5273,13 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - **Riscos para a operação NÃO foi agrupado** — Dani achou que já está organizado; pensar melhor antes de mexer.
 - Teste: `%TEMP%/fegrp.js`.
 - Arquivo do Férias é CRLF: scripts de edição normalizam \r\n; comparar prod com `tr -d '\r'`.
+
+## Painel Diretoria — visão anual, calendário estratégico e janelas de análise (18/12/2026)
+- **Férias por Mês (`_dirRenderAnual`)**: Jan–Dez do ano `_dirAn.ano` (‹ › navega ano; padrão ano/mês atual). Comparação com ANO-1 **opcional** (`_dirAn.cmp`, switch `.dan-sw`; barras cinza `.rf` só quando ligado). Meses com início > hoje+30d = barra hachurada `.at.ab` (programação em aberto). Insights seguem com `_danMeses()` (6 meses).
+- **Férias coletivas**: `COL` = datas de início com ≥20 pessoas. Marca 🏖️ `<em class="colet">` **em cima da barra afetada** (classe `cl`, contorno laranja tracejado), item na legenda e texto no title. Sem rótulos soltos.
+- **Por Unidade**: rosca 220px com cor fixa por unidade (`uOrd` + PAL), legenda `.dan-lt/.dan-lr`, hover `_danRoscaHl`, unidade selecionada `.dan-lr.on`. **Por Setor**: todos os setores, sem rolagem.
+- **Linha "Exibindo:" `.dan-fl`**: chips removíveis (📅 mês/ano, 📍 unidade, 🔧 funções, 🏢 empresa, 🏬 setor via `msToggleOpt`) + "Limpar filtros" (≥2).
+- **Calendário estratégico (Gantt `.dan-gt`)**: largura toda (bloco "Alertas e Riscos Operacionais" removido — repetia o card Riscos). 4 grupos fixos; **"Demais" saiu** → botão "+ Analisar função" (`_dirAn.fn`, funções do grupo Demais via `_dvGrupoFuncao`), cada uma vira linha com ×. Barras suaves (cor+1F fundo, borda cor+55, texto escuro) com "dd/mm a dd/mm · N fora"; linha "hoje" `.hj`; ponto de alerta `.dt` (nível máx. de `_dirAlertas` que envolve a linha). **Linha inteira clicável** (`.clk`, nome + faixa).
+- **Detalhe do grupo `_dirAbrirGrupo(gi)`**: veredito `.dan-vd` (ok/at/cr) "Pico de dd/mm a dd/mm: N pessoas de férias" + (i) com a regra → blocos por função `.dan-gp/.dan-gh` com "pico de N fora" e selo `.dan-pl` (Sem conflito/Atenção/Crítico/Sem substituto) → análise `.dan-an2` só se houver: sugestão 💡 por função em risco + linha 👤 funções de 1 pessoa. **Gestores**: todos no grupo, mas comparados por área (`areaGes`: vendas/comercial → Comercial; demais pela área do cargo, ex. TI).
+- **Janelas de análise do painel são só leitura**: `_dirPessoaHtml` não abre mais a ficha; idem Risco de dobra (`_dirHtmlRiscoDobra`, `_dirHtmlSetorRisco`, `_dirRenderAcoes`).
+- Teste: `%TEMP%/fe_an6.js` (env CMP, FN=função → imprime DWFN do `_dirAbrirGrupo`).
