@@ -1428,6 +1428,7 @@ async function carregarGestores() {
   } catch(e) { console.warn('Gestores não carregados:', e.message); }
 }
 
+const _normGestor = v => (v || '').trim().toLowerCase();
 function popularSelectGestor(valorAtual) {
   const sel = document.getElementById('df-gestor');
   if (!sel) return;
@@ -1440,7 +1441,11 @@ function popularSelectGestor(valorAtual) {
     opt.textContent = label;
     sel.appendChild(opt);
   });
-  sel.value = prev;
+  // O campo nunca fica vazio quando há gestor gravado (senão salvar a ficha apagaria o gestor):
+  // reconhece maiúsculas/minúsculas e, se não estiver na lista (ex.: gestor inativo), mantém o valor gravado
+  const match = prev && Array.from(sel.options).find(o => o.value && _normGestor(o.value) === _normGestor(prev));
+  if (prev && !match) sel.appendChild(new Option(prev, prev));
+  sel.value = match ? match.value : prev;
 }
 
 // ─── Cargo (select de param_cargo) ───────────────────────────────────────────
@@ -3581,7 +3586,7 @@ function salvarFicha() {
 
   if (novoCargo  && novoCargo  !== (c.cargo  || '')) _h('cargo',   c.cargo  || '—', novoCargo);
   if (novoSetor  && novoSetor  !== (c.setor  || '')) _h('setor',   c.setor  || '—', novoSetor);
-  if (novoGestor !== (c.gestor || '') && (novoGestor || c.gestor))
+  if (_normGestor(novoGestor) !== _normGestor(c.gestor))   // só a grafia (Juninho → JUNINHO) não é movimentação
                                                       _h('gestor',  c.gestor || '—', novoGestor || '—');
   if (novoNome   && novoNome   !== (c.nome   || '')) _h('nome',    c.nome   || '—', novoNome);
   if (novaEmpresa && novaEmpresa !== (c.empresa || '')) _h('empresa', c.empresa || '—', novaEmpresa);
