@@ -1428,7 +1428,14 @@ async function carregarGestores() {
   } catch(e) { console.warn('Gestores não carregados:', e.message); }
 }
 
-const _normGestor = v => (v || '').trim().toLowerCase();
+const _normTxt = v => (v || '').trim().toLowerCase();
+// Seleciona o valor gravado sem nunca deixar o campo vazio (senão salvar a ficha apagaria o dado): reconhece
+// maiúsculas/minúsculas e, se não estiver na lista dos Parâmetros (ex.: inativo), mantém o valor gravado
+function _selecionarGravado(sel, valor) {
+  const match = valor && Array.from(sel.options).find(o => o.value && _normTxt(o.value) === _normTxt(valor));
+  if (valor && !match) sel.appendChild(new Option(valor, valor));
+  sel.value = match ? match.value : valor;
+}
 function popularSelectGestor(valorAtual) {
   const sel = document.getElementById('df-gestor');
   if (!sel) return;
@@ -1441,11 +1448,7 @@ function popularSelectGestor(valorAtual) {
     opt.textContent = label;
     sel.appendChild(opt);
   });
-  // O campo nunca fica vazio quando há gestor gravado (senão salvar a ficha apagaria o gestor):
-  // reconhece maiúsculas/minúsculas e, se não estiver na lista (ex.: gestor inativo), mantém o valor gravado
-  const match = prev && Array.from(sel.options).find(o => o.value && _normGestor(o.value) === _normGestor(prev));
-  if (prev && !match) sel.appendChild(new Option(prev, prev));
-  sel.value = match ? match.value : prev;
+  _selecionarGravado(sel, prev);
 }
 
 // ─── Cargo (select de param_cargo) ───────────────────────────────────────────
@@ -1469,12 +1472,7 @@ function popularSelectCargo(valorAtual) {
     opt.textContent = c.nome;
     sel.appendChild(opt);
   });
-  sel.value = prev;
-  if (!sel.value && prev) {
-    const lower = prev.toLowerCase();
-    const match = Array.from(sel.options).find(o => o.value.toLowerCase() === lower);
-    if (match) sel.value = match.value;
-  }
+  _selecionarGravado(sel, prev);
 }
 
 // ─── Tipo de Contrato (select de param_tipo_contrato) ────────────────────────
@@ -2914,6 +2912,7 @@ function novoColaborador() {
    'df-vtPasses','df-vtLinha','df-vtCartao','df-banco','df-agencia','df-conta','df-hobby',
    'df-dataCasamento','df-conjugeNome','df-conjugeCpf','df-conjugeRg','df-conjugeNascimento']
   .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  popularSelectCargo(''); popularSelectGestor('');   // lista limpa, só com as opções dos Parâmetros
 
   // Selects → valor padrão
   document.getElementById('df-situacao').value = 'Ativo';
@@ -3586,7 +3585,7 @@ function salvarFicha() {
 
   if (novoCargo  && novoCargo  !== (c.cargo  || '')) _h('cargo',   c.cargo  || '—', novoCargo);
   if (novoSetor  && novoSetor  !== (c.setor  || '')) _h('setor',   c.setor  || '—', novoSetor);
-  if (_normGestor(novoGestor) !== _normGestor(c.gestor))   // só a grafia (Juninho → JUNINHO) não é movimentação
+  if (_normTxt(novoGestor) !== _normTxt(c.gestor))   // só a grafia (Juninho → JUNINHO) não é movimentação
                                                       _h('gestor',  c.gestor || '—', novoGestor || '—');
   if (novoNome   && novoNome   !== (c.nome   || '')) _h('nome',    c.nome   || '—', novoNome);
   if (novaEmpresa && novaEmpresa !== (c.empresa || '')) _h('empresa', c.empresa || '—', novaEmpresa);

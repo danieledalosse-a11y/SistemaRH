@@ -284,5 +284,5 @@ function overlayClick(e) {
 
 ## Campo Gestor — não apagar ao salvar (19/12/2026)
 - Falha corrigida: a lista usa `param_gestor.apelido` (maiúsculas) e cadastros antigos têm outra grafia ("Juninho"); o select abria vazio e salvar a ficha apagava o gestor (a pessoa sumia da visão do gestor em Férias).
-- `popularSelectGestor` reconhece a grafia (`_normGestor`) e, se o gestor não estiver na lista (ex.: inativo), mantém o valor gravado como opção. Mudança só de grafia não gera movimentação no histórico. A grafia se ajusta na próxima vez que a ficha é salva.
-- **Regra para qualquer select da ficha:** valor gravado fora da lista não pode abrir vazio, porque salvar apaga o dado. O campo **Cargo** reconhece a grafia, mas ainda abre vazio se o cargo não existir em `param_cargo` (proteção oferecida à Dani, sem aprovação ainda).
+- `popularSelectGestor` reconhece a grafia (`_normTxt`) e, se o gestor não estiver na lista (ex.: inativo), mantém o valor gravado como opção. Mudança só de grafia não gera movimentação no histórico. A grafia se ajusta na próxima vez que a ficha é salva.
+- **Regra para qualquer select da ficha:** valor gravado fora da lista não pode abrir vazio, porque salvar apaga o dado. Gestor e Cargo usam `_selecionarGravado(sel, valor)`; usar a mesma função se outro select precisar. Novo colaborador recarrega as duas listas só com as opções dos Parâmetros.
