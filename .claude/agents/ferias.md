@@ -5304,3 +5304,5 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - A seção usa `ALL_COLS` (todas as colunas, mesmo que o usuário oculte alguma na lista principal) + Abono + Total.
 - **Cada abono sai em um mês só:** o do período em que o RH o informou, marcado com `abono_ref: true` no item de `ferias.periodos[]` (`_marcarAbonoRef`, chamado na edição, no + Lançar, no Salvar ajuste e na aprovação). Corrigir a quantidade depois não muda o mês; zerar remove a marca. Sem marca, ou com a marca em período excluído: primeiro período do PA (`_lancDoAbono`).
 - Ao gravar `periodos[]`, preservar as chaves do item (`{ ...p, ... }`) para não perder `abono_ref`.
+- **Textos aprovados pela Dani (19/12/2026):** título só "Abono Pecuniário" (sem "encaminhar ao escritório"); fechamento "Total de colaboradores com abono pecuniário: N" (sem somar dias). Topo e rodapé do relatório: "X lançamento(s) + N com abono pecuniário".
+- No PDF, a coluna Matrícula (`ALL_COLS`) tem 9% e espaçamento reduzido no título para não invadir a coluna Nome; vale para férias, abono e acordos.
