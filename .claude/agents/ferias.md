@@ -5283,3 +5283,17 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - **Detalhe do grupo `_dirAbrirGrupo(gi)`**: veredito `.dan-vd` (ok/at/cr) "Pico de dd/mm a dd/mm: N pessoas de férias" + (i) com a regra → blocos por função `.dan-gp/.dan-gh` com "pico de N fora" e selo `.dan-pl` (Sem conflito/Atenção/Crítico/Sem substituto) → análise `.dan-an2` só se houver: sugestão 💡 por função em risco + linha 👤 funções de 1 pessoa. **Gestores**: todos no grupo, mas comparados por área (`areaGes`: vendas/comercial → Comercial; demais pela área do cargo, ex. TI).
 - **Janelas de análise do painel são só leitura**: `_dirPessoaHtml` não abre mais a ficha; idem Risco de dobra (`_dirHtmlRiscoDobra`, `_dirHtmlSetorRisco`, `_dirRenderAcoes`).
 - Teste: `%TEMP%/fe_an6.js` (env CMP, FN=função → imprime DWFN do `_dirAbrirGrupo`).
+
+## Janela do setor — Diretoria (18/12/2026)
+- `_dirAbrirEquipe` → `_dvRenderConcentracao` em modo `soMes`. O layout compacto (`.dsm*`) fica **só** no ramo `if (_dv.soMes)`; RH/Gestor usam o ramo original — não mexer nele ao ajustar a Diretoria.
+- Janela larga: classe `dsm-wide` no `#drawer`, removida em `abrirDrawerGenerico` e `fecharDrawer`.
+- Ordem: veredito (`.dan-vd`) → filtros de função + ‹ mês › → calendário com "N fora" | cobertura por função + "Quem está fora" (duas colunas `.dsm-q2` quando > 6 pessoas).
+- Cobertura por função: uma linha por função, só quem tem alguém fora (as demais viram uma linha de rodapé `.dsm-fz`). Trechos (`runs`) quebram por situação **e** quantidade; o texto de Atenção/Crítico junta trechos vizinhos. Clique no trecho → `nav.seg` (`setor|função~índice`) filtra a lista; × volta ao mês; trocar mês ou clicar num dia limpa.
+
+## Abono pecuniário digitado pelo RH (19/12/2026)
+- Campo no **+ Lançar** (`dAbono`) e na **edição do período** (`hedit-abono-*`), além do que já existia na aprovação (modo alterar). Só RH (`_podeAbonoRh`).
+- `ferias.abono_pecuniario` é do **PA inteiro**, não do lançamento: aparece igual na edição de todos os períodos do PA e **não** é zerado ao excluir um lançamento.
+- Fonte única: `_validarAbonoRh(reg, abono, dias, lancIdx)` + `_diasLivresComAbono`. Bloqueia: abono fora de 0–10 (`_MAX_ABONO_PA`, 1/3 de 30) ou férias + abono > dias livres. **Prazo do pedido (15 dias antes do fim do PA) só alerta** — decisão da Dani.
+- Diferença conhecida: a aprovação continua limitando a 1/3 do **saldo** (não de 30).
+- Só grava `abono_pecuniario` quando mudou; sem abono, as regras antigas não mudam. Histórico: `abono_anterior`/`abono_pecuniario` no detalhe de `editado_rh`/`lancado_rh`, exibido na aba Histórico do RH.
+- Testes: `%TEMP%/tab.js` (abono, 15 cenários) e `%TEMP%/fe_an7.js` (janela do setor; env ST, AN, MS, SEG).
