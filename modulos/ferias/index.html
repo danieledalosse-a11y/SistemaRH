@@ -3185,6 +3185,28 @@ function calcSaldo(reg) {
   return reg.totalDias - usado - antecipados - abono;
 }
 
+// ─── Abono pecuniário digitado pelo RH (+ Lançar e edição do período) ───
+// O abono é do PA inteiro (ferias.abono_pecuniario), não de um lançamento.
+const _MAX_ABONO_PA = 10;   // 1/3 de 30 dias (CLT art. 143)
+const _podeAbonoRh = acao => IS_RH && !IS_DIRETORIA && podeAcao('ferias', acao);
+// Dias do PA livres para férias + abono; na edição (lancIdx), devolve os dias do próprio lançamento
+const _diasLivresComAbono = (reg, lancIdx = null) => {
+  const l = lancIdx == null ? null : reg.lancamentos[lancIdx];
+  return calcSaldo(reg) + (reg.abonoPecuniario || 0) + (l ? (l.diasUsadosReal ?? l.dias) : 0);
+};
+// Prazo do pedido é só alerta; limite e saldo bloqueiam. Sem abono, nada muda nas regras atuais.
+function _validarAbonoRh(reg, abono, dias, lancIdx = null) {
+  if (!Number.isInteger(abono) || abono < 0 || abono > _MAX_ABONO_PA) return [{ tipo: 'erro', msg: `Abono inválido. Máximo legal: ${_MAX_ABONO_PA} dias (1/3 das férias).` }];
+  if (!abono) return [];
+  const out = [], livre = _diasLivresComAbono(reg, lancIdx);
+  if ((dias || 0) + abono > livre) out.push({ tipo: 'erro', msg: `Férias (${dias || 0}d) + abono (${abono}d) = ${(dias || 0) + abono}d excedem os ${livre}d disponíveis. Reduza os dias de férias para até ${Math.max(0, livre - abono)}.` });
+  const lim = reg.paFim ? addDays(reg.paFim, -15) : null;
+  if (lim && HOJE > lim) out.push({ tipo: 'aviso', msg: `Prazo do pedido de abono encerrado em ${formatDate(lim)} (15 dias antes do fim do período aquisitivo). Confirme se há pedido por escrito. O lançamento não será impedido.` });
+  return out;
+}
+const _alertasFormHtml = al => al.map(a => `<div class="alerta-form ${a.tipo === 'erro' ? 'erro' : 'aviso'}">${a.msg}</div>`).join('');
+const _lerAbono = id => { const el = document.getElementById(id); return !el ? null : el.validity?.badInput ? NaN : Number(el.value || 0); };   // null = campo não exibido; vazio = 0
+
 function dataLimiteDobra(reg) {
   if (!reg || !reg.paFim) return null;
   return addDays(reg.paFim, 366); // +1 ano + 1 dia (aprox.)
@@ -3909,6 +3931,7 @@ function renderDrawerAuditoria(colab) {
           <div style="padding-bottom:${i < hist.length-1 ? '16' : '4'}px;min-width:0;flex:1;">
             <div style="font-size:13px;font-weight:600;color:var(--text-pri);">${acaoLabel[h.acao] || h.acao}</div>
             ${perStr ? `<div style="font-size:12px;color:var(--text-sec);margin-top:2px;">${perStr}</div>` : ''}
+            ${det.abono_pecuniario != null ? `<div style="font-size:12px;color:#5B21B6;margin-top:2px;">Abono pecuniário: ${det.abono_anterior != null ? det.abono_anterior + 'd → ' : ''}${det.abono_pecuniario}d</div>` : ''}
             ${motivo ? `<div style="font-size:12px;color:#D92D20;margin-top:2px;">Motivo: ${motivo}</div>` : ''}
             <div style="font-size:11px;color:var(--text-ter);margin-top:3px;">${fmtDH(h.criado_em)}${h.usuario ? ' · ' + h.usuario : ''}</div>
           </div>
@@ -4132,11 +4155,13 @@ function renderDrawerHistorico(colab) {
 
       // ── formulário de edição do lançamento (RH apenas)
       const editFormHtml = (admPeriodo && IS_RH && !IS_DIRETORIA) ? `<div class="hist-edit-form" id="hist-edit-${r._sbId}-${lancIdx}" style="display:none;margin-top:8px;">
-        <div class="real-add-grid" style="padding:0 0 6px;grid-template-columns:repeat(3,1fr);">
+        <div class="real-add-grid" style="padding:0 0 6px;grid-template-columns:repeat(4,1fr);">
           <div class="real-add-field"><label class="real-add-label">Início</label><input class="real-add-input" type="date" id="hedit-ini-${r._sbId}-${lancIdx}" oninput="calcFimEditLanc('${r._sbId}',${lancIdx})"></div>
           <div class="real-add-field"><label class="real-add-label">Dias</label><input class="real-add-input" type="number" id="hedit-dias-${r._sbId}-${lancIdx}" min="1" oninput="calcFimEditLanc('${r._sbId}',${lancIdx})"></div>
           <div class="real-add-field"><label class="real-add-label">Fim <span style="font-size:11px;color:var(--text-ter);font-weight:400;">(auto)</span></label><input class="real-add-input" type="date" id="hedit-fim-${r._sbId}-${lancIdx}" readonly style="background:#F9FAFB;color:var(--text-sec);"></div>
+          <div class="real-add-field"><label class="real-add-label">Abono <span style="font-size:11px;color:var(--text-ter);font-weight:400;">(dias · máx. ${_MAX_ABONO_PA})</span></label><input class="real-add-input" type="number" id="hedit-abono-${r._sbId}-${lancIdx}" min="0" max="${_MAX_ABONO_PA}" oninput="calcFimEditLanc('${r._sbId}',${lancIdx})"></div>
         </div>
+        <div id="hedit-alerta-${r._sbId}-${lancIdx}" style="margin-bottom:8px;"></div>
         <div class="real-add-field" style="margin-bottom:8px;"><label class="real-add-label">Observação</label><input class="real-add-input" type="text" id="hedit-nota-${r._sbId}-${lancIdx}" placeholder="observação opcional…" style="width:100%;box-sizing:border-box;"></div>
         <div style="display:flex;justify-content:flex-end;gap:6px;"><button style="padding:5px 12px;font-size:12px;font-family:inherit;cursor:pointer;border:1.5px solid #D0D5DD;border-radius:6px;background:none;color:#374151;" onclick="fecharEditLanc('${r._sbId}',${lancIdx})">Cancelar</button><button style="padding:5px 14px;font-size:12px;font-family:inherit;font-weight:600;cursor:pointer;border:none;border-radius:6px;background:#1849A9;color:#fff;" onclick="salvarEditLanc('${key}','${r._sbId}',${lancIdx})">Salvar</button></div>
       </div>` : '';
@@ -4235,7 +4260,7 @@ function renderDrawerHistorico(colab) {
     const inlineFormHtml = (isActivePa && !excluirPA && saldo > 0) ? `<div id="drawer-inline-form-${r._sbId}" class="drawer-inline-form-wrap" style="display:none;">
       <div class="dform-section" style="margin:0;padding:0;">
         <div class="dform-section-title" style="margin-bottom:8px;">Período de gozo</div>
-        <div class="dform-row" style="margin-bottom:10px;">
+        <div class="dform-row" style="margin-bottom:10px;${_podeAbonoRh('inserir') ? 'grid-template-columns:repeat(3,1fr);' : ''}">
           <div class="dform-field">
             <label class="dform-label">Data de início <span class="req">*</span></label>
             <input type="date" id="dInicio" class="dform-input" oninput="calcDrawerFim()">
@@ -4244,6 +4269,10 @@ function renderDrawerHistorico(colab) {
             <label class="dform-label">Dias <span class="req">*</span> <span class="hint">máx. ${saldo}</span></label>
             <input type="number" id="dDias" class="dform-input" min="1" max="${saldo}" value="${saldo}" oninput="calcDrawerFim()">
           </div>
+          ${_podeAbonoRh('inserir') ? `<div class="dform-field">
+            <label class="dform-label">Abono (dias) <span class="hint">máx. ${_MAX_ABONO_PA}</span></label>
+            <input type="number" id="dAbono" class="dform-input" min="0" max="${_MAX_ABONO_PA}" value="${abonoPec}" oninput="validarDrawerForm()">
+          </div>` : ''}
         </div>
         <div class="dform-result-bar" id="dResultBar">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -4397,9 +4426,13 @@ function validarDrawerForm() {
   const el    = document.getElementById('dAlerta');
   if (!el) return;
 
-  const alertas = _validarPeriodoFerias({ inicio: ini, dias, saldo, nOutros: reg ? reg.lancamentos.length : 0 }, 'rh');
+  // com abono informado, o saldo para férias é o que sobra depois dele
+  const abono = reg ? _lerAbono('dAbono') : null, alAbono = abono == null ? [] : _validarAbonoRh(reg, abono, dias);
+  const abonoErro = alAbono.some(a => a.tipo === 'erro');
+  const saldoFer = abono == null || abonoErro ? saldo : _diasLivresComAbono(reg) - abono;
+  const alertas = [..._validarPeriodoFerias({ inicio: ini, dias, saldo: saldoFer, nOutros: reg ? reg.lancamentos.length : 0 }, 'rh'), ...alAbono];
 
-  el.innerHTML = alertas.map(a => `<div class="alerta-form ${a.tipo === 'erro' ? 'erro' : 'aviso'}">${a.msg}</div>`).join('');
+  el.innerHTML = _alertasFormHtml(alertas);
 }
 
 async function rhCriarNovoPa(key) {
@@ -4528,7 +4561,11 @@ async function confirmarDrawerLancamento() {
   if (!ini || !dias) { toast('Preencha início e número de dias'); return; }
   const saldoDisp = calcSaldo(reg);
   if (saldoDisp <= 0) { toast('Este período aquisitivo não possui saldo disponível.', 'erro'); return; }
-  if (dias > saldoDisp) { toast(`Saldo insuficiente. Disponível: ${saldoDisp} dia${saldoDisp !== 1 ? 's' : ''}.`, 'erro'); return; }
+  const abonoAnt = reg.abonoPecuniario || 0, abono = _lerAbono('dAbono') ?? abonoAnt, mudouAbono = abono !== abonoAnt;
+  const erroAbono = _validarAbonoRh(reg, abono, dias).find(a => a.tipo === 'erro');
+  if (erroAbono) { toast(erroAbono.msg, 'erro'); return; }
+  const saldoFer = _diasLivresComAbono(reg) - abono;
+  if (dias > saldoFer) { toast(`Saldo insuficiente. Disponível: ${saldoFer} dia${saldoFer !== 1 ? 's' : ''}.`, 'erro'); return; }
   const fim  = addDays(ini, dias - 1);
   const dt   = parseInt(document.getElementById('dDiasTrabalhar')?.value) || null;
   const mot = document.getElementById('dMotivo')?.value.trim() || null;
@@ -4551,7 +4588,7 @@ async function confirmarDrawerLancamento() {
     const _flatCompat = _newPerId === 0 ? { periodo1_inicio: ini, periodo1_fim: fim, dias1: dias, nota1: mot || null }
                       : _newPerId === 1 ? { periodo2_inicio: ini, periodo2_fim: fim, dias2: dias, nota2: mot || null }
                       : {};
-    const campo = { periodos: _periosNovos, status: _statusRegistroFerias(_periosNovos, { pedido: _pedidoAbertoFerias(reg.status) }), atualizado_em: new Date().toISOString(), ..._flatCompat };
+    const campo = { periodos: _periosNovos, status: _statusRegistroFerias(_periosNovos, { pedido: _pedidoAbertoFerias(reg.status) }), atualizado_em: new Date().toISOString(), ..._flatCompat, ...(mudouAbono ? { abono_pecuniario: abono } : {}) };
     try {
       await sbPatch('ferias', `id=eq.${reg._sbId}`, campo);
     } catch(e) {
@@ -4561,12 +4598,13 @@ async function confirmarDrawerLancamento() {
     reg._periodos = _periosNovos;
     reg.lancamentos.push({ id: _newPerId, inicio: ini, fim, dias, nota: mot || null });
     reg.status = campo.status;
+    reg.abonoPecuniario = abono;
     await sbPost('ferias_historico', {
       ferias_id: reg._sbId,
       colaborador_id: colab._sbColabId || null,
       acao: 'lancado_rh',
       usuario: JSON.parse(localStorage.getItem('sb_perfil') || '{}').nome || 'RH',
-      detalhe: { inicio: ini, fim, dias, id_periodo: _newPerId, nota: mot || null }
+      detalhe: { inicio: ini, fim, dias, id_periodo: _newPerId, nota: mot || null, ...(mudouAbono ? { abono_anterior: abonoAnt, abono_pecuniario: abono } : {}) }
     }).catch(() => {});
     toast(`✓ Férias lançadas — ${colab.nome}`);
     const _keyParaReabrir = _drawerKey;
@@ -4595,6 +4633,8 @@ function abrirEditLanc(sbId, lancIdx) {
   document.getElementById(`hedit-dias-${sbId}-${lancIdx}`).value = l.dias   || '';
   document.getElementById(`hedit-fim-${sbId}-${lancIdx}`).value  = (l.inicio && l.dias) ? addDays(l.inicio, l.dias - 1) : (l.fim || '');
   document.getElementById(`hedit-nota-${sbId}-${lancIdx}`).value = l.nota   || '';
+  document.getElementById(`hedit-abono-${sbId}-${lancIdx}`).value = reg.abonoPecuniario || 0;
+  calcFimEditLanc(sbId, lancIdx);
   form.style.display = '';
   const notaEl = document.getElementById(`hist-nota-${sbId}-${lancIdx}`);
   if (notaEl) notaEl.style.display = 'none';
@@ -4613,6 +4653,9 @@ function calcFimEditLanc(sbId, lancIdx) {
   if (inicio && dias > 0) {
     document.getElementById(`hedit-fim-${sbId}-${lancIdx}`).value = addDays(inicio, dias - 1);
   }
+  const reg = COLABORADORES.find(c => c.__key === _drawerKey)?.registros.find(r => r._sbId == sbId);
+  const al = document.getElementById(`hedit-alerta-${sbId}-${lancIdx}`);
+  if (reg && al) al.innerHTML = _alertasFormHtml(_validarAbonoRh(reg, _lerAbono(`hedit-abono-${sbId}-${lancIdx}`), dias, lancIdx));
 }
 
 async function salvarEditLanc(chave, sbId, lancIdx) {
@@ -4627,6 +4670,9 @@ async function salvarEditLanc(chave, sbId, lancIdx) {
   const reg = colab.registros.find(r => r._sbId == sbId);
   if (!reg) return;
   const l = reg.lancamentos[lancIdx];
+  const abonoAnt = reg.abonoPecuniario || 0, abono = _lerAbono(`hedit-abono-${sbId}-${lancIdx}`) ?? abonoAnt, mudouAbono = abono !== abonoAnt;
+  const erroAbono = _validarAbonoRh(reg, abono, dias, lancIdx).find(a => a.tipo === 'erro');
+  if (erroAbono) { toast(erroAbono.msg, 'erro'); return; }
   const antigo = `${l.inicio} → ${l.fim} · ${l.dias}d`;
   const novo   = `${inicio} → ${fim} · ${dias}d`;
 
@@ -4648,7 +4694,7 @@ async function salvarEditLanc(chave, sbId, lancIdx) {
   const _flatUpd = _pid === 0 ? { periodo1_inicio: inicio, periodo1_fim: fim, dias1: dias, nota1: nota || null }
                 : _pid === 1 ? { periodo2_inicio: inicio, periodo2_fim: fim, dias2: dias, nota2: nota || null }
                 : {};
-  const payload = { periodos: _periosAtual, ..._flatUpd };
+  const payload = { periodos: _periosAtual, ..._flatUpd, ...(mudouAbono ? { abono_pecuniario: abono } : {}) };
   const n = lancIdx + 1; // mantido para mensagem de auditoria
   payload.atualizado_em = new Date().toISOString();
 
@@ -4662,7 +4708,7 @@ async function salvarEditLanc(chave, sbId, lancIdx) {
       const rows = await sbGet('colaboradores', `id=eq.${colab._sbColabId}&select=historico`);
       const hist = Array.isArray(rows[0]?.historico) ? rows[0].historico : [];
       const perfil = JSON.parse(localStorage.getItem('sb_perfil') || '{}');
-      hist.push({ tipo: 'ferias_periodo_editado', detalhe: `${n}º período: ${antigo} → ${novo}`, data: new Date().toISOString(), usuario: perfil.nome || 'RH' });
+      hist.push({ tipo: 'ferias_periodo_editado', detalhe: `${n}º período: ${antigo} → ${novo}${mudouAbono ? ` · abono pecuniário: ${abonoAnt}d → ${abono}d` : ''}`, data: new Date().toISOString(), usuario: perfil.nome || 'RH' });
       await sbPatch('colaboradores', `id=eq.${colab._sbColabId}`, { historico: hist });
     }
 
@@ -4672,7 +4718,7 @@ async function salvarEditLanc(chave, sbId, lancIdx) {
       colaborador_id: colab._sbColabId || null,
       acao: 'editado_rh',
       usuario: JSON.parse(localStorage.getItem('sb_perfil') || '{}').nome || 'RH',
-      detalhe: { id_periodo: _pid, inicio_anterior: l.inicio, fim_anterior: l.fim, inicio_novo: inicio, fim_novo: fim, dias_novo: dias }
+      detalhe: { id_periodo: _pid, inicio_anterior: l.inicio, fim_anterior: l.fim, inicio_novo: inicio, fim_novo: fim, dias_novo: dias, ...(mudouAbono ? { abono_anterior: abonoAnt, abono_pecuniario: abono } : {}) }
     }).catch(() => {});
 
     // Atualiza modelo em memória
@@ -4681,6 +4727,7 @@ async function salvarEditLanc(chave, sbId, lancIdx) {
     l.fim    = fim;
     l.dias   = dias;
     l.nota   = nota || null;
+    reg.abonoPecuniario = abono;
 
     toast('✓ Período atualizado');
     renderDrawerHistorico(colab);
