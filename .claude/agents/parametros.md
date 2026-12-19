@@ -552,3 +552,8 @@ Coluna `titulo` renderizada com `cursor:pointer; color:var(--blue)` e `onclick="
 |---|---|---|
 | 117 | Cria `param_aviso_home` + RLS base | ✅ executada |
 | 118 | `publico TEXT[]`, `colaboradores_ids INTEGER[]`, recria policies com lógica array | ✅ executada |
+
+## Cargos e CBO — pontos de atenção (19/12/2026)
+- `param_cargo` guarda `cbo_id` **e** `cbo_codigo`: ao alterar, manter os dois iguais (a tela já sincroniza). É separado de `colaboradores.cbo` (ficha), vazio na maioria dos cadastros.
+- Cargo usado em colaborador precisa existir em `param_cargo` com a mesma grafia; a ficha mantém o valor gravado se não existir (ver skill cadastro).
+- **ADIADO pela Dani:** revisar os títulos de `param_cbo`. Divergência já vista: a tabela traz 4110-05 "Assistente administrativo" e 4110-10 "Auxiliar administrativo"; fontes de terceiros indicam 4110-05 = Auxiliar de escritório e 4110-10 = Assistente administrativo. Confirmar em mtecbo.gov.br antes de corrigir. Até lá, escolher pelo código, não pelo título.
