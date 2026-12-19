@@ -281,3 +281,8 @@ function overlayClick(e) {
 ## Workflow de demissão ao salvar a ficha (fix 10/12/2026)
 - Bug desde 5523c21 (03/10/2026): a comparação usava `c.dataDemissao` já sobrescrito com a data nova → a pergunta "Abrir processo de demissão?" nunca aparecia (nem processo de demissão nem devolução de uniforme). Correção: `demAnteriorSalva` capturada ANTES de atualizar `c` e usada no `.then` do PATCH.
 - 12 desligamentos de 02/10 a 09/12/2026 ficaram sem processo (Riberto, Mateus Valerio Fossa, Thalia, Rebeca, Junior Borges, Rodrigo Aparecido Rocha, Kesia, Paulo Sergio Rodrigues, Robson Buzinaro Garcia, Rayssa, Aline Gravena, Douglas Larrara). Retroativos: por decisão da Dani, criados só para Robson Garcia (proc 136), Douglas (137), Rayssa (138 + devolução uniforme 140) e Aline (139), mesmo checklist do código, criado_por "Daniele Dalosse". Os 8 mais antigos NÃO serão criados (tratados fora do sistema).
+
+## Campo Gestor — não apagar ao salvar (19/12/2026)
+- Falha corrigida: a lista usa `param_gestor.apelido` (maiúsculas) e cadastros antigos têm outra grafia ("Juninho"); o select abria vazio e salvar a ficha apagava o gestor (a pessoa sumia da visão do gestor em Férias).
+- `popularSelectGestor` reconhece a grafia (`_normGestor`) e, se o gestor não estiver na lista (ex.: inativo), mantém o valor gravado como opção. Mudança só de grafia não gera movimentação no histórico. A grafia se ajusta na próxima vez que a ficha é salva.
+- **Regra para qualquer select da ficha:** valor gravado fora da lista não pode abrir vazio, porque salvar apaga o dado. O campo **Cargo** reconhece a grafia, mas ainda abre vazio se o cargo não existir em `param_cargo` (proteção oferecida à Dani, sem aprovação ainda).

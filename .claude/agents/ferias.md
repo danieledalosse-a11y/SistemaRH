@@ -5306,3 +5306,10 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - Ao gravar `periodos[]`, preservar as chaves do item (`{ ...p, ... }`) para não perder `abono_ref`.
 - **Textos aprovados pela Dani (19/12/2026):** título só "Abono Pecuniário" (sem "encaminhar ao escritório"); fechamento "Total de colaboradores com abono pecuniário: N" (sem somar dias). Topo e rodapé do relatório: "X lançamento(s) + N com abono pecuniário".
 - No PDF, a coluna Matrícula (`ALL_COLS`) tem 9% e espaçamento reduzido no título para não invadir a coluna Nome; vale para férias, abono e acordos.
+
+## Filtro de gestor do RH na aba Gestor (19/12/2026)
+- Regra: RH filtrando um gestor vê **o mesmo que o gestor vê ao entrar** = equipe direta (`colaboradores.gestor`) + escopo liberado em `param_escopo_ferias`. Vale para cards, lista, atividade recente e as 3 opções do Exportar.
+- `_visivelAoGestor(c, gestor)` é a fonte única do filtro; `_ESCOPOS_FERIAS` é carregado por `_carregarEscoposFerias()` no ramo do RH. As regras espelham o login do gestor em `_carregarEquipeGestor`: **mudou uma, mudar a outra**. Falha ao carregar: avisa e mostra só a equipe direta.
+- `_gestorColabsExport(cargofs, gestorf)` é a equipe usada por PDF, Excel e **Escala por período** (antes a Escala ignorava gestor e cargo). A janela da Escala mostra "Gestor: X · Cargo: Y" (a parte do gestor só para o RH). A busca por nome não entra nos relatórios.
+- Na aba **RH**, o filtro de gestor do Relatório do Mês continua **só com a equipe direta** (intencional).
+- Colaborador faltando na lista de um gestor: conferir primeiro se `colaboradores.gestor` está preenchido.
