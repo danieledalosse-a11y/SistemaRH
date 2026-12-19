@@ -5299,7 +5299,7 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - Testes: `%TEMP%/tab.js` (abono, 15 cenários) e `%TEMP%/fe_an7.js` (janela do setor; env ST, AN, MS, SEG).
 
 ## Abono pecuniário no Relatório do Mês (19/12/2026)
-- Ordem no PDF e no Excel do RH: **Férias → Abono Pecuniário (encaminhar ao escritório) → Acordos (controle interno, não encaminhar)**. A seção só aparece quando há abono no mês e **não tem opção para desmarcar** (decisão da Dani). A pessoa continua na lista de férias só com os dias de descanso.
+- Ordem no PDF e no Excel do RH: **Férias → Abono Pecuniário (vai ao escritório) → Acordos (controle interno, não encaminhar)**. A seção só aparece quando há abono no mês e **não tem opção para desmarcar** (decisão da Dani). No RH, quem tem abono **sai da lista de férias** e aparece só na seção de abono (com as datas e os dias de férias); no Gestor continua na lista. Texto da seção: `_TXT_ABONO_REL` (frase escolhida pela Dani).
 - `_getDadosRelatorio` devolve também `abonos`; os builders recebem por `opts.abonos`. O relatório do **Gestor não passa `abonos`** e ficou idêntico. PJ não entra; só férias aprovadas; respeita os filtros de empresa/setor/gestor.
 - A seção usa `ALL_COLS` (todas as colunas, mesmo que o usuário oculte alguma na lista principal) + Abono + Total.
 - **Cada abono sai em um mês só:** o do período em que o RH o informou, marcado com `abono_ref: true` no item de `ferias.periodos[]` (`_marcarAbonoRef`, chamado na edição, no + Lançar, no Salvar ajuste e na aprovação). Corrigir a quantidade depois não muda o mês; zerar remove a marca. Sem marca, ou com a marca em período excluído: primeiro período do PA (`_lancDoAbono`).

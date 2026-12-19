@@ -8977,8 +8977,8 @@ function _getDadosRelatorio(ov) {
       const lancAbono = _lancDoAbono(reg);
       lans.forEach(l => {
         const base = { nome: c.nome, cargo: c.cargo||'', setor: c.setor||c.unidade||'', empresa: c.empresa||c.unidade||'', matricula: c.matricula||'', inicio: l.inicio, fim: l.fim, dias: l.dias };
-        // Abono vai ao escritório (PJ não): acompanha as férias aprovadas do mês
-        if (l === lancAbono && reg.status === 'Aprovado' && chkAprov && (c.empresa||'').toUpperCase() !== 'PJ') abonos.push({ ...base, abono: reg.abonoPecuniario });
+        // RH: férias com abono saem só na seção de abono (PJ não entra). Gestor (ov): continuam na lista de férias
+        if (!ov && l === lancAbono && reg.status === 'Aprovado' && chkAprov && (c.empresa||'').toUpperCase() !== 'PJ') { abonos.push({ ...base, abono: reg.abonoPecuniario }); return; }
         if (l.diasTrabalhar > 0) {
           // Tipo A — coletado por _getDadosAcordos(); nunca vai à tabela principal
         } else if ((c.empresa||'').toUpperCase() === 'PJ') {
@@ -9006,7 +9006,7 @@ function _getDadosRelatorio(ov) {
         });
       }
       if (chkRisco && isSemAgendado(c)) {
-        if (!linhas.find(x => x.nome === c.nome)) linhas.push({ nome: c.nome, cargo: c.cargo||'', setor: c.setor||c.unidade||'', empresa: c.empresa||c.unidade||'', matricula: c.matricula||'', inicio: '—', fim: '—', dias: '—', status: 'Sem agendamento' });
+        if (![...linhas, ...abonos].find(x => x.nome === c.nome)) linhas.push({ nome: c.nome, cargo: c.cargo||'', setor: c.setor||c.unidade||'', empresa: c.empresa||c.unidade||'', matricula: c.matricula||'', inicio: '—', fim: '—', dias: '—', status: 'Sem agendamento' });
       }
     });
   });
@@ -9196,6 +9196,7 @@ function _fmtData(iso) {
   return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
 }
 
+const _TXT_ABONO_REL = 'Processar as férias no período indicado e pagar também os dias de abono pecuniário informados para cada colaborador.';
 const _ordEmpNome = l => [...l].sort((a, b) => (a.empresa||'').localeCompare(b.empresa||'', 'pt-BR') || (a.nome||'').localeCompare(b.nome||'', 'pt-BR'));
 
 function _buildRelatorioHTML(linhas, mesLabel, opts, acordos) {
@@ -9217,7 +9218,7 @@ function _buildRelatorioHTML(linhas, mesLabel, opts, acordos) {
       td: l => { const c=_corEmpresa(l.empresa); return `<td style="background:${c.bg};color:${c.text};">${l.empresa}</td>`; } },
     { key: 'setor',     label: 'Setor',                 thStyle: '',                  w: '10%',
       td: l => { const c=_corEmpresa(l.empresa); return `<td style="background:${c.bg};color:${c.text};font-weight:600;">${l.setor}</td>`; } },
-    { key: 'matricula', label: 'Matrícula',              thStyle: 'text-align:center;', w: '6%',
+    { key: 'matricula', label: 'Matrícula',              thStyle: 'text-align:center;padding-left:4px;padding-right:4px;letter-spacing:0;', w: '9%',
       td: l => { const c=_corEmpresa(l.empresa); return `<td style="background:${c.bg};color:${c.text};text-align:center;font-weight:700;">${l.matricula}</td>`; } },
     { key: 'nome',      label: 'Nome do Colaborador',   thStyle: '',                  w: '25%',
       td: l => { const c=_corEmpresa(l.empresa); return `<td style="background:${c.bg};color:${c.text};white-space:normal;">${l.nome}</td>`; } },
@@ -9259,8 +9260,8 @@ function _buildRelatorioHTML(linhas, mesLabel, opts, acordos) {
       { label: 'Total<br>(dias)', thStyle: 'text-align:center;', w: '7%', td: l => `<td style="text-align:center;font-weight:700;">${l.dias + l.abono}</td>` }];
     abonosHtml = `
   <div class="abono-banner">
-    <div class="abono-banner-title">Abono Pecuniário — Encaminhar ao escritório</div>
-    <div class="abono-banner-desc">Colaboradores da lista de férias acima que converteram parte das férias em abono pecuniário. Os dias de abono são pagos, não descansados.</div>
+    <div class="abono-banner-title">Abono Pecuniário</div>
+    <div class="abono-banner-desc">${_TXT_ABONO_REL}</div>
   </div>
   <table class="abono-tbl">
     <colgroup>${bCols.map(c => `<col style="width:${Math.round(parseInt(c.w) * 100 / bCols.reduce((t, x) => t + parseInt(x.w), 0))}%">`).join('')}</colgroup>
@@ -9369,7 +9370,7 @@ function _buildRelatorioHTML(linhas, mesLabel, opts, acordos) {
     <div class="rel-icon">📅</div>
     <div>
       <div class="rel-mes">Férias — ${mesLabel}</div>
-      <div class="rel-sub">${sorted.length} lançamento(s) &bull; Gerado em ${gerado}</div>
+      <div class="rel-sub">${sorted.length} lançamento(s)${abonos.length ? ` + ${abonos.length} com abono pecuniário` : ''} &bull; Gerado em ${gerado}</div>
     </div>
   </div>
   <table>
@@ -9381,7 +9382,7 @@ function _buildRelatorioHTML(linhas, mesLabel, opts, acordos) {
   ${acordosHtml}
   </div>
   <div class="rel-footer">
-    <div>FÉRIAS — ${mesLabel.toUpperCase()} &nbsp;|&nbsp; ${sorted.length} lançamento(s)${abonos.length ? ` · ${abonos.length} com abono` : ''}${acordos.length > 0 ? ` · ${acordos.length} acordo(s)` : ''}</div>
+    <div>FÉRIAS — ${mesLabel.toUpperCase()} &nbsp;|&nbsp; ${sorted.length} lançamento(s)${abonos.length ? ` + ${abonos.length} com abono pecuniário` : ''}${acordos.length > 0 ? ` · ${acordos.length} acordo(s)` : ''}</div>
   </div>
   </body></html>`;
 }
@@ -9441,8 +9442,8 @@ function _buildExcelHTML(linhas, mesLabel, opts, acordos) {
       { label: 'Total (dias)', thStyle: THC, td: l => `<td style="text-align:center;font-weight:700;padding:5px 10px;">${l.dias + l.abono}</td>` }];
     abonosXls = `
     <tr><td colspan="${bCols.length}" style="border:none;padding:14px 10px 4px;"></td></tr>
-    <tr><td colspan="${bCols.length}" style="background:#EDE9FE;color:#4C1D95;font-size:12pt;font-weight:900;text-transform:uppercase;padding:8px 10px;border:1.5px solid #C4B5FD;font-family:Arial,sans-serif;">ABONO PECUNIÁRIO — ENCAMINHAR AO ESCRITÓRIO</td></tr>
-    <tr><td colspan="${bCols.length}" style="background:#F5F3FF;color:#4C1D95;font-size:9pt;padding:5px 10px 8px;border:1px solid #C4B5FD;border-top:none;font-family:Arial,sans-serif;">Colaboradores da lista de férias acima que converteram parte das férias em abono pecuniário. ${abonos.length} colaborador(es) · ${abonos.reduce((t, l) => t + l.abono, 0)} dias de abono.</td></tr>
+    <tr><td colspan="${bCols.length}" style="background:#EDE9FE;color:#4C1D95;font-size:12pt;font-weight:900;text-transform:uppercase;padding:8px 10px;border:1.5px solid #C4B5FD;font-family:Arial,sans-serif;">ABONO PECUNIÁRIO</td></tr>
+    <tr><td colspan="${bCols.length}" style="background:#F5F3FF;color:#4C1D95;font-size:9pt;padding:5px 10px 8px;border:1px solid #C4B5FD;border-top:none;font-family:Arial,sans-serif;">${_TXT_ABONO_REL} ${abonos.length} colaborador(es) · ${abonos.reduce((t, l) => t + l.abono, 0)} dias de abono.</td></tr>
     <tr>${bCols.map(c => `<td style="${roxo(c.thStyle)}">${c.label}</td>`).join('')}</tr>
     ${abonos.map(l => { const cor = _corEmpresa(l.empresa); return `<tr>${bCols.map(c => c.td(l, `background:${cor.bg};color:${cor.text};`)).join('')}</tr>`; }).join('')}`;
   }
@@ -9492,7 +9493,7 @@ function _buildExcelHTML(linhas, mesLabel, opts, acordos) {
   <table style="border-collapse:collapse;font-family:Arial,sans-serif;">
     <colgroup>${colgroup}</colgroup>
     <tr><td colspan="${nCols}" style="font-size:18pt;font-weight:900;text-transform:uppercase;letter-spacing:0.05em;padding:12px 10px 4px;border:none;font-family:Arial,sans-serif;">FÉRIAS — ${mesLabel.toUpperCase()}</td></tr>
-    <tr><td colspan="${nCols}" style="font-size:10pt;color:#64748b;padding:0 10px 10px;border:none;font-family:Arial,sans-serif;">${sorted.length} lançamento(s) · Gerado em ${gerado}</td></tr>
+    <tr><td colspan="${nCols}" style="font-size:10pt;color:#64748b;padding:0 10px 10px;border:none;font-family:Arial,sans-serif;">${sorted.length} lançamento(s)${abonos.length ? ` + ${abonos.length} com abono pecuniário` : ''} · Gerado em ${gerado}</td></tr>
     <tr>${thead}</tr>
     ${trs}
     ${abonosXls}
