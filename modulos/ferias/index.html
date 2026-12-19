@@ -3204,6 +3204,18 @@ function _validarAbonoRh(reg, abono, dias, lancIdx = null) {
   if (lim && HOJE > lim) out.push({ tipo: 'aviso', msg: `Prazo do pedido de abono encerrado em ${formatDate(lim)} (15 dias antes do fim do período aquisitivo). Confirme se há pedido por escrito. O lançamento não será impedido.` });
   return out;
 }
+// O abono sai uma única vez no relatório do escritório: no mês do período em que o RH o informou (abono_ref em periodos[]).
+// Depois de informado, corrigir a quantidade não muda o mês. Altera a lista recebida.
+function _marcarAbonoRef(periodos, id, abonoAnt, abono) {
+  if (abono && abonoAnt) return;
+  periodos.forEach((p, i) => { const { abono_ref, ...resto } = p; periodos[i] = abono && p.id === id ? { ...resto, abono_ref: true } : resto; });
+}
+// Sem marca (registros antigos) ou marca em período excluído: primeiro período do PA
+function _lancDoAbono(reg) {
+  if (!reg.abonoPecuniario) return null;
+  const ref = (reg._periodos || []).find(p => p.abono_ref);
+  return (ref && reg.lancamentos.find(l => l.id === ref.id)) || [...reg.lancamentos].sort((a, b) => (a.inicio || '').localeCompare(b.inicio || ''))[0] || null;
+}
 const _alertasFormHtml = al => al.map(a => `<div class="alerta-form ${a.tipo === 'erro' ? 'erro' : 'aviso'}">${a.msg}</div>`).join('');
 const _lerAbono = id => { const el = document.getElementById(id); return !el ? null : el.validity?.badInput ? NaN : Number(el.value || 0); };   // null = campo não exibido; vazio = 0
 
@@ -4584,6 +4596,7 @@ async function confirmarDrawerLancamento() {
     const _newPerId = _periosAtual.length > 0 ? Math.max(..._periosAtual.map(p => p.id ?? 0)) + 1 : 0;
     const novoPeriodo = { id: _newPerId, inicio: ini, fim, dias, nota: mot || null, status: 'aprovado' };
     const _periosNovos = [..._periosAtual, novoPeriodo];
+    if (mudouAbono) _marcarAbonoRef(_periosNovos, _newPerId, abonoAnt, abono);
     // Mantém campos flat p0→periodo1 e p1→periodo2 para compatibilidade
     const _flatCompat = _newPerId === 0 ? { periodo1_inicio: ini, periodo1_fim: fim, dias1: dias, nota1: mot || null }
                       : _newPerId === 1 ? { periodo2_inicio: ini, periodo2_fim: fim, dias2: dias, nota2: mot || null }
@@ -4690,6 +4703,7 @@ async function salvarEditLanc(chave, sbId, lancIdx) {
   if (_perIdx >= 0) {
     _periosAtual[_perIdx] = { ..._periosAtual[_perIdx], inicio, fim, dias, nota: nota || null };
   }
+  if (mudouAbono) _marcarAbonoRef(_periosAtual, _pid, abonoAnt, abono);
   // Mantém campos flat p0/p1 para compatibilidade
   const _flatUpd = _pid === 0 ? { periodo1_inicio: inicio, periodo1_fim: fim, dias1: dias, nota1: nota || null }
                 : _pid === 1 ? { periodo2_inicio: inicio, periodo2_fim: fim, dias2: dias, nota2: nota || null }
@@ -6518,6 +6532,7 @@ async function salvarAjuste() {
   }
   const _solIdxSalv = _periosAlt.findIndex(p => p.status === 'solicitado');
   if (_solIdxSalv >= 0) _periosAlt[_solIdxSalv] = { ..._periosAlt[_solIdxSalv], inicio: ini, fim: fim, dias: dias };
+  if (_solIdxSalv >= 0 && abono !== _origSalv.abono) _marcarAbonoRef(_periosAlt, _periosAlt[_solIdxSalv].id, _origSalv.abono, abono);
 
   try {
     await sbPatch('ferias', `id=eq.${reg._sbId}&status=eq.Pendente`, { periodos: _periosAlt, abono_pecuniario: abono, atualizado_em: new Date().toISOString() });
@@ -6853,6 +6868,7 @@ async function aprovarPendente() {
       const _flatAprov = _newPerId === 0 ? { periodo1_inicio: nl.inicio, periodo1_fim: nl.fim, dias1: nl.dias }
                        : _newPerId === 1 ? { periodo2_inicio: nl.inicio, periodo2_fim: nl.fim, dias2: nl.dias }
                        : {};
+      if (_aprvAbono !== (reg.abonoPecuniario || 0)) _marcarAbonoRef(_periosAprov, _newPerId, reg.abonoPecuniario || 0, _aprvAbono);
       const payload = { status: _statusRegistroFerias(_periosAprov), periodos: _periosAprov, abono_pecuniario: _aprvAbono, atualizado_em: new Date().toISOString(), ..._flatAprov };
       Object.keys(payload).forEach(k => payload[k] === undefined && delete payload[k]);
       // PATCH condicional com atualizado_em para detectar conflito de concorrência
@@ -8949,7 +8965,7 @@ function _getDadosRelatorio(ov) {
   const meses = ['','Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 
   const chkAcordos = ov ? ov.acordos : document.getElementById('relChkAcordos')?.checked ?? true;
-  const linhas = [];
+  const linhas = [], abonos = [];
   (ov ? ov.colabs : COLABORADORES).forEach(c => {
     if (c.ativo === false) return;
     if (empVal  && (c.empresaRegistro||c.unidade||'') !== empVal) return;
@@ -8958,8 +8974,11 @@ function _getDadosRelatorio(ov) {
     const _realizSet = new Set(); // dedup de realizações por saida, escopo por colaborador
     c.registros.forEach(reg => {
       const lans = reg.lancamentos.filter(l => l.inicio >= mesInicio && l.inicio <= mesFim);
+      const lancAbono = _lancDoAbono(reg);
       lans.forEach(l => {
         const base = { nome: c.nome, cargo: c.cargo||'', setor: c.setor||c.unidade||'', empresa: c.empresa||c.unidade||'', matricula: c.matricula||'', inicio: l.inicio, fim: l.fim, dias: l.dias };
+        // Abono vai ao escritório (PJ não): acompanha as férias aprovadas do mês
+        if (l === lancAbono && reg.status === 'Aprovado' && chkAprov && (c.empresa||'').toUpperCase() !== 'PJ') abonos.push({ ...base, abono: reg.abonoPecuniario });
         if (l.diasTrabalhar > 0) {
           // Tipo A — coletado por _getDadosAcordos(); nunca vai à tabela principal
         } else if ((c.empresa||'').toUpperCase() === 'PJ') {
@@ -9001,7 +9020,7 @@ function _getDadosRelatorio(ov) {
     gestVal ? `Gestor: ${gestVal}` : null,
   ].filter(Boolean).join(' · ') || 'Todos';
 
-  return { linhas, acordos, mesLabel: mesVal ? `${meses[mesR]} ${anoR}` : '—', empLabel: filtroLabel };
+  return { linhas, abonos, acordos, mesLabel: mesVal ? `${meses[mesR]} ${anoR}` : '—', empLabel: filtroLabel };
 }
 
 // Mapa de cores por setor — chave em minúsculas sem acento para match tolerante
@@ -9177,6 +9196,8 @@ function _fmtData(iso) {
   return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
 }
 
+const _ordEmpNome = l => [...l].sort((a, b) => (a.empresa||'').localeCompare(b.empresa||'', 'pt-BR') || (a.nome||'').localeCompare(b.nome||'', 'pt-BR'));
+
 function _buildRelatorioHTML(linhas, mesLabel, opts, acordos) {
   opts = opts || {};
   acordos = acordos || [];
@@ -9228,6 +9249,26 @@ function _buildRelatorioHTML(linhas, mesLabel, opts, acordos) {
     trs += `<tr>${cols.map(c => c.td(l)).join('')}</tr>`;
   });
 
+
+  // ── Seção de abono pecuniário (só no relatório do RH; antes dos acordos) ──
+  const abonos = _ordEmpNome(opts.abonos || []);
+  let abonosHtml = '';
+  if (abonos.length) {
+    const bCols = [...ALL_COLS.map(c => c.key === 'dias' ? { ...c, label: 'Férias<br>(dias)', w: '7%' } : c.key === 'nome' ? { ...c, w: '22%' } : c),
+      { label: 'Abono<br>(dias)', thStyle: 'text-align:center;', w: '7%', td: l => `<td style="text-align:center;background:#EDE9FE;color:#4C1D95;font-weight:700;">${l.abono}</td>` },
+      { label: 'Total<br>(dias)', thStyle: 'text-align:center;', w: '7%', td: l => `<td style="text-align:center;font-weight:700;">${l.dias + l.abono}</td>` }];
+    abonosHtml = `
+  <div class="abono-banner">
+    <div class="abono-banner-title">Abono Pecuniário — Encaminhar ao escritório</div>
+    <div class="abono-banner-desc">Colaboradores da lista de férias acima que converteram parte das férias em abono pecuniário. Os dias de abono são pagos, não descansados.</div>
+  </div>
+  <table class="abono-tbl">
+    <colgroup>${bCols.map(c => `<col style="width:${Math.round(parseInt(c.w) * 100 / bCols.reduce((t, x) => t + parseInt(x.w), 0))}%">`).join('')}</colgroup>
+    <thead><tr>${bCols.map(c => `<th${c.thStyle ? ` style="${c.thStyle}"` : ''}>${c.label}</th>`).join('')}</tr></thead>
+    <tbody>${abonos.map(l => `<tr>${bCols.map(c => c.td(l)).join('')}</tr>`).join('')}</tbody>
+  </table>
+  <div class="abono-footer">${abonos.length} colaborador(es) com abono &bull; ${abonos.reduce((t, l) => t + l.abono, 0)} dias de abono</div>`;
+  }
 
   // ── Seção de acordos ──
   let acordosHtml = '';
@@ -9286,6 +9327,11 @@ function _buildRelatorioHTML(linhas, mesLabel, opts, acordos) {
     td:last-child { border-right: none; }
     tr.emp-sep td { background: #f1f5f9; color: #334155; font-size: 10px; font-weight: 700; letter-spacing: 0.05em; padding: 5px 10px; border-bottom: 1px solid #cbd5e1; border-right: none; }
     .rel-footer { position: fixed; bottom: 8mm; left: 12mm; right: 12mm; display: flex; align-items: center; justify-content: space-between; font-size: 9px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 5px; }
+    .abono-banner { margin:22px 0 10px; padding:10px 14px; background:#F5F3FF; border:1.5px solid #C4B5FD; border-radius:6px; color:#4C1D95; page-break-after:avoid; }
+    .abono-banner-title { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; }
+    .abono-banner-desc { font-size:10px; margin-top:3px; line-height:1.5; }
+    .abono-tbl thead tr { background:#5B21B6; } .abono-tbl th { line-height:1.25; white-space:normal; }
+    .abono-footer { margin-top:6px; font-size:10px; color:#5B21B6; font-weight:700; text-align:right; }
     .acordo-banner { display:flex; align-items:flex-start; gap:10px; margin:22px 0 10px; padding:10px 14px; background:#FEF3C7; border:1.5px solid #FCD34D; border-radius:6px; }
     .acordo-banner-icon { font-size:16px; line-height:1.4; flex-shrink:0; color:#D97706; }
     .acordo-banner-title { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#78350F; }
@@ -9331,10 +9377,11 @@ function _buildRelatorioHTML(linhas, mesLabel, opts, acordos) {
     <thead><tr>${thead}</tr></thead>
     <tbody>${trs}</tbody>
   </table>
+  ${abonosHtml}
   ${acordosHtml}
   </div>
   <div class="rel-footer">
-    <div>FÉRIAS — ${mesLabel.toUpperCase()} &nbsp;|&nbsp; ${sorted.length} lançamento(s)${acordos.length > 0 ? ` · ${acordos.length} acordo(s)` : ''}</div>
+    <div>FÉRIAS — ${mesLabel.toUpperCase()} &nbsp;|&nbsp; ${sorted.length} lançamento(s)${abonos.length ? ` · ${abonos.length} com abono` : ''}${acordos.length > 0 ? ` · ${acordos.length} acordo(s)` : ''}</div>
   </div>
   </body></html>`;
 }
@@ -9384,6 +9431,22 @@ function _buildExcelHTML(linhas, mesLabel, opts, acordos) {
   const thead = cols.map(c => `<td style="${c.thStyle}">${c.label}</td>`).join('');
   const colgroup = cols.map(c => `<col style="mso-width-source:userset;width:${c.w}pt">`).join('');
 
+  // ── Seção de abono pecuniário no Excel (só no relatório do RH; antes dos acordos) ──
+  const abonos = _ordEmpNome(opts.abonos || []);
+  let abonosXls = '';
+  if (abonos.length) {
+    const roxo = st => st.replace('#1e3a5f', '#5B21B6').replace('#16304f', '#4C1D95');
+    const bCols = [...ALL_COLS.map(c => c.key === 'dias' ? { ...c, label: 'Férias (dias)' } : c),
+      { label: 'Abono (dias)', thStyle: THC, td: l => `<td style="text-align:center;background:#EDE9FE;color:#4C1D95;font-weight:700;padding:5px 10px;">${l.abono}</td>` },
+      { label: 'Total (dias)', thStyle: THC, td: l => `<td style="text-align:center;font-weight:700;padding:5px 10px;">${l.dias + l.abono}</td>` }];
+    abonosXls = `
+    <tr><td colspan="${bCols.length}" style="border:none;padding:14px 10px 4px;"></td></tr>
+    <tr><td colspan="${bCols.length}" style="background:#EDE9FE;color:#4C1D95;font-size:12pt;font-weight:900;text-transform:uppercase;padding:8px 10px;border:1.5px solid #C4B5FD;font-family:Arial,sans-serif;">ABONO PECUNIÁRIO — ENCAMINHAR AO ESCRITÓRIO</td></tr>
+    <tr><td colspan="${bCols.length}" style="background:#F5F3FF;color:#4C1D95;font-size:9pt;padding:5px 10px 8px;border:1px solid #C4B5FD;border-top:none;font-family:Arial,sans-serif;">Colaboradores da lista de férias acima que converteram parte das férias em abono pecuniário. ${abonos.length} colaborador(es) · ${abonos.reduce((t, l) => t + l.abono, 0)} dias de abono.</td></tr>
+    <tr>${bCols.map(c => `<td style="${roxo(c.thStyle)}">${c.label}</td>`).join('')}</tr>
+    ${abonos.map(l => { const cor = _corEmpresa(l.empresa); return `<tr>${bCols.map(c => c.td(l, `background:${cor.bg};color:${cor.text};`)).join('')}</tr>`; }).join('')}`;
+  }
+
   // ── Seção de acordos no Excel ──
   let acordosXls = '';
   if (acordos.length > 0) {
@@ -9432,14 +9495,15 @@ function _buildExcelHTML(linhas, mesLabel, opts, acordos) {
     <tr><td colspan="${nCols}" style="font-size:10pt;color:#64748b;padding:0 10px 10px;border:none;font-family:Arial,sans-serif;">${sorted.length} lançamento(s) · Gerado em ${gerado}</td></tr>
     <tr>${thead}</tr>
     ${trs}
+    ${abonosXls}
     ${acordosXls}
   </table>
   </body></html>`;
 }
 
 function exportarRelatorioExcel() {
-  const { linhas, acordos, mesLabel } = _getDadosRelatorio();
-  const xls = _buildExcelHTML(linhas, mesLabel, {}, acordos);
+  const { linhas, abonos, acordos, mesLabel } = _getDadosRelatorio();
+  const xls = _buildExcelHTML(linhas, mesLabel, { abonos }, acordos);
   const blob = new Blob(['﻿' + xls], { type: 'application/vnd.ms-excel;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -9449,8 +9513,8 @@ function exportarRelatorioExcel() {
 }
 
 function exportarRelatorioPDF() {
-  const { linhas, acordos, mesLabel } = _getDadosRelatorio();
-  const html = _buildRelatorioHTML(linhas, mesLabel, {}, acordos);
+  const { linhas, abonos, acordos, mesLabel } = _getDadosRelatorio();
+  const html = _buildRelatorioHTML(linhas, mesLabel, { abonos }, acordos);
   const w = window.open('', '_blank');
   w.document.write(html);
   w.document.close();
