@@ -9995,6 +9995,33 @@ function processGestorFerias(rows) {
   return { periodos, lancamentos };
 }
 
+// RH na aba Gestor: o filtro mostra o que o gestor vê ao entrar = equipe direta + escopo de férias liberado em Parâmetros.
+// Mesmas regras do login do gestor em _carregarEquipeGestor; mudou lá, mudar aqui.
+let _ESCOPOS_FERIAS = {};   // apelido normalizado → escopos ativos
+async function _carregarEscoposFerias() {
+  try {
+    const [escopos, gestores] = await Promise.all([
+      sbGet('param_escopo_ferias', 'ativo=eq.true&select=gestor_id,tipo,valor,gestor_ref_id'),
+      sbGet('param_gestor', 'select=id,nome,apelido'),
+    ]);
+    const nomes = new Map(gestores.map(g => [g.id, normGestor(g.apelido || g.nome)]));
+    _ESCOPOS_FERIAS = {};
+    escopos.forEach(e => (_ESCOPOS_FERIAS[nomes.get(e.gestor_id)] ||= []).push({ ...e, ref: nomes.get(e.gestor_ref_id) }));
+  } catch (e) {
+    _ESCOPOS_FERIAS = {};
+    toast('Não foi possível carregar as equipes liberadas aos gestores. O filtro por gestor mostrará só a equipe direta.', 'aviso');
+  }
+}
+function _visivelAoGestor(c, gestor) {
+  const g = normGestor(gestor);
+  if (!g || normGestor(c.gestor) === g) return true;
+  return (_ESCOPOS_FERIAS[g] || []).some(e =>
+    e.tipo === 'todos' ||
+    (e.tipo === 'gestor' && !!e.ref && normGestor(c.gestor) === e.ref) ||
+    (e.tipo === 'setor' && !!e.valor && (c.setor || '').toLowerCase().endsWith(e.valor.toLowerCase())) ||
+    (e.tipo === 'empresa_atuacao' && !!e.valor && normGestor((c.empresa_atuacao || '').replace(/^\d+\s*[-–]\s*/, '')) === normGestor(e.valor)));
+}
+
 async function _carregarEquipeGestor(gestor_id, cfg = {}) {
   if (!cfg.skipGestorUI) setGestorMsg('Carregando equipe...');
   const _colSelect = 'select=id,nome,cargo,setor,data_admissao,gestor,empresa_registro,foto_url,tipo_vinculo,empresa_atuacao';
@@ -10012,8 +10039,8 @@ async function _carregarEquipeGestor(gestor_id, cfg = {}) {
   } else {
     // RH/admin: sem restrição de equipe
     GESTOR_APELIDO = null;
-    _baseColabs = (await sbGet('colaboradores', `ativo=eq.true&${_colSelect}&order=nome`))
-      .filter(_isCLT);
+    const [rows] = await Promise.all([sbGet('colaboradores', `ativo=eq.true&${_colSelect}&order=nome`), _carregarEscoposFerias()]);
+    _baseColabs = rows.filter(_isCLT);
   }
 
   // Escopo adicional de gestão de férias (param_escopo_ferias)
@@ -10533,7 +10560,7 @@ function _rhAtivAbrirModal(feriasId) {
 // ── Thin wrappers (mantêm compatibilidade com chamadas existentes) ────────────
 function renderGestorAtividade() {
   const filtroGestor = normGestor(document.getElementById('gestorFiltroGestor')?.value || '');
-  const colabsFiltrados = filtroGestor ? GESTOR_COLABS.filter(c => normGestor(c.gestor) === filtroGestor) : GESTOR_COLABS;
+  const colabsFiltrados = GESTOR_COLABS.filter(c => _visivelAoGestor(c, filtroGestor));
   const idsPermitidos = new Set(colabsFiltrados.map(c => String(c.id)));
   const colabMap = new Map(GESTOR_COLABS.map(c => [String(c.id), c]));
 
@@ -11926,7 +11953,7 @@ function gdashCalNav(dir) {
 
 // Equipe das três opções do Exportar: respeita os filtros de cargo e gestor da tela
 function _gestorColabsExport(cargofs, gestorf) {
-  return GESTOR_COLABS.filter(c => (!cargofs.length || cargofs.includes(c.cargo)) && (!gestorf || normGestor(c.gestor) === normGestor(gestorf)));
+  return GESTOR_COLABS.filter(c => (!cargofs.length || cargofs.includes(c.cargo)) && _visivelAoGestor(c, gestorf));
 }
 const _gestorFiltrosExport = () => ({ cargofs: MS_INSTANCES['gestorFiltroCargo2']?.getValues() || [], gestorf: document.getElementById('gestorFiltroGestor')?.value || '' });
 
@@ -12701,7 +12728,7 @@ function renderGestorAtencao() {
   const filtroGestor = document.getElementById('gestorFiltroGestor')?.value || '';
   if (busca) colabs = colabs.filter(c => c.nome.toLowerCase().includes(busca));
   if (filtroCargos.length) colabs = colabs.filter(c => filtroCargos.includes(c.cargo));
-  if (filtroGestor) colabs = colabs.filter(c => normGestor(c.gestor) === normGestor(filtroGestor));
+  if (filtroGestor) colabs = colabs.filter(c => _visivelAoGestor(c, filtroGestor));
 
   // Atualiza cards e atividade recente com base na lista filtrada
   renderGestorAlerts(colabs);
