@@ -2188,6 +2188,7 @@
   <div class="modal-rel-box">
     <div class="modal-rel-title">Escala de férias por período</div>
     <div class="modal-rel-sub">Colaboradores da equipe com férias aprovadas no mês selecionado</div>
+    <div id="escalaGestorFiltros" hidden style="margin-bottom:12px;font-size:13px;font-weight:600;color:var(--text);"></div>
     <div class="rel-field">
       <label>Mês de referência</label>
       <input type="month" id="escalaGestorMes">
@@ -11923,6 +11924,12 @@ function gdashCalNav(dir) {
   if (_gdashCalMonth > 11) { _gdashCalMonth = 0;  _gdashCalYear++; }
 }
 
+// Equipe das três opções do Exportar: respeita os filtros de cargo e gestor da tela
+function _gestorColabsExport(cargofs, gestorf) {
+  return GESTOR_COLABS.filter(c => (!cargofs.length || cargofs.includes(c.cargo)) && (!gestorf || normGestor(c.gestor) === normGestor(gestorf)));
+}
+const _gestorFiltrosExport = () => ({ cargofs: MS_INSTANCES['gestorFiltroCargo2']?.getValues() || [], gestorf: document.getElementById('gestorFiltroGestor')?.value || '' });
+
 function gestorExportarPDF() {
   const hoje = new Date().toISOString().slice(0,10);
   const cargofs = MS_INSTANCES['gestorFiltroCargo2']?.getValues() || [];
@@ -11951,11 +11958,7 @@ function gestorExportarPDF() {
   if (!GESTOR_COLABS.length) { toast('Dados da equipe não carregados. Aguarde e tente novamente.', 'aviso'); return; }
 
   const linhas = [];
-  GESTOR_COLABS.filter(c => {
-    if (cargofs.length && !cargofs.includes(c.cargo)) return false;
-    if (gestorf && normGestor(c.gestor) !== normGestor(gestorf)) return false;
-    return true;
-  }).sort((a,b) => (a.setor||'').localeCompare(b.setor||'','pt-BR') || a.nome.localeCompare(b.nome,'pt-BR')).forEach(c => {
+  _gestorColabsExport(cargofs, gestorf).sort((a,b) => (a.setor||'').localeCompare(b.setor||'','pt-BR') || a.nome.localeCompare(b.nome,'pt-BR')).forEach(c => {
     // Lógica de PA exclusiva do relatório — não altera gestorPeriodoAtivo
     // Prioridade: PA com gozo aprovado/agendado ainda pendente (fim >= hoje)
     // Se múltiplos PAs com gozo pendente, escolhe o com início mais iminente (determinístico)
@@ -12158,11 +12161,7 @@ function gestorExportarExcel() {
 async function _gestorExportarExcelXlsx(hoje, cargofs, gestorf, gerado, dataLabel, _saldoCor) {
 
   const linhas = [];
-  GESTOR_COLABS.filter(c => {
-    if (cargofs.length && !cargofs.includes(c.cargo)) return false;
-    if (gestorf && normGestor(c.gestor) !== normGestor(gestorf)) return false;
-    return true;
-  }).sort((a,b) => (a.setor||'').localeCompare(b.setor||'','pt-BR') || a.nome.localeCompare(b.nome,'pt-BR')).forEach(c => {
+  _gestorColabsExport(cargofs, gestorf).sort((a,b) => (a.setor||'').localeCompare(b.setor||'','pt-BR') || a.nome.localeCompare(b.nome,'pt-BR')).forEach(c => {
     // Lógica de PA exclusiva do relatório — não altera gestorPeriodoAtivo
     const _stRelXls = s => ['aprovado','agendado'].includes((s||'').toLowerCase());
     const todosPAXls = GESTOR_PERIODOS.filter(p => p.colaborador_id === c.id)
@@ -12377,6 +12376,12 @@ function abrirEscalaGestor() {
     const hoje = new Date();
     inp.value = `${hoje.getFullYear()}-${String(hoje.getMonth()+1).padStart(2,'0')}`;
   }
+  // Mostra de quem é o relatório (mesmos filtros da tela)
+  const { cargofs, gestorf } = _gestorFiltrosExport(), filtros = document.getElementById('escalaGestorFiltros');
+  if (filtros) {
+    filtros.textContent = [!GESTOR_APELIDO && `Gestor: ${gestorf || 'Todos'}`, cargofs.length && `Cargo: ${cargofs.join(', ')}`].filter(Boolean).join(' · ');
+    filtros.hidden = !filtros.textContent;
+  }
   document.getElementById('modalEscalaGestor')?.classList.add('open');
 }
 
@@ -12393,7 +12398,11 @@ function _getDadosEscalaGestor() {
   if (!GESTOR_COLABS.length) { toast('Dados da equipe não carregados. Aguarde e tente novamente.', 'aviso'); return null; }
   const antC = COLABORADORES, antT = TODOS_REGISTROS;
   let equipe;
-  try { supabaseParaModelo(GESTOR_FERIAS_ROWS, GESTOR_COLABS); equipe = COLABORADORES; }
+  try {
+    const { cargofs, gestorf } = _gestorFiltrosExport();
+    const colabs = _gestorColabsExport(cargofs, gestorf), ids = new Set(colabs.map(c => c.id));
+    supabaseParaModelo(GESTOR_FERIAS_ROWS.filter(f => ids.has(f.colaborador_id)), colabs); equipe = COLABORADORES;
+  }
   finally { COLABORADORES = antC; TODOS_REGISTROS = antT; }
   return _getDadosRelatorio({ colabs: equipe, mes: mesVal, aprov: true, pend: true, risco: false, acordos: true });
 }
