@@ -5313,3 +5313,9 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - `_gestorColabsExport(cargofs, gestorf)` é a equipe usada por PDF, Excel e **Escala por período** (antes a Escala ignorava gestor e cargo). A janela da Escala mostra "Gestor: X · Cargo: Y" (a parte do gestor só para o RH). A busca por nome não entra nos relatórios.
 - Na aba **RH**, o filtro de gestor do Relatório do Mês continua **só com a equipe direta** (intencional).
 - Colaborador faltando na lista de um gestor: conferir primeiro se `colaboradores.gestor` está preenchido.
+
+## Janela do setor (Diretoria, `_dv.soMes`) — funções enxutas (21/12/2026)
+- Em `_dvRenderConcentracao`, com `_dv.soMes && mes`: os chips de Função (`funcsV`) mostram só funções com algum lançamento (aprovado ou pendente) no mês; a função selecionada (`nav.f`) fica sempre visível. Ordem: nível (crítico/atenção) primeiro, depois nome (`nvF` = `nivelSel(Lde(...))`).
+- Fora do soMes (Gestor/RH/visão geral) `funcsV = funcs` — comportamento idêntico ao anterior.
+- Removido o texto `dsm-fz` "+ N funções sem ninguém de férias (lista)"; o título "Cobertura por função" mostra contador `X de Y funções com férias em <mês>`.
+- Objetivo (Dani): caber na tela sem rolar; não listar funções vazias.
