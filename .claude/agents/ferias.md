@@ -5333,3 +5333,18 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - Exceção aprovada: Ecommerce rosa forte #E75480 (no relatório Compras e Ecommerce são ambos #FFB6C1).
 - Visibilidade de cores claras: anel de fundo branco + contornos #D0D5DD (r 95.5 e 64.5); legenda `.dan-lr i` e barrinha `u s` com borda inset fina.
 - Gráfico "Por Setor" segue com cores de situação (azul/laranja/vermelho).
+
+## Painel Diretoria — seletor "Analisar função" (21/12/2026)
+- Funções globais `_danFnAbrir/_danFnFechar/_danFnToggle/_danFnBusca/_danFnAplicar/_danFnPop` (antes de `_dirAn`). Rascunho em `_dirAn.fnTmp`; só `Aplicar` grava `_dirAn.fn` e re-renderiza (`_dirRenderAnual`).
+- Opções em `_dirAn.__fnOps` ({f,n,fer}): "Com férias nos próximos 4 meses" (mesma regra do gráfico: só aprovadas via `_danL`) primeiro, depois "Demais funções".
+- Layout: título + ×, busca, etiquetas com "Limpar tudo" (link, só com seleção), linha inteira clicável "N pessoas", rodapé só "Aplicar (N)". Fecha com ×, Esc ou clique fora (listener global em document). Lista `max-height:min(260px, calc(100vh - 360px))`.
+- Gráfico: nome da função inteiro (quebra linha). Barra escondida atrás do popup NÃO é bug (ex.: Ajudante de Expedição, Douglas fev/27).
+
+## Painel Diretoria — modal "Riscos para a operação" (21/12/2026)
+- `_dirAbrirAlertas('graves')` → `_dirRiscosHtml()` (outros tipos: pendentes/únicos seguem `_dirAlertaLinha`).
+- Uma linha por `titulo` (setor · função), mostra o pior período (nível, depois % ) + "+N período(s)"; ordem: nível desc, início asc. Filtro `_dirRkFlt` (0 Todos / 2 Críticos / 1 Atenção) filtra os alertas antes de agrupar; resumo do topo sempre total.
+- Clique na linha abre detalhe inline (`.rk-r.open`): cada pessoa UMA vez (dedup por chave do Map `pessoas`), ordem de início, nome curto (1º + último, title case; completo no title), datas ao lado, bolinha na cor do pior período para quem está nele; demais períodos numa frase "Também em atenção de…" + link "Abrir calendário ›" (`_dirAbrirEquipe(setor, ano, mes)`).
+- Mockups rejeitados: timeline de 6 meses por setor (poluído). Dani quer lista mínima.
+
+## Pendente (Dani decidir)
+- Filtro topo Empresa/Setor (MultiSelect compartilhado com outras telas): trocar Empresa por Unidade? aplicar novo modelo só na Diretoria?
