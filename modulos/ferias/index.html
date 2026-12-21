@@ -1460,6 +1460,16 @@
   .dsm-q2 .dpx-bl > div:not(.dpx-bl-t) { display:inline-flex; width:calc(50% - 4px); box-sizing:border-box; vertical-align:top; } .dsm-q2 .dpx-bl { font-size:12px; } .dsm-q2 .dpx-p { gap:7px; padding:5px 4px; } .dsm-q2 .dpx-av { width:26px; height:26px; font-size:10px; flex:none; }
   .dsm-q2 .dpx-p > div { min-width:0; } .dsm-q2 .dpx-p b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px; } .dsm-q2 .dpx-p small { display:none; } .dsm-q2 .dpx-tg { font-size:11px; padding:1px 7px; white-space:nowrap; }
   @media (max-width:900px) { .dsm-cols { grid-template-columns:1fr; } }
+  .rk-sm { display:flex; align-items:center; gap:6px; flex-wrap:wrap; color:#4A5872; font-size:13px; margin-bottom:10px; } .rk-sm b.cr { color:#D92D20; } .rk-sm b.at { color:#DC6803; }
+  .rk-sg { margin-left:auto; display:flex; background:#F2F4F7; border-radius:999px; padding:3px; } .rk-sg span { padding:4px 12px; border-radius:999px; font-size:12px; font-weight:600; color:#4A5872; cursor:pointer; } .rk-sg span.on { background:#0F1E3A; color:#fff; }
+  .rk-r { border-top:1px solid #F0F2F5; } .rk-l { display:grid; grid-template-columns:10px minmax(0,1fr) 112px 104px 14px; gap:12px; align-items:center; padding:11px 8px; border-radius:8px; cursor:pointer; } .rk-l:hover { background:#F5F8FC; } .rk-l:hover .a { color:#1E5FD8; }
+  .rk-l > i { width:9px; height:9px; border-radius:50%; } .rk-l > i.cr { background:#E5484D; } .rk-l > i.at { background:#F5A524; }
+  .rk-l .w { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#4A5872; font-size:13px; } .rk-l .w b { color:#0F1E3A; } .rk-l .d { color:#344054; white-space:nowrap; font-size:12.5px; } .rk-l .d small { display:block; color:#98A2B3; font-size:11px; }
+  .rk-l .q { text-align:right; font-weight:700; white-space:nowrap; font-size:12.5px; } .rk-l .q.cr { color:#B42318; } .rk-l .q.at { color:#B54708; } .rk-l .a { color:#C0C8D4; font-size:17px; font-weight:700; transition:transform .15s; }
+  .rk-r.open .rk-l .a { transform:rotate(90deg); color:#1E5FD8; } .rk-r.open .rk-l { background:#F5F8FC; } .rk-dt { display:none; padding:4px 8px 12px 30px; } .rk-r.open .rk-dt { display:block; }
+  .rk-pd { margin-top:8px; } .rk-pt { font-size:12px; color:#4A5872; margin-bottom:4px; } .rk-pt b.cr { color:#B42318; } .rk-pt b.at { color:#B54708; }
+  .rk-ps { display:flex; justify-content:space-between; gap:10px; padding:3px 0; font-size:12.5px; color:#0F1E3A; border-bottom:1px dashed #EEF2F6; } .rk-ps small { color:#6B7A93; white-space:nowrap; }
+  .rk-cal { display:inline-block; margin-top:10px; font-size:12px; font-weight:600; color:#1E5FD8; cursor:pointer; } .rk-cal:hover { text-decoration:underline; } .rk-ft { margin-top:10px; font-size:11.5px; color:#98A2B3; text-align:center; }
   .dan-fn { position:relative; } .dan-fn-b { border:1px dashed #B9CCEB; background:#F7FAFF; color:#1E5FD8; border-radius:999px; padding:4px 12px; font-weight:600; font-size:12px; cursor:pointer; white-space:nowrap; }
   .dan-fn-dd { display:none; position:absolute; right:0; top:34px; width:340px; background:#fff; border:1px solid #E2E8F0; border-radius:12px; box-shadow:0 16px 36px rgba(16,24,40,.18); z-index:30; overflow:hidden; } .dan-fn.open .dan-fn-dd { display:flex; flex-direction:column; }
   .dan-fn-dd .hd { display:flex; align-items:center; justify-content:space-between; padding:10px 12px 6px; } .dan-fn-dd .hd b { font-size:13.5px; color:#0F1E3A; } .dan-fn-dd .x { border:0; background:none; font-size:18px; color:#667085; cursor:pointer; line-height:1; } .dan-fn-dd .x:hover { color:#B42318; }
@@ -15715,7 +15725,26 @@ function _dirRenderRiscos(cfg = {}) {
     ${pends.length ? `<button class="dpx-mais" style="display:block" onclick="_dirAbrirAlertas('pendentes')">⏳ ${pends.length} ${pends.length === 1 ? 'solicitação pendente aumenta' : 'solicitações pendentes aumentam'} o risco se ${pends.length === 1 ? 'aprovada' : 'aprovadas'}</button>` : ''}`;
 }
 
+// Riscos para a operação (Diretoria): uma linha por função (pior período), filtro Todos/Críticos/Atenção, clique abre quem está fora na própria linha
+let _dirRkFlt = 0;
+function _dirRiscosHtml() {
+  const graves = _dirAlertas.filter(a => a.nivel > 0), nc = graves.filter(a => a.nivel === 2).length, na = graves.length - nc;
+  const G = {}; graves.filter(a => !_dirRkFlt || a.nivel === _dirRkFlt).forEach(a => (G[a.titulo] ||= []).push(a));
+  const qtd = a => (a.tipo === 'pendente' ? a.escopo : a.tipo) === 'duplas' ? `${a.pico} de ${a.n} duplas a menos` : `${a.pico} de ${a.n} fora`;
+  const per = a => a.ini === a.fim ? 'em ' + _dirFmtD(a.ini) : `${_dirFmtD(a.ini)} a ${_dirFmtD(a.fim)}`;
+  const linhas = Object.entries(G).map(([t, als]) => { als.sort((x, y) => x.ini.localeCompare(y.ini)); const pv = als.reduce((m, a) => a.nivel > m.nivel || (a.nivel === m.nivel && a.pico / a.n > m.pico / m.n) ? a : m);
+    return { t, als, pv, ini: als[0].ini }; }).sort((x, y) => y.pv.nivel - x.pv.nivel || x.ini.localeCompare(y.ini));
+  const det = x => x.als.map(a => { const ps = [...a.pessoas.values()].sort((p, q) => p.l.inicio.localeCompare(q.l.inicio));
+      return `<div class="rk-pd"><div class="rk-pt"><b class="${a.nivel === 2 ? 'cr' : 'at'}">${a.nivel === 2 ? 'Crítico' : 'Atenção'}</b> ${per(a)} · ${qtd(a)}</div>${ps.map(({ c, l }) => `<div class="rk-ps"><span>${_dvEsc(c.nome || '')}</span><small>${_dirFmtD(l.inicio)} a ${_dirFmtD(l.fim)}${l.aprovado ? '' : ' · aguardando'}</small></div>`).join('')}</div>`; }).join('')
+    + `<a class="rk-cal" onclick="event.stopPropagation();_dirAbrirEquipe(${_dvEsc(JSON.stringify(x.pv.setor))},${+x.pv.ini.slice(0, 4)},${+x.pv.ini.slice(5, 7) - 1})">Abrir calendário do setor ›</a>`;
+  const row = x => { const nv = x.pv.nivel === 2 ? 'cr' : 'at', [st, ...fn] = x.t.split(' · '), out = x.als.length - 1;
+    return `<div class="rk-r" onclick="this.classList.toggle('open')"><div class="rk-l"><i class="${nv}"></i><div class="w"><b>${_dvEsc(st)}</b>${fn.length ? ' · ' + _dvEsc(fn.join(' · ')) : ''}</div><div class="d">${per(x.pv)}${out ? `<small>+${out} ${out === 1 ? 'período' : 'períodos'}</small>` : ''}</div><div class="q ${nv}">${qtd(x.pv)}</div><span class="a">›</span></div><div class="rk-dt">${det(x)}</div></div>`; };
+  const seg = [[0, 'Todos'], [2, 'Críticos'], [1, 'Atenção']].map(([v, r]) => `<span class="${_dirRkFlt === v ? 'on' : ''}" onclick="_dirRkFlt=${v};document.getElementById('drawerGenericBody').innerHTML=_dirRiscosHtml()">${r}</span>`).join('');
+  return `<div class="rk"><div class="rk-sm"><b class="cr">${nc} ${nc === 1 ? 'crítico' : 'críticos'}</b> · <b class="at">${na} em atenção</b> · próximos 6 meses<div class="rk-sg">${seg}</div></div>
+    ${linhas.length ? linhas.map(row).join('') : '<div class="dpx-vazio">Nenhum risco neste filtro.</div>'}<div class="rk-ft">Clique na linha para ver quem está fora</div></div>`;
+}
 function _dirAbrirAlertas(tipo) {
+  if (tipo === 'graves') { _dirRkFlt = 0; return abrirDrawerGenerico('🚨 Riscos para a operação', _dirRiscosHtml()); }
   const lista = _dirAlertas.filter(a => tipo === 'unicos' ? a.tipo === 'unico' : tipo === 'pendentes' ? a.tipo === 'pendente' : a.nivel > 0);
   abrirDrawerGenerico(tipo === 'unicos' ? 'Funções sem substituto' : tipo === 'pendentes' ? 'Solicitações aguardando aprovação' : 'Riscos para a operação',
     lista.map(_dirAlertaLinha).join(''));
