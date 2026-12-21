@@ -383,11 +383,32 @@ function renderCarreira() {
 }
 
 /* ── Financeiro ── */
+// Vale-Alimentação atual (só CLT ativo; regra em vale-alimentacao/va-calc.js). Carrega uma vez e re-renderiza.
+let _vaParams = null;
+function _vaHtml() {
+  if (_vaParams === null) {
+    _vaParams = [];
+    sbGet('/rest/v1/param_vale_alimentacao?select=valor,vigencia_inicio,vigencia_fim&order=vigencia_inicio.desc')
+      .then(r => { _vaParams = Array.isArray(r) ? r : []; if (_vaParams.length) renderFinanceiro(); }).catch(() => {});
+    return '';
+  }
+  const vig = typeof VA !== 'undefined' && _colab && !_colab.data_demissao && VA.recebe(_colab) ? VA.valorVigente(_vaParams) : null;
+  if (!vig) return '';
+  const v = Number(vig.valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const desde = vig.vigencia_inicio.split('-').reverse().join('/');
+  return `<div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border:1px solid #D1FADF;background:#F6FEF9;border-radius:10px;margin-bottom:14px;">
+    <span style="font-size:20px">🍽️</span>
+    <div><div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#027A48">Vale-Alimentação</div>
+    <div style="font-size:15px;font-weight:700;color:#1a2233">${v} <span style="font-size:12px;font-weight:500;color:#6C7589">por mês · valor vigente desde ${desde}</span></div></div>
+  </div>`;
+}
+
 function renderFinanceiro() {
   const el = document.getElementById('financeiroContent');
+  const vaHtml = _vaHtml();
 
   if (!_historicoRemuneracao.length) {
-    el.innerHTML = `<div class="empty-state"><p>Nenhum reajuste salarial registrado.</p></div>`;
+    el.innerHTML = vaHtml + `<div class="empty-state"><p>Nenhum reajuste salarial registrado.</p></div>`;
     return;
   }
 
@@ -409,7 +430,7 @@ function renderFinanceiro() {
     return { border: '#667085', bg: '#F9FAFB', txt: '#344054' };
   }
 
-  el.innerHTML = `<div class="fin-list">${_historicoRemuneracao.map(h => {
+  el.innerHTML = vaHtml + `<div class="fin-list">${_historicoRemuneracao.map(h => {
     const novo     = fBRL(h.salario_novo);
     const ant      = fBRL(h.salario_anterior);
     const aplicado = !!(h.aplicado_em || h.data_vigencia <= hoje);

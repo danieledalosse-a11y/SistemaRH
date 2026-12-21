@@ -978,6 +978,7 @@ const CATS = {
     table: 'param_bonus_indicacao',
     noAtivo: true,
     noOrdem: true,
+    vigencia: true,
     orderBy: 'vigencia_inicio.desc',
     cols:  ['valor','vigencia_inicio','vigencia_fim'],
     fields: [
@@ -985,6 +986,25 @@ const CATS = {
       { key: 'vigencia_inicio', label: 'Vigência — Início',  type: 'date',   width: 2, required: true },
       { key: 'vigencia_fim',    label: 'Vigência — Fim',     type: 'date',   width: 2 },
       { key: 'observacao',      label: 'Observação',         type: 'text',   placeholder: 'Ex: Reajuste aprovado em reunião de julho/2026', width: 6 },
+    ],
+    headers: ['Valor', 'Vigência — Início', 'Vigência — Fim', 'Situação', ''],
+  },
+  vale_alimentacao: {
+    label: 'Vale-Alimentação', section: 'Benefícios', sectionOrder: 5.5, order: 1,
+    icon: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/>',
+    desc:  'Valor mensal do Vale-Alimentação (só CLT; aprendiz e PJ não recebem). O valor por dia é o mensal ÷ 30. Ao cadastrar um novo valor, o anterior é encerrado automaticamente na véspera — o histórico não é apagado.',
+    table: 'param_vale_alimentacao',
+    noAtivo: true,
+    noOrdem: true,
+    vigencia: true,
+    encerraAnterior: true,
+    orderBy: 'vigencia_inicio.desc',
+    cols:  ['valor','vigencia_inicio','vigencia_fim'],
+    fields: [
+      { key: 'valor',           label: 'Valor mensal (R$)',  type: 'number', placeholder: 'Ex: 700.00', step: '0.01', width: 2, required: true },
+      { key: 'vigencia_inicio', label: 'Vigência — Início',  type: 'date',   width: 2, required: true },
+      { key: 'vigencia_fim',    label: 'Vigência — Fim',     type: 'date',   width: 2 },
+      { key: 'observacao',      label: 'Observação',         type: 'text',   placeholder: 'Ex: Reajuste aprovado pela diretoria', width: 6 },
     ],
     headers: ['Valor', 'Vigência — Início', 'Vigência — Fim', 'Situação', ''],
   },
@@ -1682,7 +1702,7 @@ function renderTabela(rows) {
     html += `<tr>`;
     if (currentCat !== 'cbo' && !cat.noOrdem) html += `<td class="col-ordem">${row.ordem ?? '—'}</td>`;
 
-    if (currentCat === 'bonus_indicacao') {
+    if (cat.vigencia) {
       html += `<td style="font-weight:700;font-variant-numeric:tabular-nums">R$ ${parseFloat(row.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>`;
       html += `<td>${row.vigencia_inicio ? fmtDate(row.vigencia_inicio + 'T00:00:00') : '—'}</td>`;
       html += `<td>${row.vigencia_fim ? fmtDate(row.vigencia_fim + 'T00:00:00') : '<span style="color:var(--green);font-size:12px;font-weight:600">Atual</span>'}</td>`;
@@ -1788,8 +1808,8 @@ function abrirModal(row) {
   let titleLabel;
   if (!row) {
     titleLabel = 'Novo Item';
-  } else if (currentCat === 'bonus_indicacao') {
-    const vFmt = row.valor != null ? `R$ ${parseFloat(row.valor).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}` : 'Bônus';
+  } else if (cat.vigencia) {
+    const vFmt = row.valor != null ? `R$ ${parseFloat(row.valor).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}` : cat.label;
     titleLabel = vFmt;
   } else {
     titleLabel = row.nome || row.titulo || row.descricao || row.razao_social || gestoresMap[row.gestor_id] || 'Item';
@@ -1846,10 +1866,10 @@ function abrirModal(row) {
   const proximaOrdem = row ? null : (allRows.length ? Math.max(...allRows.map(r => r.ordem || 0)) + 1 : 1);
 
   let html = '';
-  if (currentCat === 'bonus_indicacao') html += '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px 16px;">';
+  if (cat.vigencia) html += '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px 16px;">';
   cat.fields.forEach(f => {
     const val = row ? (row[f.key] ?? '') : (f.key === 'ordem' ? proximaOrdem : '');
-    const colSpan = (currentCat === 'bonus_indicacao' && f.width >= 4) ? 'grid-column:1/-1;' : '';
+    const colSpan = (cat.vigencia && f.width >= 4) ? 'grid-column:1/-1;' : '';
     const fieldStyle = colSpan ? ` style="${colSpan}"` : '';
     if (f.type === 'select' && f.source === 'empresas') {
       const opts = Object.entries(empresasMap).map(([k,v]) =>
@@ -1953,7 +1973,7 @@ function abrirModal(row) {
       </div>`;
     }
   });
-  if (currentCat === 'bonus_indicacao') html += '</div>';
+  if (cat.vigencia) html += '</div>';
 
   // aviso_home: field-audit é injetado ao final por _avisoHomeInicializarDestinatarios
   if (row && currentCat !== 'aviso_home') {
@@ -2299,10 +2319,17 @@ async function salvar() {
     if (body.tipo !== 'todos' && body.tipo !== 'gestor' && !body.valor) { showToast('Selecione o valor do escopo.', 'error'); return; }
   }
 
-  // bonus_indicacao: valor é float; vigencia_fim vazio → null
-  if (currentCat === 'bonus_indicacao') {
+  // Categorias com vigência (bônus de indicação, vale-alimentação): valor é float; vigencia_fim vazio → null
+  let _vigAnterior = null;
+  if (cat.vigencia) {
     body.valor = body.valor !== '' && body.valor != null ? parseFloat(body.valor) : null;
     if (!body.vigencia_fim) body.vigencia_fim = null;
+    if (cat.encerraAnterior && body.vigencia_fim && body.vigencia_inicio && body.vigencia_fim < body.vigencia_inicio) { showToast('A vigência — fim não pode ser antes do início.', 'error'); return; }
+    // Novo valor encerra o vigente na véspera do novo início (histórico preservado)
+    if (cat.encerraAnterior && !editingId && !body.vigencia_fim && body.vigencia_inicio) {
+      _vigAnterior = allRows.find(r => !r.vigencia_fim) || null;
+      if (_vigAnterior && body.vigencia_inicio <= _vigAnterior.vigencia_inicio) { showToast('O novo valor precisa começar depois do início do valor atual.', 'error'); return; }
+    }
   }
 
   // aviso_home: lê destinatários do seletor multi-perfil + colaboradores; data_fim vazio → null
@@ -2361,6 +2388,12 @@ async function salvar() {
       const criado = await sbPost(cat.table, body);
       const novoId = Array.isArray(criado) ? criado[0]?.id : criado?.id;
       if (novoId) await registrarAudit('criado', novoId, null);
+      if (_vigAnterior) {
+        const _d = new Date(body.vigencia_inicio + 'T12:00:00'); _d.setDate(_d.getDate() - 1);
+        const _fim = _d.toISOString().slice(0, 10);
+        await sbPatch(cat.table, _vigAnterior.id, { vigencia_fim: _fim, alterado_por: _nome, updated_at: new Date().toISOString() });
+        await registrarAudit('editado', _vigAnterior.id, `Vigência — Fim: "" → "${_fim}" (substituído pelo novo valor)`);
+      }
       showToast('Registro criado com sucesso!', 'success');
     }
     fecharModal(true);

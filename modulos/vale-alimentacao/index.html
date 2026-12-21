@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vale-Alimentação — Sistema RH</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Segoe UI', Arial, sans-serif; background: #F1F4F8; color: #1a2233; font-size: 13px; }
+  .topbar { background: #0F1B2D; color: #fff; padding: 12px 24px; display: flex; align-items: center; gap: 10px; }
+  .topbar a { color: #fff; text-decoration: none; font-weight: 700; }
+  .topbar .sep { color: #64748B; } .topbar .mod { color: #C9D6EA; font-weight: 600; }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 24px 16px 60px; }
+  .win { background: #fff; border: 1px solid #E2E8F0; border-radius: 14px; box-shadow: 0 4px 20px rgba(15,23,42,.08); overflow: hidden; }
+  .wh { padding: 16px 20px; border-bottom: 1px solid #EEF2F6; }
+  .wh h1 { margin: 0; font-size: 18px; }
+  .sub { color: #6C7589; font-size: 12px; }
+  .wb { padding: 16px 20px; }
+  .bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .bar input { padding: 7px 10px; border: 1.5px solid #C0C8D4; border-radius: 8px; font: inherit; }
+  .btn { padding: 7px 12px; border-radius: 8px; border: 1.5px solid #CBD5E1; background: #fff; font: inherit; font-weight: 600; cursor: pointer; color: #344054; }
+  .grp { display: flex; align-items: center; gap: 8px; margin: 20px 0 8px; font-size: 14px; font-weight: 700; }
+  .grp .n { color: #6C7589; font-weight: 500; font-size: 12px; }
+  .chip { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 700; }
+  .adm { background: #EFF8FF; color: #175CD3; } .dem { background: #FEF3F2; color: #B42318; }
+  .emp { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #4B5565; background: #F8FAFC; border: 1px solid #EEF2F6; border-radius: 6px; padding: 5px 10px; margin: 10px 0 6px; }
+  .row { display: grid; grid-template-columns: 1.7fr 1.3fr 0.9fr; gap: 10px; align-items: center; padding: 9px 12px; border: 1px solid #EEF2F6; border-radius: 8px; margin-bottom: 6px; }
+  .row b { display: block; } .calc { font-size: 12px; color: #4B5565; } .calc small { color: #6C7589; font-size: 11px; }
+  .val { text-align: right; font-weight: 700; font-size: 14px; white-space: nowrap; }
+  .empty { color: #6C7589; font-style: italic; padding: 6px 12px; }
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #F8FAFC; border-top: 1px solid #EEF2F6; padding: 14px 20px; }
+  .foot .t { font-size: 12px; color: #4B5565; } .foot .t b { font-size: 17px; color: #1a2233; }
+  .warn { font-size: 12px; color: #7A2E0E; background: #FFFAEB; border: 1px solid #FEDF89; border-radius: 8px; padding: 8px 12px; margin-top: 16px; }
+  .erro { font-size: 13px; color: #B42318; background: #FEF3F2; border: 1px solid #FECDCA; border-radius: 8px; padding: 10px 12px; margin-top: 12px; }
+  @media (max-width: 640px) { .row { grid-template-columns: 1fr; } .val { text-align: left; } }
+</style>
+</head>
+<body>
+<div class="topbar"><a href="../../index.html">Sistema RH</a><span class="sep">/</span><span class="mod">🍽️ Vale-Alimentação</span></div>
+<div class="wrap">
+  <div class="win">
+    <div class="wh">
+      <h1>🍽️ Vale-Alimentação — conferência do mês</h1>
+      <div class="sub">Admissões e demissões do mês trabalhado, com o valor proporcional de cada uma.</div>
+    </div>
+    <div class="wb">
+      <div class="bar">
+        <label>Mês trabalhado <input type="month" id="vaMes" onchange="carregar()"></label>
+        <span class="sub" id="vaValor"></span>
+        <span style="flex:1"></span>
+        <button class="btn" onclick="exportarExcel()">📄 Excel</button>
+      </div>
+      <div id="vaLista"><div class="empty">Carregando...</div></div>
+      <div class="warn">⚠ Quem for admitido ou desligado depois da data da compra aparece aqui assim que o cadastro for atualizado. Gere a conferência de novo antes de comprar.</div>
+    </div>
+    <div class="foot">
+      <div class="t">Total do mês<br><b id="vaTotal">—</b></div>
+      <div class="t" style="text-align:right" id="vaComp"></div>
+    </div>
+  </div>
+</div>
+
+<script src="va-calc.js"></script>
+<script>
+const SB_URL = 'https://rujtbxwssiofiialnbbg.supabase.co';
+const SB_KEY = 'sb_publishable_V4jUw9qvHjN9LvncGunqNQ_o_dj0RdH';
+let SB_HEADERS = {}, _dados = null;
+const fmt = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const fData = iso => iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const NOMES_MES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const mesLabel = m => `${NOMES_MES[Number(m.slice(5, 7)) - 1]}/${m.slice(0, 4)}`;
+
+// Acesso: só RH e Admin (gestor e diretoria voltam para a Home)
+(function () {
+  try {
+    const s = JSON.parse(localStorage.getItem('sb_session') || 'null');
+    const p = JSON.parse(localStorage.getItem('sb_perfil') || '{}');
+    if (!s || !s.access_token) { location.href = '../../login.html'; return; }
+    if (!['admin', 'rh'].includes((p.perfil || '').toLowerCase())) { location.href = '../../index.html'; return; }
+    SB_HEADERS = { apikey: SB_KEY, Authorization: 'Bearer ' + s.access_token };
+  } catch (_) { location.href = '../../login.html'; }
+})();
+
+async function _refresh() {
+  try {
+    const s = JSON.parse(localStorage.getItem('sb_session') || '{}');
+    if (!s.refresh_token) return false;
+    const r = await fetch(`${SB_URL}/auth/v1/token?grant_type=refresh_token`, { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: s.refresh_token }) });
+    if (!r.ok) return false;
+    const d = await r.json();
+    localStorage.setItem('sb_session', JSON.stringify({ ...s, access_token: d.access_token, refresh_token: d.refresh_token || s.refresh_token, expires_at: Date.now() + (d.expires_in || 3600) * 1000 }));
+    SB_HEADERS.Authorization = 'Bearer ' + d.access_token;
+    return true;
+  } catch (_) { return false; }
+}
+async function sbGet(path) {
+  let r = await fetch(SB_URL + path, { headers: SB_HEADERS });
+  if (r.status === 401 && await _refresh()) r = await fetch(SB_URL + path, { headers: SB_HEADERS });
+  if (r.status === 401) { location.href = '../../login.html'; return []; }
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+function renderConferencia(d, mes) {
+  const linha = (l, tipo) => {
+    const data = tipo === 'dem'
+      ? `Demissão ${fData(l.data_demissao)}${l.admNoMes ? ` <small>· admissão ${fData(l.data_admissao)}</small>` : ''}`
+      : `Admissão ${fData(l.data_admissao)}`;
+    const conta = l.dias >= 30 ? '30 dias · valor integral' : `${l.dias} dias × ${fmt(d.valor)} ÷ 30`;
+    return `<div class="row"><div><b>${esc(l.nome)}</b><span class="calc"><small>${esc([l.matricula && 'Mat. ' + l.matricula, l.cargo, l.setor].filter(Boolean).join(' · '))}</small></span></div>
+      <div class="calc">${data}<br><small>${conta}</small></div><div class="val">${fmt(l.valor)}</div></div>`;
+  };
+  const grupo = (lista, tipo, titulo) => {
+    let h = `<div class="grp"><span class="chip ${tipo}">${titulo}</span><span class="n">${lista.length}</span></div>`;
+    if (!lista.length) return h + '<div class="empty">Nenhuma no mês</div>';
+    let emp = null;
+    lista.forEach(l => { if (l.empresa_registro !== emp) { emp = l.empresa_registro; h += `<div class="emp">${esc(emp || 'Sem empresa')}</div>`; } h += linha(l, tipo); });
+    return h;
+  };
+  if (!d.vig) return `<div class="erro">Não há valor de Vale-Alimentação cadastrado para ${mesLabel(mes)}. Cadastre em Parâmetros Gerais → Benefícios → Vale-Alimentação.</div>`;
+  return grupo(d.admissoes, 'adm', 'Admissões — proporcional') + grupo(d.demissoes, 'dem', 'Demissões — proporcional');
+}
+
+async function carregar() {
+  const mes = document.getElementById('vaMes').value;
+  if (!mes) return;
+  const lista = document.getElementById('vaLista');
+  lista.innerHTML = '<div class="empty">Carregando...</div>';
+  try {
+    const ini = mes + '-01', fim = `${mes}-${String(VA.ultimoDia(mes)).padStart(2, '0')}`;
+    const [params, colabs] = await Promise.all([
+      sbGet('/rest/v1/param_vale_alimentacao?select=valor,vigencia_inicio,vigencia_fim&order=vigencia_inicio.desc'),
+      sbGet(`/rest/v1/colaboradores?select=id,matricula,nome,cargo,setor,empresa_registro,tipo_vinculo,tipo_contrato,data_admissao,data_demissao&data_admissao=lte.${fim}&or=(data_demissao.is.null,data_demissao.gte.${ini})&order=nome`),
+    ]);
+    _dados = { mes, ...VA.conferencia(colabs, params, mes) };
+    document.getElementById('vaValor').textContent = _dados.vig ? `Valor vigente ${fmt(_dados.valor)} · conta: valor ÷ 30 × dias` : '';
+    lista.innerHTML = renderConferencia(_dados, mes);
+    document.getElementById('vaTotal').textContent = _dados.vig ? fmt(_dados.total) : '—';
+    document.getElementById('vaComp').innerHTML = _dados.vig ? `${_dados.qtd} colaboradores CLT<br>${_dados.integrais} com valor integral, sem movimentação` : '';
+  } catch (e) {
+    _dados = null;
+    lista.innerHTML = '<div class="erro">Não foi possível carregar os dados. Verifique a conexão e tente novamente.</div>';
+  }
+}
+
+function exportarExcel() {
+  if (!_dados || !_dados.vig) return;
+  const TH = 'background:#1e3a5f;color:#fff;font-weight:700;padding:6px 8px;border:1px solid #16304f;';
+  const linhas = (lista, tipo) => lista.map(l => `<tr><td>${tipo}</td><td>${esc(l.empresa_registro)}</td><td>${esc(l.matricula)}</td><td>${esc(l.nome)}</td><td>${esc(l.cargo)}</td><td>${esc(l.setor)}</td><td>${fData(l.data_admissao)}</td><td>${fData(l.data_demissao)}</td><td style="text-align:center">${l.dias}</td><td style="mso-number-format:'\\#\\,\\#\\#0\\.00'">${l.valor.toFixed(2).replace('.', ',')}</td></tr>`).join('');
+  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body><table style="font-family:Arial;border-collapse:collapse">
+    <tr><td colspan="10" style="font-size:16pt;font-weight:700">VALE-ALIMENTAÇÃO — ${mesLabel(_dados.mes).toUpperCase()}</td></tr>
+    <tr><td colspan="10">Valor vigente ${fmt(_dados.valor)} · conta: valor ÷ 30 × dias · Gerado em ${new Date().toLocaleDateString('pt-BR')}</td></tr>
+    <tr>${['Movimentação','Empresa de registro','Matrícula','Nome','Cargo','Setor','Admissão','Demissão','Dias','Valor (R$)'].map(h => `<td style="${TH}">${h}</td>`).join('')}</tr>
+    ${linhas(_dados.admissoes, 'Admissão')}${linhas(_dados.demissoes, 'Demissão')}
+    <tr><td colspan="10"></td></tr>
+    <tr><td colspan="9" style="font-weight:700">Total do mês (${_dados.qtd} colaboradores CLT, ${_dados.integrais} com valor integral)</td><td style="font-weight:700">${fmt(_dados.total)}</td></tr>
+  </table></body></html>`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8;' }));
+  a.download = `Vale_Alimentacao_${_dados.mes}.xls`;
+  a.click(); URL.revokeObjectURL(a.href);
+}
+
+// Abre no mês atual (a compra do dia 28 é do próprio mês trabalhado)
+(function () {
+  const m = new Date();
+  document.getElementById('vaMes').value = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`;
+  if (SB_HEADERS.Authorization) carregar();
+})();
+</script>
+</body>
+</html>
