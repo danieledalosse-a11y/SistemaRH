@@ -46,6 +46,14 @@
   .foot .t { font-size: 12px; color: #4B5565; } .foot .t b { font-size: 17px; color: #1a2233; }
   .warn { font-size: 12px; color: #7A2E0E; background: #FFFAEB; border: 1px solid #FEDF89; border-radius: 8px; padding: 8px 12px; margin-top: 16px; }
   .erro { font-size: 13px; color: #B42318; background: #FEF3F2; border: 1px solid #FECDCA; border-radius: 8px; padding: 10px 12px; margin-top: 12px; }
+  @media print {
+    @page { size: A4 landscape; margin: 10mm; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { background: #fff; font-size: 11px; } .topbar, .btn, .warn, .cb:not([class*="on-"]) { display: none !important; }
+    .wrap { max-width: none; padding: 0; } .win { border: 0; box-shadow: none; } .wh, .wb { padding: 0 0 8px; }
+    .bar input { border: 0; padding: 0; font-weight: 700; } table.t { min-width: 0; } tr { page-break-inside: avoid; }
+    .cb { border: 0; background: none !important; }
+  }
   @media (max-width: 640px) { .res { min-width: 0; width: 100%; } }
 </style>
 </head>
@@ -62,6 +70,7 @@
         <label>Mês trabalhado <input type="month" id="vaMes" onchange="carregar()"></label>
         <span class="sub" id="vaValor"></span>
         <span style="flex:1"></span>
+        <button class="btn" onclick="window.print()" title="Imprimir ou salvar em PDF">🖨️ Imprimir / Salvar PDF</button>
         <button class="btn" onclick="exportarExcel()">📄 Excel</button>
       </div>
       <div id="vaLista"><div class="empty">Carregando...</div></div>
@@ -119,7 +128,7 @@ const corEmp = e => COR_EMP[String(e || '').toLowerCase()] || '#F5F5F5';
 const txtEmp = e => String(e || '').toLowerCase() === 'red' ? '#fff' : '#000';
 const soma = l => l.reduce((t, x) => t + x.valor, 0);
 // Colunas: demissões não mostram a admissão (não entra na conta), exceto observação quando foi no mesmo mês
-const COLS = dem => ['Empresa', 'Matrícula', 'Nome do colaborador', 'Cargo', 'Setor', dem ? 'Demissão' : 'Admissão', 'Dias', 'Valor', 'Compra'];
+const COLS = dem => ['Empresa', 'Matrícula', 'Nome do colaborador', 'Cargo', dem ? 'Demissão' : 'Admissão', 'Dias', 'Valor', 'Compra'];
 // Tela: sem Setor (fica só no Excel); larguras fixas para as duas tabelas alinharem
 const COLW_T = ['9%', '7%', '27%', '17%', '9%', '5%', '9%', '17%'];
 const ST_LBL = { pendente: 'Pendente', comprado: '✅ Comprado', nao_comprar: '🚫 Não comprar' };
@@ -148,7 +157,7 @@ function renderConferencia(d, mes) {
       <td class="c">${dem ? `<b>${fData(l.data_demissao)}</b>` : fData(l.data_admissao)}</td><td class="c"><span class="dias" title="${esc(contaTxt(l, d.valor))}">${l.dias}</span>${obs}</td><td class="r"><b>${fmt(l.valor)}</b></td><td class="c cpc">${sel}</td></tr>`;
   };
   const sec = (t, cls, l, dem) => `<div class="sec-h ${cls}"><span>${t}</span><span>${l.length} · ${fmt(somaComp(l))}</span></div>
-    <div class="tw"><table class="t ${cls}"><colgroup>${COLW_T.map(w => `<col style="width:${w}">`).join('')}</colgroup><thead><tr>${COLS(dem).filter(h => h !== 'Setor').map(h => `<th class="${['Matrícula', 'Admissão', 'Demissão', 'Dias'].includes(h) ? 'c' : h === 'Valor' ? 'r' : ''}">${h}</th>`).join('')}</tr></thead>
+    <div class="tw"><table class="t ${cls}"><colgroup>${COLW_T.map(w => `<col style="width:${w}">`).join('')}</colgroup><thead><tr>${COLS(dem).map(h => `<th class="${['Matrícula', 'Admissão', 'Demissão', 'Dias'].includes(h) ? 'c' : h === 'Valor' ? 'r' : ''}">${h}</th>`).join('')}</tr></thead>
     <tbody>${l.length ? l.map(x => linha(x, dem)).join('') : '<tr><td colspan="8" class="empty">Nenhuma no mês</td></tr>'}</tbody></table></div>`;
   const t = totais(d);
   const resumo = `<table class="res">
@@ -215,26 +224,26 @@ function exportarExcel() {
     const linhas = l.map(x => {
       const c = `background:${corEmp(x.empresa_registro)};color:${txtEmp(x.empresa_registro)};`;
       const obs = dem && x.admNoMes ? ` (admitido em ${fData(x.data_admissao)})` : '';
-      return `<tr><td style="${TD}${c}">${esc(x.empresa_registro)}</td><td style="${TD}${c}text-align:center;font-weight:700">${esc(x.matricula)}</td><td style="${TD}${c}">${esc(x.nome)}</td><td style="${TD}">${esc(x.cargo)}</td><td style="${TD}">${esc(x.setor)}</td>
+      return `<tr><td style="${TD}${c}">${esc(x.empresa_registro)}</td><td style="${TD}${c}text-align:center;font-weight:700">${esc(x.matricula)}</td><td style="${TD}${c}">${esc(x.nome)}</td><td style="${TD}">${esc(x.cargo)}</td>
         <td style="${TD}text-align:center;${dem ? 'font-weight:700' : ''}">${fData(dem ? x.data_demissao : x.data_admissao)}</td><td style="${TD}text-align:center">${x.dias}${obs}</td><td style="${TD}text-align:right;${NUM}">${x.valor.toFixed(2).replace('.', ',')}</td><td style="${TD}text-align:center">${compraTxt(x)}</td></tr>`;
-    }).join('') || `<tr><td colspan="9" style="${TD}font-style:italic;color:#64748b">Nenhuma no mês</td></tr>`;
-    return `<tr><td colspan="9" style="height:10px"></td></tr>
-      <tr><td colspan="9" style="background:${bg};color:${fg};font-weight:900;font-size:12pt;padding:7px 8px;border:1.5px solid ${bd};font-family:Arial">${t} (${l.length})</td></tr>
+    }).join('') || `<tr><td colspan="8" style="${TD}font-style:italic;color:#64748b">Nenhuma no mês</td></tr>`;
+    return `<tr><td colspan="8" style="height:10px"></td></tr>
+      <tr><td colspan="8" style="background:${bg};color:${fg};font-weight:900;font-size:12pt;padding:7px 8px;border:1.5px solid ${bd};font-family:Arial">${t} (${l.length})</td></tr>
       <tr>${cols.map(h => `<td style="${TH(fg)}${['Matrícula', 'Admissão', 'Demissão', 'Dias'].includes(h) ? 'text-align:center;' : h === 'Valor' ? 'text-align:right;' : ''}">${h}${h === 'Valor' ? ' (R$)' : ''}</td>`).join('')}</tr>
       ${linhas}
-      <tr><td colspan="7" style="text-align:right;font-weight:700;padding:5px 8px;color:${fg};${F}">Subtotal (sem "Não comprar")</td><td style="font-weight:700;text-align:right;padding:5px 8px;color:${fg};border-top:1.5px solid ${bd};${F}">${fmt(somaComp(l))}</td><td></td></tr>`;
+      <tr><td colspan="6" style="text-align:right;font-weight:700;padding:5px 8px;color:${fg};${F}">Subtotal (sem "Não comprar")</td><td style="font-weight:700;text-align:right;padding:5px 8px;color:${fg};border-top:1.5px solid ${bd};${F}">${fmt(somaComp(l))}</td><td></td></tr>`;
   };
   const RS = `padding:5px 8px;border:1px solid #cbd5e1;${F}`;
   const t = totais(d);
-  const rl = (t, q, v, tot) => `<tr><td colspan="6" style="${RS}${tot ? 'font-weight:900;background:#F1F5F9' : ''}">${t}</td><td style="${RS}text-align:center;${tot ? 'font-weight:900;background:#F1F5F9' : ''}">${q}</td><td style="${RS}text-align:right;${tot ? 'font-weight:900;background:#F1F5F9' : ''}">${fmt(v)}</td><td></td></tr>`;
+  const rl = (t, q, v, tot) => `<tr><td colspan="5" style="${RS}${tot ? 'font-weight:900;background:#F1F5F9' : ''}">${t}</td><td style="${RS}text-align:center;${tot ? 'font-weight:900;background:#F1F5F9' : ''}">${q}</td><td style="${RS}text-align:right;${tot ? 'font-weight:900;background:#F1F5F9' : ''}">${fmt(v)}</td><td></td></tr>`;
   const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body>
-  <table style="border-collapse:collapse"><colgroup><col width="110"><col width="70"><col width="320"><col width="190"><col width="120"><col width="90"><col width="70"><col width="100"><col width="170"></colgroup>
-    <tr><td colspan="9" style="font-size:16pt;font-weight:900;font-family:Arial;padding:6px 8px">VALE-ALIMENTAÇÃO — ${mesLabel(d.mes).toUpperCase()}</td></tr>
-    <tr><td colspan="9" style="font-size:10pt;color:#64748b;font-family:Arial;padding:0 8px 6px">Valor vigente ${fmt(d.valor)} · conta: valor ÷ 30 × dias · Gerado em ${new Date().toLocaleDateString('pt-BR')}</td></tr>
+  <table style="border-collapse:collapse"><colgroup><col width="110"><col width="70"><col width="320"><col width="190"><col width="90"><col width="70"><col width="100"><col width="170"></colgroup>
+    <tr><td colspan="8" style="font-size:16pt;font-weight:900;font-family:Arial;padding:6px 8px">VALE-ALIMENTAÇÃO — ${mesLabel(d.mes).toUpperCase()}</td></tr>
+    <tr><td colspan="8" style="font-size:10pt;color:#64748b;font-family:Arial;padding:0 8px 6px">Valor vigente ${fmt(d.valor)} · conta: valor ÷ 30 × dias · Gerado em ${new Date().toLocaleDateString('pt-BR')}</td></tr>
     ${sec('ADMISSÕES — PROPORCIONAL', '#EFF8FF', '#84CAFF', '#175CD3', d.admissoes, false)}
     ${sec('DEMISSÕES — PROPORCIONAL', '#FEF3F2', '#FDA29B', '#B42318', d.demissoes, true)}
-    <tr><td colspan="9" style="height:10px"></td></tr>
-    <tr><td colspan="9" style="background:#1e3a5f;color:#fff;font-weight:900;font-size:12pt;padding:7px 8px;font-family:Arial">RESUMO DO MÊS</td></tr>
+    <tr><td colspan="8" style="height:10px"></td></tr>
+    <tr><td colspan="8" style="background:#1e3a5f;color:#fff;font-weight:900;font-size:12pt;padding:7px 8px;font-family:Arial">RESUMO DO MÊS</td></tr>
     ${rl('Integrais (sem movimentação)', d.integrais, d.integrais * d.valor)}${rl('Admissões — proporcional', d.admissoes.length, somaComp(d.admissoes))}${rl('Demissões — proporcional', d.demissoes.length, somaComp(d.demissoes))}${t.qNao ? rl('Não comprar (fora do total)', t.qNao, -t.nao) : ''}${rl('TOTAL DA COMPRA', t.qtd, t.total, true)}${rl('Movimentações já compradas', '', t.comprado)}${rl('Movimentações pendentes', '', t.pendente)}
   </table></body></html>`;
   const a = document.createElement('a');
