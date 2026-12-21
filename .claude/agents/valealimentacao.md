@@ -28,3 +28,13 @@ description: Especialista no módulo Vale-Alimentação do SistemaRH Revest. Use
 
 ## Testes (harness em $TEMP)
 tva.js (casos de dias + dados reais), pva2.js (render + Excel com dados reais; FAKE=1 injeta caso mesmo mês), thome.js (tiles por perfil), tficha.js (bloco ficha). Dez/2026: 5 adm + 5 dem, 203 integrais, total R$ 146.369,99 (regra dias reais).
+
+## Marcação de compra (21/12/2026)
+- Tabela `va_compras` (migration 167): colaborador_id integer, mes 'AAAA-MM', status pendente|comprado|nao_comprar, valor, atualizado_por, atualizado_em, log jsonb (de/para/usuario/data, append pela tela). UNIQUE(colaborador_id,mes). RLS: só `auth_perfil() IN ('admin','rh')`.
+- Tela: coluna Compra com 2 botões de um clique ✓ (comprado) e ⊘ (não comprar); clicar no marcado volta a Pendente. Não selecionado = tom bem clarinho; selecionado = cheio (verde/vermelho) com símbolo branco. Upsert `on_conflict=colaborador_id,mes`, return=minimal.
+- Coluna "Marcado por": nome completo · data (quebra linha, sem corte); tooltip com hora.
+- "Não comprar" sai do total da compra e dos subtotais, mas a linha fica NORMAL (sem riscar/esmaecer) — Dani usa para pagar na rescisão. Não criar regra/rótulo "pagar na rescisão" (Dani recusou).
+- Resumo: Integrais, Admissões, Demissões, Não comprar (fora do total), Total da compra, Já compradas, Pendentes.
+- Histórico do colaborador NÃO registra compra (decisão: fica para o futuro, quando houver folha).
+- Tela sem coluna Setor (Excel também sem Setor). Larguras fixas COLW_T para alinhar as duas tabelas.
+- Botão "Imprimir / Salvar PDF" = window.print() com @media print (A4 paisagem, cores exatas, esconde botões/aviso).
