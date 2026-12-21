@@ -8,10 +8,11 @@ description: Especialista no módulo Vale-Alimentação do SistemaRH Revest. Use
 ## Regras de negócio (definidas pela Dani)
 - Valor único para todas as empresas: R$ 700,00 desde 01/01/2024 (antes R$ 600,00, início não informado — não cadastrado).
 - Só CLT: `tipo_vinculo='clt'` e `tipo_contrato` diferente de PJ/APRENDIZ (nulo conta como elegível). Promotora/pró-labore não recebem. Afastados recebem (exceções manuais).
-- Proporcional = valor ÷ 30 × dias. Dia de admissão e de demissão contam.
-  - Admissão: dia = min(dia,30) → admitido dia 30 ou 31 = 1 dia.
-  - Demissão no último dia do mês (inclui 28/02) = 30 dias (integral); senão min(dia,30).
-  - Admitido e demitido no mesmo mês: dias = dem − adm + 1, entra no grupo Demissões.
+- Proporcional = valor ÷ 30 × DIAS REAIS do mês (mudado em 21/12/2026 para bater com a planilha "Controle de Contratações": =(DIA(FIMMÊS)−DIA(adm)+1)×700/30).
+  - Admissão dia D: último dia do mês − D + 1; demissão dia D: D dias; dias de admissão e demissão contam.
+  - Limitado a 30 dias (R$ 700) em meses de 31 dias. Mês inteiro (inclusive fevereiro, demissão no último dia) = integral.
+  - Ex.: adm 07/12 = 25 dias R$ 583,33; adm 15/02 = 14 dias R$ 326,67; adm 30/12 = 2 dias.
+  - Admitido e demitido no mesmo mês: dem − adm + 1, entra no grupo Demissões.
 - Compra após o fechamento (recentemente disponibilizada dia 28) → a tela abre no MÊS ATUAL.
 - Sem exceções, sem ajustes manuais, sem botão "confirmar compra", sem histórico mês a mês na ficha (rejeitados pela Dani).
 
@@ -26,4 +27,4 @@ description: Especialista no módulo Vale-Alimentação do SistemaRH Revest. Use
 - **Ficha** (`modulos/colaborador/ficha-render.js` `_vaHtml()` em `renderFinanceiro`): bloco "Vale-Alimentação R$ X por mês · vigente desde" para CLT ativo; carrega param uma vez; sem param não mostra nada. `colaborador/index.html` inclui `../vale-alimentacao/va-calc.js`.
 
 ## Testes (harness em $TEMP)
-tva.js (casos de dias + dados reais), pva2.js (render + Excel com dados reais; FAKE=1 injeta caso mesmo mês), thome.js (tiles por perfil), tficha.js (bloco ficha). Dez/2026: 5 adm + 5 dem, 203 integrais, total R$ 146.323,33.
+tva.js (casos de dias + dados reais), pva2.js (render + Excel com dados reais; FAKE=1 injeta caso mesmo mês), thome.js (tiles por perfil), tficha.js (bloco ficha). Dez/2026: 5 adm + 5 dem, 203 integrais, total R$ 146.369,99 (regra dias reais).
