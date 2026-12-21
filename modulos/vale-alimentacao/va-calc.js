@@ -1,9 +1,11 @@
 /* Vale-Alimentação — regras de cálculo (fonte única: tela de conferência e ficha do colaborador)
-   - Valor mensal por vigência (param_vale_alimentacao); valor por dia = valor ÷ 30 (mês comercial)
+   - Valor mensal por vigência (param_vale_alimentacao); valor por dia = valor ÷ 30
    - Recebe: só CLT (tipo_vinculo clt) — aprendiz e PJ (tipo_contrato) não recebem
-   - Admissão no dia D: 30 − D + 1 dias (dia 31 conta 1 dia); o dia da admissão conta
-   - Demissão no dia D: D dias (máx. 30); demissão no último dia do mês (inclusive 28 ou 29/02) = integral
-   - Admissão e demissão no mesmo mês: dias da demissão − dia da admissão + 1 */
+   - Dias = dias reais do mês trabalhados (dia da admissão e da demissão contam), limitado a 30 (= valor cheio)
+     · admissão no dia D: último dia do mês − D + 1   · demissão no dia D: D dias
+     · mês inteiro (inclusive fevereiro, ou demissão no último dia do mês) = integral
+   - Regra aprovada pelo RH em 21/12/2026 (mesma fórmula da planilha de controle de contratações)
+ */
 const VA = (() => {
   const dia = iso => Number(iso.slice(8, 10));
   const ultimoDia = mes => new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0).getDate();
@@ -19,11 +21,11 @@ const VA = (() => {
     return (params || []).find(p => p.vigencia_inicio <= ref && (!p.vigencia_fim || p.vigencia_fim >= ref)) || null;
   }
   function diasNoMes(c, mes) {
-    const adm = (c.data_admissao || '').slice(0, 10), dem = (c.data_demissao || '').slice(0, 10);
-    const admMes = adm.slice(0, 7) === mes, demMes = dem.slice(0, 7) === mes;
-    const dDem = demMes ? (dia(dem) === ultimoDia(mes) ? 30 : Math.min(dia(dem), 30)) : 30;
-    const dAdm = admMes ? Math.min(dia(adm), 30) : 1;
-    return Math.max(0, dDem - dAdm + 1);
+    const adm = (c.data_admissao || '').slice(0, 10), dem = (c.data_demissao || '').slice(0, 10), ult = ultimoDia(mes);
+    const dAdm = adm.slice(0, 7) === mes ? dia(adm) : 1;
+    const dDem = dem.slice(0, 7) === mes ? dia(dem) : ult;
+    if (dAdm === 1 && dDem === ult) return 30;          // mês inteiro = valor cheio
+    return Math.min(30, Math.max(0, dDem - dAdm + 1));  // 31 dias limitado a 30 (R$ 700,00)
   }
   // Movimentações e total do mês; colabs = colaboradores ativos em algum dia do mês
   function conferencia(colabs, params, mes) {
