@@ -5319,3 +5319,11 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - Fora do soMes (Gestor/RH/visão geral) `funcsV = funcs` — comportamento idêntico ao anterior.
 - Removido o texto `dsm-fz` "+ N funções sem ninguém de férias (lista)"; o título "Cobertura por função" mostra contador `X de Y funções com férias em <mês>`.
 - Objetivo (Dani): caber na tela sem rolar; não listar funções vazias.
+
+## Janela do setor — faixa de cobertura e linha clicável (21/12/2026)
+- Trechos (`runs`) da faixa por função quebram quando muda a situação, a quantidade OU as pessoas fora (`pk` = ids ordenados). Ex.: Atelier Vendas dez/2026 → 14–28/12 (Vladimir+Juliana B) e 29–31/12 (Juliana R+Douglas), ambos "2".
+- ATENÇÃO: em COLABORADORES o id é `c._sbColabId` (não existe `c.id`) — usar `_sbColabId || matricula || nome`. O primeiro deploy usou `c.id` e não separava (bug corrigido).
+- Divisória branca entre trechos: `.dsm-bar i { box-shadow: inset -2px 0 0 #fff }`.
+- Resumo único à direita "X de N fora" (cor da situação); removida a linha `.tx` repetida (e `RT`).
+- Linha inteira `.dsm-fr.ck` seleciona/desmarca a função (`nav.f`), só se a função existe em `funcs`; clique em `<i>` (trecho) continua abrindo só aquele trecho (`event.target.closest('i')`). Função ativa: nome em azul (`.dsm-fr.on`).
+- Teste: `$TEMP/truns.js` executa o bloco real de runs com os períodos do Atelier.
