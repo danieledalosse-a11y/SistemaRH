@@ -5327,3 +5327,9 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 - Resumo único à direita "X de N fora" (cor da situação); removida a linha `.tx` repetida (e `RT`).
 - Linha inteira `.dsm-fr.ck` seleciona/desmarca a função (`nav.f`), só se a função existe em `funcs`; clique em `<i>` (trecho) continua abrindo só aquele trecho (`event.target.closest('i')`). Função ativa: nome em azul (`.dsm-fr.on`).
 - Teste: `$TEMP/truns.js` executa o bloco real de runs com os períodos do Atelier.
+
+## Painel Diretoria — rosca "Por Unidade" com cores do relatório (21/12/2026)
+- `corU = u => /^e-?commerce/i.test(u) ? '#E75480' : _dvCorUnidade(u).bg` (removidos PAL/uOrd). Mesmas cores de `_SETOR_CORES` usadas no relatório e nos chips de unidade.
+- Exceção aprovada: Ecommerce rosa forte #E75480 (no relatório Compras e Ecommerce são ambos #FFB6C1).
+- Visibilidade de cores claras: anel de fundo branco + contornos #D0D5DD (r 95.5 e 64.5); legenda `.dan-lr i` e barrinha `u s` com borda inset fina.
+- Gráfico "Por Setor" segue com cores de situação (azul/laranja/vermelho).
