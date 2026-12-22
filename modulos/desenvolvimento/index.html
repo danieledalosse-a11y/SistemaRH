@@ -460,7 +460,9 @@
   .tr-fb-campos { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; }
   .tr-fb-campos:empty { display:none; }
   .tr-fb-campos label { display:block; font-size:12px; font-weight:600; color:var(--text-sec); margin-bottom:4px; }
-  .tr-fb-campos input { width:100%; box-sizing:border-box; }
+  .tr-fb-campos input, .tr-adv-box input[type=date], .tr-adv-box select { width:100%; box-sizing:border-box; border:1px solid var(--border); border-radius:8px; padding:8px 10px; font-size:13px; font-family:inherit; background:var(--surface,#fff); color:var(--text); }
+  .tr-fb-campos input:focus, .tr-adv-box input:focus, .tr-adv-box select:focus { outline:none; border-color:var(--accent); }
+  .tr-fb-campos .full { grid-column:1/-1; }
   .tr-fb-calc { grid-column:1/-1; font-size:12.5px; font-weight:700; color:#1849A9; background:#EEF4FF; border-radius:8px; padding:7px 10px; }
   .tpc-row { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--border); }
   .tpc-row:last-child { border-bottom:0; }
@@ -10259,9 +10261,10 @@ async function trAbrirPerfil(matricula, nome, colaboradorId) {
       </div>
       <div id="tr-fb-normal"${_tipoIni ? '' : ' style="display:none"'}>
         <div class="tr-fb-campos" id="tr-fb-campos">${trFbCamposHtml(_tipoIni)}</div>
-        <textarea id="tr-fb-texto" rows="6" placeholder="Descreva o feedback..." style="width:100%;resize:vertical;font-family:inherit;min-height:120px"></textarea>
+        <textarea id="tr-fb-texto" rows="6" placeholder="${_trFbPlaceholder(_tipoIni)}" style="width:100%;resize:vertical;font-family:inherit;min-height:120px"></textarea>
         <div style="font-size:11px;color:var(--text-ter);margin-top:5px">Visível apenas para RH e Gestor. O colaborador não tem acesso.</div>
-        <div style="display:flex;justify-content:flex-end;margin-top:8px">
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
+          <button class="btn btn-secondary btn-sm" onclick="trFbCancelar()">Cancelar</button>
           <button class="btn btn-primary btn-sm" onclick="trSalvarFeedback('${matricula}')">Salvar</button>
         </div>
       </div>
@@ -12011,10 +12014,33 @@ function trFbCamposHtml(codigo) {
     const t = c.tipo === 'mes' ? 'month' : c.tipo === 'data' ? 'date' : 'text';
     const im = ['brl','numero','pct'].includes(c.tipo) ? ' inputmode="decimal"' : '';
     const ph = c.tipo === 'brl' ? ' placeholder="0,00"' : '';
-    return `<div><label for="${id}">${c.label}${req}</label><input type="${t}" id="${id}"${im}${ph} oninput="trFbCalc()"></div>`;
+    return `<div${['mes','texto','data'].includes(c.tipo) ? ' class="full"' : ''}><label for="${id}">${c.label}${req}</label><input type="${t}" id="${id}"${im}${ph} oninput="trFbCalc()"></div>`;
   };
   const temMeta = cs.some(c => c.k === 'meta') && cs.some(c => c.k === 'realizado');
   return cs.map(inp).join('') + (temMeta ? '<div class="tr-fb-calc" id="tr-fb-calc" style="display:none"></div>' : '');
+}
+function _trFbPlaceholder(codigo) {
+  const P = { feedback_positivo:'Descreva o feedback...', ponto_melhoria:'Descreva o ponto de melhoria...', anotacao:'Escreva a anotação...' };
+  const tp = _trTipo(codigo);
+  return P[codigo] || (tp ? `Descreva o ${String(tp.nome).toLowerCase()}...` : 'Descreva...');
+}
+// Cancelar: descarta o preenchido (pergunta se houver algo) e volta ao tipo inicial
+async function trFbCancelar() {
+  const val = id => (document.getElementById(id)?.value || '').trim();
+  const sujo = val('tr-fb-texto') || [...document.querySelectorAll('#tr-fb-campos input')].some(i => i.value.trim())
+    || val('tr-adv-desc') || val('tr-adv-motivo') || (document.getElementById('tr-adv-arq')?.files || []).length
+    || document.querySelector('input[name="tr-adv-cien"]:checked');
+  if (sujo && !(await pdiConfirmModal('Descartar o que foi preenchido?', 'Descartar'))) return;
+  const t = document.getElementById('tr-fb-texto'); if (t) t.value = '';
+  document.querySelectorAll('#tr-fb-campos input').forEach(i => { i.value = ''; });
+  ['tr-adv-desc','tr-adv-motivo','tr-adv-arq'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+  const hoje = document.getElementById('tr-adv-data'); if (hoje) hoje.value = new Date().toISOString().slice(0,10);
+  document.querySelectorAll('input[name="tr-adv-cien"]').forEach(r => { r.checked = false; });
+  const nm = document.getElementById('tr-adv-arq-nome'); if (nm) nm.textContent = '— PDF ou foto';
+  const bts = [...document.querySelectorAll('#tr-fb-tipos .tr-fb-tp')];
+  const ini = bts.find(b => b.dataset.t !== 'advertencia') || bts[0];
+  if (ini) trFbTipo(ini);
+  trFbCalc();
 }
 function trFbCalc() {
   const el = document.getElementById('tr-fb-calc'); if (!el) return;
@@ -12152,7 +12178,7 @@ function trAdvFormHtml() {
     </div>
     <div style="font-size:11px;color:var(--text-sec);margin-top:8px">Somente o RH pode editar, cancelar ou excluir. Toda alteração fica registrada na ficha do colaborador.</div>
   </div>
-  <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn btn-sm" id="tr-adv-salvar" style="background:#D9534F;color:#fff;border:0" onclick="trSalvarAdvertencia()">Registrar advertência</button></div></div>`;
+  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn btn-secondary btn-sm" onclick="trFbCancelar()">Cancelar</button><button class="btn btn-sm" id="tr-adv-salvar" style="background:#D9534F;color:#fff;border:0" onclick="trSalvarAdvertencia()">Registrar advertência</button></div></div>`;
 }
 function trFbTipo(btn) {
   document.querySelectorAll('#tr-fb-tipos .tr-fb-tp').forEach(b => b.classList.toggle('on', b === btn));
@@ -12160,6 +12186,7 @@ function trFbTipo(btn) {
   if (!adv) {
     document.getElementById('tr-fb-tipo').value = t;
     const cp = document.getElementById('tr-fb-campos'); if (cp) cp.innerHTML = trFbCamposHtml(t);
+    const tx = document.getElementById('tr-fb-texto'); if (tx) tx.placeholder = _trFbPlaceholder(t);
   }
   document.getElementById('tr-fb-normal').style.display = adv ? 'none' : '';
   const f = document.getElementById('tr-fb-adv'); if (f) f.style.display = adv ? '' : 'none';
