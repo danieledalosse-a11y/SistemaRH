@@ -402,3 +402,11 @@ Para adicionar tipo EPI: INSERT em `tipos_evento` com `categoria = 'uniforme'`. 
 - **169**: backfill — acrescenta `nome` do catálogo onde faltava (34 itens / 24 eventos; resultado 0 sem nome).
 - Ficha (`renderUniformesEPIs` em cadastro): se item vier sem nome busca `unif_catalogo?id=in.(...)`; fallback "Item do catálogo" — nunca exibir item_id.
 - Regra: ao alterar essa fn, partir de `pg_get_functiondef` do banco e manter a chave `nome` nos itens do histórico.
+
+## Devolução por peça — reutilizar × descartar (22/12/2026) — migration 170
+- Tela "Registrar devolução" (modalDevolucao): cada peça em poder tem dois steppers **♻️ Reutilizar** / **🗑 Descartar** (`_devSplit[i]={re,de}`, começa tudo em re), coluna Conferência (✓ X de N / "Fica com o colaborador: n" / ⚠ passou → botão travado), atalhos Tudo reutilizar/Tudo descarte/Zerar, almoxarifado só se houver reutilização, resumo + botão "Registrar devolução (N peças)". Removido o seletor global de condição (`_devCondicao`/`_setDevCondicao`).
+- Grava via **`fn_registrar_devolucao_uniforme`** (NOVA, SECURITY DEFINER, uma transação): por peça até 2 movimentações (`condicao_devolucao` reutilizavel → almox destino; descartado → almox de origem), estoque das reutilizáveis com **upsert** (ON CONFLICT almoxarifado_id,item_id,tamanho — cria linha se faltar), **historico_eventos devolucao_uniforme** com itens {nome,tamanho,quantidade,condicao} + totais reutilizadas/descartadas, unif_log; idempotente por `_devOperacaoId`.
+- Antes: gravação item a item pelo front, sem evento na ficha e estoque ignorado se a linha não existisse.
+- **fn_registrar_movimentacao_uniforme (entregas/kit/salvarEntrega com motivo demissão) NÃO foi alterada.**
+- Ficha (Cadastro): itens com `condicao` exibem "· ♻️ reutilizável" / "· 🗑 descartada".
+- Testado no banco com rollback (Rayssa: 2+2 → 4 movs, evento correto, nada persistido). Primeira devolução real pela tela = Rayssa.
