@@ -247,6 +247,29 @@
   /* Histórico */
   .hist-item { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
   .hist-item:last-child { border-bottom: none; }
+  /* ── Aba Desempenho (D&P) ── */
+  .dsp-top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; }
+  .dsp-lk { font-size:12.5px; font-weight:700; color:#1849A9; text-decoration:none; white-space:nowrap; }
+  .dsp-kp { display:grid; gap:6px; margin-bottom:12px; }
+  .dsp-kp div { background:var(--bg,#F8F9FC); border-radius:9px; padding:7px 9px; }
+  .dsp-kp b { display:block; font-size:14px; }
+  .dsp-kp span { font-size:11px; color:var(--text-sec); font-weight:600; }
+  .dsp-it { display:flex; gap:10px; padding:11px 0; border-bottom:1px solid var(--border); position:relative; }
+  .dsp-it:last-child { border-bottom:0; }
+  .dsp-it.exp { cursor:pointer; }
+  .dsp-it > .dsp-bd { flex:1; min-width:0; padding-right:18px; }
+  .dsp-ic { width:30px; height:30px; border-radius:9px; display:flex; align-items:center; justify-content:center; font-size:14px; flex:none; }
+  .dsp-t { font-size:13px; font-weight:600; color:var(--text); }
+  .dsp-tg { display:inline-block; font-size:10.5px; font-weight:700; padding:1px 7px; border-radius:999px; margin-right:6px; vertical-align:1px; }
+  .dsp-ds { font-size:12.5px; color:var(--text); margin-top:2px; }
+  .dsp-mt { font-size:11.5px; color:var(--text-sec); margin-top:3px; }
+  .dsp-ch { position:absolute; right:0; top:13px; color:var(--text-sec); font-size:13px; transition:transform .2s; }
+  .dsp-it.open .dsp-ch { transform:rotate(180deg); }
+  .dsp-ex { display:none; margin-top:8px; background:var(--bg,#F8F9FC); border-radius:9px; padding:8px 11px; font-size:12px; color:var(--text-sec); line-height:1.5; }
+  .dsp-it.open .dsp-ex { display:block; }
+  .dsp-cr { display:grid; grid-template-columns:56px 1fr; gap:2px 8px; padding:5px 0; border-bottom:1px solid var(--border); }
+  .dsp-cr:last-child { border-bottom:0; }
+  .dsp-mais { display:block; width:100%; border:0; background:transparent; padding:10px 0 2px; font-size:12.5px; font-weight:700; color:#1849A9; cursor:pointer; font-family:inherit; }
   .hist-dot { width: 8px; height: 8px; border-radius: 50%; background: #ccc; margin-top: 5px; flex-shrink: 0; }
   .hist-dot.cargo { background: var(--blue); }
   .hist-dot.setor { background: var(--amber); }
@@ -4213,61 +4236,111 @@ function renderHistoricoFicha() {
 
 // ─── Desempenho D&P ──────────────────────────────────────────────────────────
 
-async function renderDesempenhoDP() {
+let _dspLimite = 10;
+async function renderDesempenhoDP(mais) {
   if (_fichaIdx === null) return;
   const c = COLABORADORES[_fichaIdx];
   const el = document.getElementById('desempenhoList');
   if (!c?._sbId) { el.innerHTML = '<p class="hist-vazio">Colaborador sem identificação.</p>'; return; }
-
-  el.innerHTML = '<p class="hist-vazio" style="color:var(--text-ter)">Carregando…</p>';
+  _dspLimite = mais ? _dspLimite + 20 : 10;
+  if (!mais) el.innerHTML = '<p class="hist-vazio" style="color:var(--text-ter)">Carregando…</p>';
+  const esc = t => String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  const brl = v => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtData = d => { if (!d) return '—'; const [y, m, day] = String(d).split('T')[0].split('-'); return `${day}/${m}/${y}`; };
   try {
-    const hist = await sbGet('dev_historico',
-      `colaborador_id=eq.${c._sbId}&modulo_origem=eq.dp&order=data.desc&limit=100`
-    );
+    let hist = await sbGet('dev_historico',
+      `colaborador_id=eq.${c._sbId}&modulo_origem=eq.dp&order=data.desc&limit=200`);
+    // Advertência: mesmas permissões do D&P (RH/Admin, Diretoria e Gestor da equipe — a equipe já é filtrada pelo acesso à ficha)
+    const perfil = (() => { try { return (JSON.parse(localStorage.getItem('sb_perfil') || '{}').perfil || '').toLowerCase(); } catch (_) { return ''; } })();
+    if (!['rh', 'admin', 'diretoria', 'gestor'].includes(perfil)) hist = hist.filter(h => h.tipo !== 'advertencia');
+    if (!hist.length) { el.innerHTML = '<p class="hist-vazio">Nenhum registro de desempenho encontrado.</p>'; return; }
 
-    if (!hist.length) {
-      el.innerHTML = '<p class="hist-vazio">Nenhum registro de desempenho encontrado.</p>';
-      return;
+    // Catálogo de tipos do D&P (nomes/ícones vêm das Configurações)
+    let tipos = {};
+    try { (await sbGet('dp_tipos_registro', 'select=codigo,nome,icone,categoria')).forEach(t => { tipos[t.codigo] = t; }); } catch (_) {}
+    const PAD = { avaliacao_concluida: { nome: 'Avaliação', icone: '🔄', categoria: 'avaliacao' },
+      feedback_positivo: { nome: 'Feedback positivo', icone: '💬', categoria: 'feedback' },
+      ponto_melhoria: { nome: 'Ponto de melhoria', icone: '🔧', categoria: 'feedback' },
+      anotacao: { nome: 'Anotação', icone: '📝', categoria: 'feedback' },
+      advertencia: { nome: 'Advertência', icone: '⚠️', categoria: 'disciplinar' } };
+    const tp = h => ({ ...(PAD[h.tipo] || { nome: h.tipo, icone: '•', categoria: 'feedback' }), ...(tipos[h.tipo] || {}), ...(h.tipo === 'avaliacao_concluida' ? { nome: 'Avaliação' } : {}) });
+    const COR = { avaliacao: ['#ECFDF3', '#027A48'], acompanhamento: ['#F4F3FF', '#5925DC'], disciplinar: ['#FEF3F2', '#B42318'], feedback: ['#EEF4FF', '#1849A9'] };
+    const corTipo = h => h.tipo === 'ponto_melhoria' ? ['#FFFAEB', '#B54708'] : h.tipo === 'anotacao' ? ['#F2F4F7', '#475467'] : (COR[tp(h).categoria] || COR.feedback);
+
+    // Notas por competência (snapshot da avaliação) — mesma fonte do D&P
+    const avIds = hist.filter(h => h.tipo === 'avaliacao_concluida' && h.avaliacao_id).map(h => h.avaliacao_id);
+    const snapMap = {};
+    if (avIds.length) {
+      try {
+        (await sbGet('dp_resultados', `avaliacao_id=in.(${avIds.join(',')})&select=avaliacao_id,dp_resultados_bonus(snapshot_criterios)`))
+          .forEach(r => { const sn = r.dp_resultados_bonus?.snapshot_criterios; if (sn) snapMap[r.avaliacao_id] = sn; });
+        const semNome = [...new Set(Object.values(snapMap).flat().filter(x => !x.nome && x.criterio_id).map(x => x.criterio_id))];
+        if (semNome.length) {
+          const nm = {}; (await sbGet('dp_versao_criterios', `id=in.(${semNome.join(',')})&select=id,criterio_nome_snapshot`)).forEach(x => { nm[x.id] = x.criterio_nome_snapshot; });
+          Object.values(snapMap).flat().forEach(x => { if (!x.nome && nm[x.criterio_id]) x.nome = nm[x.criterio_id]; });
+        }
+      } catch (_) {}
     }
 
-    const TIPO_META = {
-      avaliacao_concluida: { label: 'Avaliação concluída', cor: '#16a34a' },
-      feedback_positivo:   { label: 'Feedback positivo',  cor: '#1570EF' },
-      ponto_melhoria:      { label: 'Ponto de melhoria',  cor: '#D97706' },
-      anotacao:            { label: 'Anotação',            cor: '#64748b' },
+    // Resumo dos campos (ex.: meta/realizado)
+    const MES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+    const resumoCampos = h => {
+      const d = h.dados || {}; if (h.tipo === 'advertencia' || !d || typeof d !== 'object') return '';
+      const p = [];
+      if (d.meta != null && d.meta !== '') p.push('Meta ' + brl(d.meta));
+      if (d.realizado != null && d.realizado !== '') p.push('Realizado ' + brl(d.realizado));
+      if (Number(d.meta) > 0 && d.realizado != null && d.realizado !== '') p.push(`<b>${Math.round(Number(d.realizado) / Number(d.meta) * 100)}% da meta</b>`);
+      return p.join(' · ');
     };
 
-    const fmtData = d => {
-      if (!d) return '—';
-      if (d.includes('T')) {
-        const dt = new Date(d);
-        return dt.toLocaleDateString('pt-BR') + ' ' + dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const cont = t => hist.filter(t).length;
+    const nAv = cont(h => h.tipo === 'avaliacao_concluida'), nAdv = cont(h => h.tipo === 'advertencia' && !(h.dados && h.dados.cancelada));
+    const nAc = cont(h => tp(h).categoria === 'acompanhamento'), nFb = hist.length - nAv - cont(h => h.tipo === 'advertencia') - nAc;
+    const kp = [[nAv, nAv === 1 ? 'Avaliação' : 'Avaliações'], [nFb, nFb === 1 ? 'Feedback' : 'Feedbacks'], nAc ? [nAc, nAc === 1 ? 'Meta' : 'Metas'] : null,
+      nAdv ? [nAdv, nAdv === 1 ? 'Advertência' : 'Advertências', '#B42318'] : null].filter(Boolean);
+
+    const item = h => {
+      const t = tp(h), [bg, cor] = corTipo(h), d = h.dados || {};
+      let titulo = h.tipo === 'avaliacao_concluida' || t.categoria === 'acompanhamento' || h.tipo === 'advertencia' ? (h.titulo || '') : '';
+      if (t.categoria === 'acompanhamento') titulo = titulo.replace(/^.*?—\s*/, '');
+      let ds = '', ex = '';
+      if (h.tipo === 'avaliacao_concluida') {
+        if (h.resultado_valor != null) {
+          const v = Number(h.resultado_valor), vm = Number(h.resultado_valor_max) || 0;
+          ds = `Resultado: <b style="color:${vm > 0 && v < vm ? '#B42318' : '#1849A9'}">${brl(v)}</b>${vm > 0 ? ` · ${Math.round(v / vm * 100)}% do valor máximo` : ''}`;
+        }
+        const sn = snapMap[h.avaliacao_id] || [];
+        ex = sn.length ? sn.map(x => {
+          const r = x.resposta === 'sim' ? '✓ Sim' : x.resposta === 'nao' ? '✗ Não' : esc(x.resposta || '—');
+          const rc = x.resposta === 'sim' ? '#047857' : x.resposta === 'nao' ? '#B42318' : 'var(--text-sec)';
+          return `<div class="dsp-cr"><span style="font-weight:600;color:${rc}">${r}</span><div><b style="font-weight:600;color:var(--text)">${esc(x.nome || '—')}</b>${x.observacao ? `<div style="font-style:italic">${esc(x.observacao)}</div>` : ''}</div></div>`;
+        }).join('') : '';
+      } else if (h.tipo === 'advertencia') {
+        const cien = d.ciencia === 'assinou' ? 'Colaborador assinou' : d.ciencia === 'testemunhas' ? 'Recusou assinar · 2 testemunhas' : '';
+        ds = [cien, d.carta_path ? 'Carta anexada' : ''].filter(Boolean).join(' · ') + (d.cancelada ? ' · <b style="color:#B42318">Cancelada</b>' : '');
+        ex = `<div><b>Fato:</b> ${h.descricao ? esc(h.descricao) : '<i>Detalhes na carta anexada</i>'}</div>${d.cancelada ? `<div style="color:#B42318">Cancelada${d.cancel_por ? ' por ' + esc(d.cancel_por) : ''}${d.cancel_justificativa ? ' — ' + esc(d.cancel_justificativa) : ''}</div>` : ''}<div>A carta é aberta apenas no D&amp;P.</div>`;
+      } else {
+        const rc = resumoCampos(h), txt = h.descricao || '';
+        if (rc) { ds = rc; if (txt) ex = esc(txt); }
+        else if (txt.length > 160) { ds = esc(txt.slice(0, 160)) + '…'; ex = esc(txt); }
+        else ds = esc(txt);
       }
-      const [y, m, day] = d.split('-');
-      return `${day}/${m}/${y}`;
+      return `<div class="dsp-it${ex ? ' exp' : ''}"${ex ? ' onclick="this.classList.toggle(\'open\')"' : ''}>
+        <div class="dsp-ic" style="background:${bg}">${t.icone || '•'}</div>
+        <div class="dsp-bd"><div class="dsp-t"><span class="dsp-tg" style="background:${bg};color:${cor}">${esc(t.nome)}</span>${esc(titulo)}</div>
+          ${ds ? `<div class="dsp-ds">${ds}</div>` : ''}
+          <div class="dsp-mt">${[fmtData(h.data), h.created_by ? esc(h.created_by) : ''].filter(Boolean).join(' · ')}</div>
+          ${ex ? `<div class="dsp-ex">${ex}</div>` : ''}</div>
+        ${ex ? '<span class="dsp-ch">⌄</span>' : ''}</div>`;
     };
 
-    el.innerHTML = hist.map(h => {
-      const m = TIPO_META[h.tipo] || { label: h.tipo, cor: '#64748b' };
-      const titulo = h.titulo ? `<div class="hist-tipo" style="color:${m.cor};">${h.titulo}</div>` : `<div class="hist-tipo" style="color:${m.cor};">${m.label}</div>`;
-      const valorSufixo = h.resultado_valor && !(h.descricao || '').includes('R$')
-        ? ` · R$ ${Number(h.resultado_valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-        : '';
-      const descricao = (h.descricao || valorSufixo) ? `<div class="hist-detalhe">${(h.descricao || '') + valorSufixo}</div>` : '';
-      const usuario = h.usuario_nome ? `<span style="font-weight:600;">${h.usuario_nome}</span> · ` : '';
-      const badge = `<span style="display:inline-block;font-size:9px;font-weight:600;padding:1px 6px;border-radius:4px;background:${m.cor}20;color:${m.cor};margin-right:4px;">${m.label}</span>`;
-      return `
-      <div class="hist-item">
-        <div class="hist-dot" style="background:${m.cor};flex-shrink:0;"></div>
-        <div class="hist-info">
-          ${titulo}
-          ${descricao}
-          <div class="hist-data">${usuario}${fmtData(h.data)}</div>
-        </div>
-      </div>`;
-    }).join('');
+    const vis = hist.slice(0, _dspLimite), resto = hist.length - vis.length;
+    el.innerHTML = `<div class="dsp-top"><span></span><a class="dsp-lk" href="../desenvolvimento/index.html">Abrir no D&amp;P →</a></div>
+      <div class="dsp-kp" style="grid-template-columns:repeat(${kp.length},1fr)">${kp.map(k => `<div><b${k[2] ? ` style="color:${k[2]}"` : ''}>${k[0]}</b><span>${k[1]}</span></div>`).join('')}</div>
+      ${vis.map(item).join('')}
+      ${resto > 0 ? `<button class="dsp-mais" onclick="renderDesempenhoDP(true)">Ver mais ${resto} ${resto === 1 ? 'registro' : 'registros'}</button>` : ''}`;
   } catch(e) {
-    el.innerHTML = `<p class="hist-vazio" style="color:var(--red);">Erro ao carregar: ${e.message}</p>`;
+    el.innerHTML = `<p class="hist-vazio" style="color:var(--red);">Erro ao carregar: ${esc(e.message)}</p>`;
   }
 }
 
