@@ -292,3 +292,7 @@ function overlayClick(e) {
 - Autor = coluna `created_by` (NÃO existe `usuario_nome`). Advertência visível só a rh/admin/diretoria/gestor (perfil de `sb_perfil`); carta só no D&P.
 - Layout `.dsp-*`: KPIs, itens com etiqueta, resumo, data · autor; seta ⌄ expande (linha clicável) critérios ✓/✗ + observações, fato da advertência, texto longo. 10 itens + "Ver mais" (+20).
 - Link "Abrir no D&P →" mantido; Dani decide depois se fica.
+
+## Ficha Completa (modulos/colaborador) — aba Desenvolvimento (22/12/2026)
+- A ficha usada pela Dani é `modulos/colaborador/index.html` + `ficha-render.js` (src/app.js é cópia antiga, não carregada). O drawer do Cadastro (`tab-desempenho`) é secundário.
+- `renderDesenvolvimento` (async) junta avaliações dos ciclos + PDI + registros do D&P (`_historico` = dev_historico por matrícula, já carregado em ficha-data.js): `_dpRegistrosFicha()` (filtra modulo dp, exclui avaliacao/pdi, advertência só rh/admin/diretoria/gestor) e `_dpRegistroHtml` (etiqueta do catálogo `dp_tipos_registro` via `_dpTiposCat`, resumo meta/realizado, autor, seta ▾ expandir). Tudo ordenado por data desc. Cache-bust `ficha-render.js?v=3`.
