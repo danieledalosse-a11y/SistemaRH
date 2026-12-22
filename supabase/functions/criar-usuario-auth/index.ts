@@ -10,12 +10,23 @@ serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
 
   try {
-    const { email, password, nome, modo, user_id } = await req.json()
-
     const admin = createClient(
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     )
+
+    // ── SÓ ADMIN: valida o JWT do usuário logado e o perfil em usuarios_perfil ──
+    const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
+    const { data: me, error: meErr } = await admin.auth.getUser(jwt)
+    if (meErr || !me?.user) {
+      return new Response(JSON.stringify({ error: 'Sessão inválida. Entre novamente.' }), { status: 401, headers: { ...CORS, 'Content-Type': 'application/json' } })
+    }
+    const { data: mp } = await admin.from('usuarios_perfil').select('perfil,ativo').eq('user_id', me.user.id).maybeSingle()
+    if (!mp || !mp.ativo || String(mp.perfil).toLowerCase() !== 'admin') {
+      return new Response(JSON.stringify({ error: 'Somente administradores podem criar ou alterar usuários.' }), { status: 403, headers: { ...CORS, 'Content-Type': 'application/json' } })
+    }
+
+    const { email, password, nome, modo, user_id } = await req.json()
 
     // ── ATUALIZAR CREDENCIAIS ─────────────────────────────────────────────────
     if (modo === 'update') {
