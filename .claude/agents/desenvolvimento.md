@@ -3200,3 +3200,12 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - `renderConfiguracoes` gera `.cfg-lay` = `<nav class="cfg-nav">` (grupos Avaliações / Ciclos / Trajetória, botões `.cfg-nav-it[data-cfg]`) + `.cfg-pane` com os 6 `.cfg-card[data-cfg]` (escalas, tabelas, metodos, avaliadores, motivos, tipos).
 - TODOS os cards ficam no DOM; `cfgIr(k)` só alterna display e recalcula contadores (`_cfgCont`). Assim os re-renders por id (confEscalas, confTabelasConceito, confCalculo, confAvaliadores, confMotivosNaoParticipa, confTiposRegistro) continuam funcionando. Seção atual em `_cfgSec` (padrão 'metodos'), preservada ao re-renderizar.
 - Pendente (próxima etapa, se aprovada): redesenho das telas internas (régua de faixas da Tabela de conceito, prévia da Escala, confirmação padrão ao excluir).
+
+## Configurações — telas internas (22/12/2026)
+- Menu: `.cfg-nav-it` com ícone `.e` (📏 Escalas, 🏷️ Conceitos, 🧮 Métodos, 👥 Perfis, 🚫 Motivos de ausência, 🗂️ Tipos), contador `_cfgCont(v)` ('—' se zero), barrinha azul no ativo, grupos com divisória.
+- Listas no painel: CSS escopado `.cfg-pane .row-card` (linhas sem card, moldura única no container por id).
+- Métodos: ícone por `codigo` (media, media_ponderada, soma, percentual_atingimento, qualitativo); descrição dividida em texto + `.cfg-exige` a partir de "Exige".
+- Perfis de avaliador e Motivos: lista só texto + "Editar" → `_cfgJanela(titulo, sub, campos, onSalvar)` (overlay `.tpm-ov`). `cfgEditarAvaliador` usa `salvarAvaliador`; `cfgEditarMotivo` usa `dpSalvarMotivoNaoParticipa` / `_dpInserirMotivoNaoParticipa(descricao)`; `dpAdicionarMotivoNaoParticipa()` agora só abre a janela (não cria "Novo motivo").
+- Conceitos: `_cfgReguaHtml(faixas)` (régua 0–10, cores da faixa ou paleta, aviso de lacuna > 1 ponto ou sobreposição) na lista e no drawer (`#dvFaixasRegua`, `_cfgFaixasRegua` nos onchange).
+- Escala: prévia `#escalaPrevia` via `_cfgEscalaPrevia` (oninput do label).
+- Fora do escopo (não existe/ não feito): arrastar opções da escala, Publicar tabela de conceito, mudança no Excluir.
