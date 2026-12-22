@@ -65,6 +65,9 @@
 
   /* ── metrics ── */
   .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .tr-kpi-click { cursor:pointer; transition: box-shadow .15s, border-color .15s; }
+  .tr-kpi-click:hover { box-shadow: var(--shadow-md, 0 4px 14px rgba(0,0,0,.08)); }
+  .tr-kpi-click.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
   .metric { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow-sm); position: relative; overflow: hidden; }
   .metric::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
   .metric.m-purple::before { background: var(--purple); }
@@ -1542,6 +1545,7 @@
       </div>
       <!-- KPIs -->
       <div id="tr-kpis" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px"></div>
+      <div id="tr-kpi-detalhe" style="display:none;margin-bottom:12px"></div>
       <!-- filtros -->
       <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
         <div style="position:relative;flex:1;min-width:200px">
@@ -9714,14 +9718,34 @@ async function renderTrajetoria() {
     : (_dpCiclos || []).filter(c => c.status === 'encerrado').length;
   const feedbacksRecentes = kpiRegistros.filter(r => ['feedback_positivo','ponto_melhoria','anotacao'].includes(r.tipo) && new Date(r.data) >= noventa).length;
 
+  // Base dos filtros por KPI (mesmo recorte dos números acima)
+  _trFeed90Set = new Set(kpiRegistros.filter(r => ['feedback_positivo','ponto_melhoria','anotacao'].includes(r.tipo) && new Date(r.data) >= noventa).map(r => r.colaborador_id));
+  _trCiclosKpi = _perfil === 'gestor' && _trGestorApelido
+    ? (_dpCiclos || []).filter(c => kpiRegistros.some(r => r.tipo === 'avaliacao_concluida' && r.ciclo_id === c.id))
+    : (_dpCiclos || []).filter(c => c.status === 'encerrado');
+  _trCiclosAval = {};
+  kpiRegistros.filter(r => r.tipo === 'avaliacao_concluida' && r.ciclo_id).forEach(r => {
+    (_trCiclosAval[r.ciclo_id] = _trCiclosAval[r.ciclo_id] || new Set()).add(r.colaborador_id);
+  });
+  // PDI ativos (pdi_planos só tem matrícula; cruzado com os colaboradores visíveis do perfil)
+  let pdiAtivosVal = '—';
+  try {
+    const pdis = await sbGet('/rest/v1/pdi_planos?status=eq.ativo&select=matricula_colaborador') || [];
+    const visiveis = (_colaboradores || []).filter(c => c.ativo !== false &&
+      (!(_perfil === 'gestor' && _trGestorApelido) || (c.gestor || '').toLowerCase() === _trGestorApelido.toLowerCase()));
+    const mats = new Set(pdis.map(p => String(p.matricula_colaborador)));
+    _trPdiSet = new Set(visiveis.filter(c => mats.has(String(c.matricula))).map(c => c.id));
+    pdiAtivosVal = _trPdiSet.size;
+  } catch (e) { _trPdiSet = new Set(); }
+
   const kpisEl = document.getElementById('tr-kpis');
   if (kpisEl) kpisEl.innerHTML = [
-    { label:'Colaboradores', val: matriculasComHist, sub:'com histórico D&P', cor:'var(--accent)' },
-    { label:'Ciclos realizados', val: ciclosRealizados, sub:'encerrados', cor:'var(--fg)' },
-    { label:'Feedbacks reg.', val: feedbacksRecentes, sub:'últimos 90 dias', cor:'var(--green)' },
-    { label:'PDI ativos', val: '—', sub:'em andamento', cor:'var(--amber)' },
+    { k:'colab', label:'Colaboradores', val: matriculasComHist, sub:'com histórico D&P', cor:'var(--accent)' },
+    { k:'ciclos', label:'Ciclos realizados', val: ciclosRealizados, sub:'encerrados', cor:'var(--fg)' },
+    { k:'feed', label:'Feedbacks reg.', val: feedbacksRecentes, sub:'últimos 90 dias', cor:'var(--green)' },
+    { k:'pdi', label:'PDI ativos', val: pdiAtivosVal, sub:'em andamento', cor:'var(--amber)' },
   ].map(k => `
-    <div class="metric m-${k.cor === 'var(--accent)' ? 'purple' : k.cor === 'var(--green)' ? 'green' : k.cor === 'var(--amber)' ? 'amber' : 'purple'}">
+    <div class="metric tr-kpi-click m-${k.cor === 'var(--accent)' ? 'purple' : k.cor === 'var(--green)' ? 'green' : k.cor === 'var(--amber)' ? 'amber' : 'purple'}" data-kpi="${k.k}" onclick="trKpiClick('${k.k}')" title="Clique para filtrar a lista">
       <div class="metric-val" style="color:${k.cor}">${k.val}</div>
       <div class="metric-label">${k.label}</div>
       <div style="font-size:11px;color:var(--text-ter)">${k.sub}</div>
@@ -9746,6 +9770,31 @@ async function renderTrajetoria() {
   _trFiltroNome  = document.getElementById('tr-filtro-nome')?.value || '';
   _trFiltroSetor = document.getElementById('tr-filtro-setor')?.value || '';
   _trFiltroCargo = document.getElementById('tr-filtro-cargo')?.value || '';
+  trRenderLista();
+}
+
+/* ─── KPIs clicáveis: filtram a lista (clicar de novo desfaz) ─── */
+let _trKpiFiltro = '', _trFeed90Set = new Set(), _trPdiSet = new Set(), _trCiclosKpi = [], _trCiclosAval = {};
+function trKpiClick(k) {
+  _trKpiFiltro = _trKpiFiltro === k ? '' : k;
+  document.querySelectorAll('#tr-kpis .tr-kpi-click').forEach(el => el.classList.toggle('on', el.dataset.kpi === _trKpiFiltro));
+  const det = document.getElementById('tr-kpi-detalhe');
+  if (det) {
+    if (_trKpiFiltro === 'ciclos') {
+      det.style.display = '';
+      det.innerHTML = _trCiclosKpi.length
+        ? `<div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px">
+            <div style="font-size:11px;font-weight:700;color:var(--text-ter);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">Ciclos encerrados</div>
+            ${_trCiclosKpi.map(c => {
+              const n = (_trCiclosAval[c.id] || new Set()).size;
+              const per = (c.data_inicio || c.data_fim) ? `${formatDate(c.data_inicio)} → ${formatDate(c.data_fim)}` : '';
+              return `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--border);font-size:13px">
+                <span><b>${c.nome || '—'}</b>${per ? ` <span style="color:var(--text-ter)">· ${per}</span>` : ''}</span>
+                <span style="color:var(--text-sec);white-space:nowrap">${n} avaliado${n !== 1 ? 's' : ''}</span></div>`;
+            }).join('')}</div>`
+        : '<div class="empty-state"><p>Nenhum ciclo encerrado.</p></div>';
+    } else { det.style.display = 'none'; det.innerHTML = ''; }
+  }
   trRenderLista();
 }
 
@@ -9876,6 +9925,10 @@ function trRenderLista() {
     colabs = colabs.filter(c => _trNormSetor(c.setor) === _trFiltroSetor);
   }
   if (_trFiltroCargo) colabs = colabs.filter(c => (c.cargo || '').trim() === _trFiltroCargo);
+  if (_trKpiFiltro === 'colab')  colabs = colabs.filter(c => (_trHistoricoMap[c.id] || []).length);
+  if (_trKpiFiltro === 'ciclos') colabs = colabs.filter(c => (_trHistoricoMap[c.id] || []).some(h => h.tipo === 'avaliacao_concluida'));
+  if (_trKpiFiltro === 'feed')   colabs = colabs.filter(c => _trFeed90Set.has(c.id));
+  if (_trKpiFiltro === 'pdi')    colabs = colabs.filter(c => _trPdiSet.has(c.id));
 
   const el = document.getElementById('tr-lista');
   if (!el) return;
