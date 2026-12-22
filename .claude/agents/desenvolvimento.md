@@ -3194,3 +3194,9 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Cabeçalho do perfil: `.tr-phd` (botão ‹ `.tr-phd-bk` → `trVoltarLista`, foto 56px, nome único, sub "cargo · setor · Admissão", ações 🎯 Novo PDI / 📄 Relatório), KPIs `#tr-perfil-kpis` (Advertência só se houver). `#tr-perfil-resumo` oculto se sem gráfico/PDI.
 - Gráfico: altura fixa 160 (W = largura real do card), rótulos 11px cinza, barra máx 36px; resumo `.tr-graf-sum b` 14px/600.
 - Relatório (`trGerarRelatorio`): documento `.rel-page` (barra ✕ + Imprimir), cabeçalho REVEST + emissão/emissor, identificação sem repetição, resumo em linha, SVG compacto, seções Avaliações / Acompanhamentos / Feedbacks e anotações / Advertências / PDI (só se houver), "% do valor máximo" (não "da meta"), rodapé confidencial. Classificação por catálogo + fallback `tipo==='acompanhamento_meta'`.
+
+## Configurações — menu lateral + painel único (22/12/2026)
+- HTML `sec-configuracoes`: faixa `#cfgGuia` ("Como configurar" 1→4, ✕ = `cfgGuiaFechar`, lembra em localStorage `dp_cfg_guia_off`) + `#confBody`. Sidebar Resumo/Sequência removida (`sideConf*` sumiram; o código tem guard `if (el)`).
+- `renderConfiguracoes` gera `.cfg-lay` = `<nav class="cfg-nav">` (grupos Avaliações / Ciclos / Trajetória, botões `.cfg-nav-it[data-cfg]`) + `.cfg-pane` com os 6 `.cfg-card[data-cfg]` (escalas, tabelas, metodos, avaliadores, motivos, tipos).
+- TODOS os cards ficam no DOM; `cfgIr(k)` só alterna display e recalcula contadores (`_cfgCont`). Assim os re-renders por id (confEscalas, confTabelasConceito, confCalculo, confAvaliadores, confMotivosNaoParticipa, confTiposRegistro) continuam funcionando. Seção atual em `_cfgSec` (padrão 'metodos'), preservada ao re-renderizar.
+- Pendente (próxima etapa, se aprovada): redesenho das telas internas (régua de faixas da Tabela de conceito, prévia da Escala, confirmação padrão ao excluir).
