@@ -380,7 +380,35 @@
   @media (max-width: 700px) { .tr-twocol { grid-template-columns: 1fr; } }
   .tr-mini-stat { text-align:center; background:var(--card); border-radius:8px; padding:8px; }
   .tr-mini-stat .val { font-size:20px; font-weight:700; }
-  .tr-mini-stat .lbl { font-size:10px; color:var(--text-ter); text-transform:uppercase; letter-spacing:.06em; margin-top:2px; }
+  .tr-mini-stat .lbl { font-size:11px; color:var(--text-sec); font-weight:600; text-transform:uppercase; letter-spacing:.05em; margin-top:2px; }
+  .tr-mini-stat { border:1px solid var(--border); }
+  .tr-graf { margin-top:14px; padding:14px; background:var(--card); border:1px solid var(--border); border-radius:12px; }
+  .tr-graf-hd { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  .tr-graf-tt { font-size:13px; font-weight:700; color:var(--text); }
+  .tr-graf-st { font-size:11px; color:var(--text-sec); margin-top:2px; }
+  .tr-graf-per { position:relative; }
+  .tr-graf-pb { border:1px solid var(--border); background:var(--surface,#fff); border-radius:9px; padding:5px 10px; font-size:12px; font-weight:600; color:var(--text); cursor:pointer; font-family:inherit; }
+  .tr-graf-pb:hover { border-color:var(--accent); }
+  .tr-graf-pm { position:absolute; right:0; top:32px; background:var(--surface,#fff); border:1px solid var(--border); border-radius:10px; box-shadow:0 12px 24px rgba(16,24,40,.12); padding:5px; min-width:170px; z-index:20; }
+  .tr-graf-po { padding:7px 10px; border-radius:7px; font-size:12px; cursor:pointer; color:var(--text-sec); }
+  .tr-graf-po:hover { background:var(--bg); }
+  .tr-graf-po.on { background:#EEF4FF; color:#1849A9; font-weight:700; }
+  .tr-graf-pm hr { border:0; border-top:1px solid var(--border); margin:4px 0; }
+  .tr-graf-sum { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:10px; }
+  .tr-graf-sum > div { background:var(--bg); border-radius:9px; padding:7px 8px; }
+  .tr-graf-sum span { display:block; font-size:10.5px; color:var(--text-sec); font-weight:600; }
+  .tr-graf-sum b { display:block; font-size:13px; color:var(--text); margin-top:2px; }
+  .tr-graf-sum small { font-size:11px; font-weight:700; }
+  .tr-graf-leg { display:flex; gap:12px; flex-wrap:wrap; font-size:11px; color:var(--text-sec); margin-top:6px; }
+  .tr-graf-leg i { display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+  .tr-tl-chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .tr-tl-chip { border:1px solid var(--border); background:var(--surface,#fff); border-radius:999px; padding:5px 11px; font-size:11.5px; font-weight:600; color:var(--text-sec); cursor:pointer; font-family:inherit; }
+  .tr-tl-chip.on { background:#1849A9; border-color:#1849A9; color:#fff; }
+  .tr-tl-ano { border:1px solid var(--border); border-radius:12px; margin-bottom:10px; overflow:hidden; }
+  .tr-tl-anohd { display:flex; justify-content:space-between; align-items:center; padding:10px 14px; background:var(--bg); cursor:pointer; font-size:13px; font-weight:700; color:var(--text); user-select:none; }
+  .tr-tl-anohd small { font-size:11px; color:var(--text-sec); font-weight:600; }
+  .tr-tl-anobody { padding:14px 14px 0; }
+  .tr-tl-mais { display:block; width:100%; border:0; border-top:1px solid var(--border); background:transparent; padding:9px; font-size:12px; font-weight:700; color:#1849A9; cursor:pointer; font-family:inherit; }
   /* ── Relatório Completo do Colaborador ── */
   #trRelatorioOverlay { position:fixed; inset:0; z-index:9999; background:#fff; color:#1a1a1a; overflow-y:auto; display:none; }
   .rel-page { max-width:780px; margin:0 auto; padding:32px 40px 48px; font-family:inherit; }
@@ -10152,7 +10180,7 @@ async function trAbrirPerfil(matricula, nome, colaboradorId) {
       </div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
-      <div class="tr-mini-stat"><div class="val" style="color:var(--accent)">${ciclos}</div><div class="lbl">Ciclos</div></div>
+      <div class="tr-mini-stat"><div class="val" style="color:var(--accent)">${ciclos}</div><div class="lbl">Avaliações</div></div>
       <div class="tr-mini-stat"><div class="val" style="color:var(--green)">${feeds}</div><div class="lbl">Feedbacks</div></div>
       <div class="tr-mini-stat"><div class="val" style="color:${pdiCor}">${pdiVal}</div><div class="lbl">PDI</div></div>
     </div>
@@ -11486,53 +11514,77 @@ function trCorAting(valor, max) {
 }
 
 // avalList: array de registros avaliacao_concluida com resultado_valor != null, ordem cronológica
+let _trGrafAval = [], _trGrafPer = '12';
+const _TR_MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const _trBrl = v => 'R$ ' + Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+// Mês/ano de referência: do título ("Gratificação CD - Novembro/2026"); senão, da data do registro
+function _trRefMes(h) {
+  const t = String(h.titulo || '').toLowerCase().match(/(janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s*\/\s*(\d{4})/);
+  if (t) return { m: _TR_MESES.indexOf(t[1].replace('marco','março')) + 1, a: Number(t[2]) };
+  const d = String(h.data || '').split('T')[0].split('-').map(Number);
+  return { a: d[0] || 0, m: d[1] || 0 };
+}
 function trRenderGraficoCiclos(avalList) {
   if (!avalList.length) return '';
+  _trGrafAval = avalList.map(h => ({ ...h, _ref: _trRefMes(h) }));
+  _trGrafPer = '12';
+  return `<div id="tr-graf" class="tr-graf">${trGrafConteudo()}</div>`;
+}
+function trGrafSetPer(p) { _trGrafPer = p; const el = document.getElementById('tr-graf'); if (el) el.innerHTML = trGrafConteudo(); }
+function trGrafToggleMenu(ev) { ev.stopPropagation(); const m = document.getElementById('tr-graf-menu'); if (m) m.hidden = !m.hidden; }
+document.addEventListener('click', e => { const m = document.getElementById('tr-graf-menu'); if (m && !e.target.closest('.tr-graf-per')) m.hidden = true; });
+function trGrafConteudo() {
+  const all = _trGrafAval;
+  const anos = [...new Set(all.map(h => h._ref.a).filter(Boolean))].sort((x, y) => y - x);
+  const L = _trGrafPer === '12' ? all.slice(-12) : _trGrafPer === 'all' ? all : all.filter(h => String(h._ref.a) === _trGrafPer);
+  const OP = [['12','Últimos 12 meses'], ['all','Tudo'], null, ...anos.map(a => [String(a), String(a)])];
+  const perLabel = (OP.find(o => o && o[0] === _trGrafPer) || OP[0])[1];
+  const mostraSel = all.length > 12 || anos.length > 1;
+  const ult = all[all.length - 1];
+  const base = String(ult.titulo || '').includes(' - ') ? String(ult.titulo).split(' - ')[0].trim() : '';
+  const sel = mostraSel ? `<div class="tr-graf-per"><button class="tr-graf-pb" onclick="trGrafToggleMenu(event)">${perLabel} ▾</button>
+    <div class="tr-graf-pm" id="tr-graf-menu" hidden>${OP.map(o => o ? `<div class="tr-graf-po${o[0] === _trGrafPer ? ' on' : ''}" onclick="trGrafSetPer('${o[0]}')">${o[0] === _trGrafPer ? '✓ ' : ''}${o[1]}</div>` : '<hr>').join('')}</div></div>` : '';
+  const head = `<div class="tr-graf-hd"><div><div class="tr-graf-tt">Resultado das avaliações</div><div class="tr-graf-st">${base ? base + ' · ' : ''}valor recebido em cada mês</div></div>${sel}</div>`;
+  if (!L.length) return head + '<div style="font-size:12px;color:var(--text-sec)">Nenhuma avaliação no período.</div>';
 
-  const W = 260, H = 80, PAD_L = 8, PAD_R = 8, PAD_T = 10, PAD_B = 24;
-  const innerW = W - PAD_L - PAD_R;
-  const innerH = H - PAD_T - PAD_B;
+  // Resumo
+  const vals = L.map(h => Number(h.resultado_valor));
+  const media = vals.reduce((x, y) => x + y, 0) / vals.length;
+  const lu = L[L.length - 1], la = L[L.length - 2];
+  const dif = la ? Number(lu.resultado_valor) - Number(la.resultado_valor) : null;
+  const comMax = L.filter(h => Number(h.resultado_valor_max) > 0);
+  const cheios = comMax.filter(h => Number(h.resultado_valor) >= Number(h.resultado_valor_max)).length;
+  const sum = `<div class="tr-graf-sum">
+    <div><span>Média no período</span><b>${_trBrl(media)}</b></div>
+    <div><span>Último mês</span><b>${_trBrl(lu.resultado_valor)}${dif ? ` <small style="color:${dif > 0 ? '#047857' : '#dc2626'}">${dif > 0 ? '▲' : '▼'} ${_trBrl(Math.abs(dif))}</small>` : ''}</b></div>
+    <div><span>Meses com valor máximo</span><b>${comMax.length ? `${cheios} de ${comMax.length}` : '—'}</b></div></div>`;
 
-  const valores = avalList.map(h => Number(h.resultado_valor));
-  const maxV = Math.max(...valores, 1);
-
-  const xStep = avalList.length > 1 ? innerW / (avalList.length - 1) : innerW / 2;
-  const points = avalList.map((h, i) => {
-    const x = PAD_L + (avalList.length > 1 ? i * xStep : innerW / 2);
-    const y = PAD_T + innerH - (Number(h.resultado_valor) / maxV) * innerH;
-    const cores = trCorAting(h.resultado_valor, h.resultado_valor_max);
-    return { x, y, val: Number(h.resultado_valor), titulo: h.titulo || '', cor: cores.cor };
+  // Gráfico de barras
+  const W = 340, H = 170, PL = 62, PR = 6, PT = 12, PB = 30, iw = W - PL - PR, ih = H - PT - PB;
+  const maxes = [...new Set(comMax.map(h => Number(h.resultado_valor_max)))];
+  const top = Math.max(...vals, ...maxes, 1);
+  const y = v => PT + ih - (v / top) * ih;
+  const n = L.length, slot = iw / n, bw = Math.min(26, slot * 0.62);
+  let g = '';
+  for (let i = 0; i <= 4; i++) { const v = top * i / 4, yy = y(v);
+    g += `<line x1="${PL}" x2="${W - PR}" y1="${yy}" y2="${yy}" stroke="var(--border)" stroke-width="1"/><text x="${PL - 6}" y="${yy + 3}" text-anchor="end" font-size="9" fill="var(--text-sec)">${_trBrl(v)}</text>`; }
+  if (maxes.length === 1) g += `<line x1="${PL}" x2="${W - PR}" y1="${y(maxes[0])}" y2="${y(maxes[0])}" stroke="#047857" stroke-width="1.2" stroke-dasharray="4 3"/>`;
+  const ML = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  L.forEach((h, i) => {
+    const v = Number(h.resultado_valor), mx = Number(h.resultado_valor_max);
+    const cx = PL + slot * i + slot / 2, by = y(v), cor = trCorAting(v, mx).cor;
+    const r = h._ref, mesNome = r.m ? _TR_MESES[r.m - 1].replace(/^./, c => c.toUpperCase()) : '';
+    const tip = `${mesNome}${r.a ? '/' + r.a : ''} · ${_trBrl(v)}${mx > 0 ? ` de ${_trBrl(mx)} · ${Math.round(v / mx * 100)}%` : ''}`;
+    g += `<g><title>${tip}</title><rect x="${PL + slot * i}" y="${PT}" width="${slot}" height="${ih}" fill="transparent"/>
+      <rect x="${cx - bw / 2}" y="${by}" width="${bw}" height="${Math.max(PT + ih - by, 1)}" rx="3" fill="${cor}"/>`;
+    if (n <= 6) g += `<text x="${cx}" y="${by - 4}" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--text)">${_trBrl(v)}</text>`;
+    const mostraMes = n <= 18 || r.m === 1 || i === 0;
+    if (mostraMes && r.m) g += `<text x="${cx}" y="${H - 17}" text-anchor="middle" font-size="9" fill="var(--text-sec)">${ML[r.m - 1]}</text>`;
+    if (r.a && (i === 0 || r.m === 1)) g += `<text x="${cx}" y="${H - 5}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--text)">${r.a}</text>`;
+    g += '</g>';
   });
-
-  const polyline = points.map(p => `${p.x},${p.y}`).join(' ');
-
-  const dots = points.map(p => `
-    <circle cx="${p.x}" cy="${p.y}" r="3.5" fill="${p.cor}" stroke="var(--card)" stroke-width="1.5">
-      <title>${p.titulo}: R$ ${p.val.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</title>
-    </circle>`).join('');
-
-  const labels = points.map(p => {
-    const nome = (p.titulo || '').replace(/Gratificação CD - /i,'').replace(/\/\d{4}/,'').trim();
-    return `<text x="${p.x}" y="${H - 4}" text-anchor="middle" font-size="8" fill="var(--text-ter)">${nome}</text>`;
-  }).join('');
-
-  const lastH = avalList[avalList.length - 1];
-  const lastP = points[points.length - 1];
-  const lastValFmt = 'R$ ' + lastP.val.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const lastCor = trCorAting(lastH.resultado_valor, lastH.resultado_valor_max).cor;
-
-  return `
-    <div style="margin-top:14px;padding:10px 12px;background:var(--card);border:1px solid var(--border);border-radius:8px">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-        <span style="font-size:11px;font-weight:600;color:var(--text-sec)">Resultado por ciclo</span>
-        <span style="font-size:12px;font-weight:700;color:${lastCor}">${lastValFmt}</span>
-      </div>
-      <svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible">
-        <polyline points="${polyline}" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
-        ${dots}
-        ${labels}
-      </svg>
-    </div>`;
+  const leg = `<div class="tr-graf-leg"><span><i style="background:#047857"></i>Valor máximo</span><span><i style="background:#b45309"></i>70% ou mais</span><span><i style="background:#dc2626"></i>Abaixo de 70%</span>${maxes.length === 1 ? '<span>┄ Máximo possível</span>' : ''}</div>`;
+  return head + sum + `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">${g}</svg>` + leg;
 }
 
 /* ─── Renderiza a timeline do perfil ─── */
@@ -11548,12 +11600,6 @@ function trRenderTimeline(hist) {
     pdi:                 { label:'PDI', cor:'tag-blue' },
   };
 
-  const filterOpts = `
-    <select id="tr-tl-filtro" onchange="trFiltrarTimeline()" style="background:var(--card);border:1px solid var(--border);color:var(--text-sec);border-radius:7px;padding:5px 9px;font-size:11px">
-      <option value="">Todos os registros</option>
-      <option value="avaliacao_concluida">Somente avaliações</option>
-      <option value="feedback">Somente feedbacks</option>
-    </select>`;
 
   if (!hist.length) {
     el.innerHTML = `<div style="font-size:12px;font-weight:600;margin-bottom:14px">Linha do tempo</div><div style="font-size:12px;color:var(--text-ter)">Nenhum registro ainda.</div>`;
@@ -11563,23 +11609,40 @@ function trRenderTimeline(hist) {
   el.dataset.hist = JSON.stringify(hist);
   el.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:8px;flex-wrap:wrap">
-      <div style="font-size:12px;font-weight:600">Linha do tempo</div>
-      ${filterOpts}
+      <div style="font-size:13px;font-weight:700">Linha do tempo</div>
+      <div class="tr-tl-chips" id="tr-tl-chips"></div>
     </div>
     <div id="tr-tl-body"></div>`;
 
-  trRenderTimelineItens(hist);
+  _trTlFiltro = ''; _trTlAnos = {}; _trTlMais = {};
+  trFiltrarTimeline('');
 }
 
-function trFiltrarTimeline() {
-  const filtro = document.getElementById('tr-tl-filtro')?.value || '';
+let _trTlFiltro = '', _trTlAnos = {}, _trTlMais = {};
+const _TR_TL_FILTROS = [
+  ['', 'Todos', () => true],
+  ['avaliacao_concluida', '🔄 Avaliações', h => h.tipo === 'avaliacao_concluida'],
+  ['feedback', '💬 Feedbacks', h => ['feedback_positivo','ponto_melhoria','anotacao'].includes(h.tipo)],
+  ['pdi', '🎯 PDI', h => h.tipo === 'pdi'],
+];
+function trFiltrarTimeline(f) {
+  if (f !== undefined) _trTlFiltro = f;
   const el = document.getElementById('tr-perfil-timeline');
   if (!el?.dataset.hist) return;
-  let hist = JSON.parse(el.dataset.hist);
-  if (filtro === 'avaliacao_concluida') hist = hist.filter(h => h.tipo === 'avaliacao_concluida');
-  else if (filtro === 'feedback') hist = hist.filter(h => ['feedback_positivo','ponto_melhoria','anotacao'].includes(h.tipo));
-  trRenderTimelineItens(hist);
+  const full = JSON.parse(el.dataset.hist);
+  const chips = document.getElementById('tr-tl-chips');
+  if (chips) chips.innerHTML = _TR_TL_FILTROS.map(([k, lbl, fn]) => {
+    const c = full.filter(fn).length;
+    if (k && !c) return '';
+    return `<button class="tr-tl-chip${_trTlFiltro === k ? ' on' : ''}" onclick="trFiltrarTimeline('${k}')">${lbl} (${c})</button>`;
+  }).join('');
+  const fn = (_TR_TL_FILTROS.find(x => x[0] === _trTlFiltro) || _TR_TL_FILTROS[0])[2];
+  trRenderTimelineItens(full.filter(fn));
 }
+function trTlToggleAno(a) { _trTlAnos[a] = !_trTlAnoAberto(a); trFiltrarTimeline(); }
+function trTlVerMais(a) { _trTlMais[a] = true; trFiltrarTimeline(); }
+let _trTlAnoRecente = '';
+function _trTlAnoAberto(a) { return a in _trTlAnos ? _trTlAnos[a] : a === _trTlAnoRecente; }
 
 function trBuildExpandHtml(h) {
   if (h.tipo === 'avaliacao_concluida') {
@@ -11665,7 +11728,7 @@ function trRenderTimelineItens(hist) {
   const el = document.getElementById('tr-tl-body');
   if (!el) return;
   if (!hist.length) { el.innerHTML = `<div style="font-size:12px;color:var(--text-ter)">Nenhum registro para o filtro selecionado.</div>`; return; }
-  el.innerHTML = `<div class="hist-timeline">${hist.map((h, idx) => {
+  const itemHtml = (h, idx) => {
     const meta = TIPO_LABEL[h.tipo] || { label: h.tipo, cor:'tag-purple' };
     const mes = h.data ? formatDate(String(h.data).split('T')[0]) : '—';
     const podeEditar  = _tiposEditaveis.includes(h.tipo) && (
@@ -11711,7 +11774,20 @@ function trRenderTimelineItens(hist) {
         ${hasExpand ? `<div class="tr-hi-detail" style="display:none">${expandHtml}</div>` : ''}
       </div>
     </div>`;
-  }).join('')}</div>`;
+  };
+  const anoDe = h => (String(h.data || '').match(/^(\d{4})/) || [])[1] || 'Sem data';
+  const anos = [...new Set(hist.map(anoDe))];
+  _trTlAnoRecente = anos[0];
+  el.innerHTML = anos.map(a => {
+    const itens = hist.map((h, idx) => [h, idx]).filter(([h]) => anoDe(h) === a);
+    const aberto = _trTlAnoAberto(a);
+    const lim = _trTlMais[a] ? itens.length : 10;
+    return `<div class="tr-tl-ano">
+      <div class="tr-tl-anohd" onclick="trTlToggleAno('${a}')"><span>${aberto ? '▾' : '▸'} ${a}</span><small>${itens.length} ${itens.length === 1 ? 'registro' : 'registros'}</small></div>
+      ${aberto ? `<div class="tr-tl-anobody"><div class="hist-timeline">${itens.slice(0, lim).map(([h, idx]) => itemHtml(h, idx)).join('')}</div></div>
+      ${itens.length > lim ? `<button class="tr-tl-mais" onclick="trTlVerMais('${a}')">Ver mais ${itens.length - lim}</button>` : ''}` : ''}
+    </div>`;
+  }).join('');
 }
 
 async function trExcluirFeedback(id) {
