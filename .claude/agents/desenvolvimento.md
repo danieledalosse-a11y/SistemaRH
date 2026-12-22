@@ -3170,3 +3170,10 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
   - `trRenderChips()` (chamado no `trRenderLista`): contador nos botões, linha "Filtros ativos" com chips (busca, KPI, setores, funções) + `trRemoverChip(i)` e botão vermelho `trLimparFiltros()`.
   - `#tr-res`: "N colaboradores" / "Mostrando X de N" (`_trTotalBase` = após recorte de perfil, antes dos filtros). Lista vazia com botão Limpar filtros.
   - KPIs com ícone (`.tr-kpi-ic`) e "✓ filtrando" quando ativo.
+
+## Trajetória — perfil modernizado (22/12/2026)
+- Código único para RH/Gestor/Diretoria (só permissões variam). Mini-stat do perfil: "Avaliações" para todos.
+- **Gráfico** `trRenderGraficoCiclos(avalList)` → guarda `_trGrafAval` (com `_ref` {m,a} via `_trRefMes`: mês/ano do título "… - Novembro/2026", fallback `data`) e renderiza `#tr-graf` com `trGrafConteudo()`. Barras SVG (viewBox 340×170), eixo Y em R$ completo (`_trBrl`), tracejado do máximo se `resultado_valor_max` único, cor por `trCorAting` (100% verde / ≥70% âmbar / <70% vermelho), valor sobre barra só se ≤6 barras, mês abaixo (≤18 barras; senão só Jan), ano sob Jan/1ª barra, tooltip SVG `<title>`. Resumo: média, último mês ▲/▼, meses com máximo X de N.
+- **Período**: dropdown `.tr-graf-per` (`trGrafToggleMenu`, `trGrafSetPer`, estado `_trGrafPer` '12'|'all'|ano). Só aparece se >12 avaliações ou >1 ano. Fecha por click fora (listener global).
+- **Linha do tempo**: chips `#tr-tl-chips` (`_TR_TL_FILTROS`: Todos/Avaliações/Feedbacks/PDI c/ contagem; PDI só se houver) via `trFiltrarTimeline(f)` (estado `_trTlFiltro`). `trRenderTimelineItens` agrupa por ano (`.tr-tl-ano`), ano mais recente aberto (`_trTlAnoRecente`, `_trTlAnos`, `trTlToggleAno`), limite 10 por ano + `trTlVerMais` (`_trTlMais`). Item (`itemHtml`, ids `tr-hi-idx`, expand `trBuildExpandHtml`, editar/excluir) inalterado. `trRenderTimeline` reseta estado.
+- Mockup: Downloads/mockup_grafico_trajetoria.html (fora do repo).
