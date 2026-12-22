@@ -395,3 +395,10 @@ const eventos = _historicoEventos.filter(ev => {
 ### EPI (futuro)
 
 Para adicionar tipo EPI: INSERT em `tipos_evento` com `categoria = 'uniforme'`. A aba da Ficha e a RPC já estão preparadas — nenhuma alteração de schema ou frontend necessária.
+
+## Nome do item no histórico (22/12/2026) — migrations 168/169
+- Bug: desde 06/10/2026 (fn reescrita em 108c/110) `fn_registrar_movimentacao_uniforme` gravava `historico_eventos.dados.itens` só com item_id → ficha (Cadastro › Uniformes e EPIs) mostrava UUID.
+- **168**: mesma definição viva + `'nome', (SELECT nome FROM unif_catalogo WHERE id = v_item_id)` em v_itens_hist (NULL se não achar, sem erro). Nada mais mudou (estoque, idempotência, confirmação, unif_log).
+- **169**: backfill — acrescenta `nome` do catálogo onde faltava (34 itens / 24 eventos; resultado 0 sem nome).
+- Ficha (`renderUniformesEPIs` em cadastro): se item vier sem nome busca `unif_catalogo?id=in.(...)`; fallback "Item do catálogo" — nunca exibir item_id.
+- Regra: ao alterar essa fn, partir de `pg_get_functiondef` do banco e manter a chave `nome` nos itens do histórico.
