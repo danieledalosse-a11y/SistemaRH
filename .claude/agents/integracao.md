@@ -29,3 +29,19 @@ description: Especialista no módulo Jornada Digital de Integração (em protót
 
 ## Fase 1 (a propor tecnicamente)
 Turma (sessão) criada pelo RH, QR real, sync TV↔celular via Supabase Realtime, respostas por colaborador_id, painel RH (concluído ≠ aproveitamento, acertos por assunto), geração a partir da admissão. Versionar conteúdo para não afetar histórico. Participante sem login → RPCs SECURITY DEFINER com token da turma.
+
+## Atualização 22/12/2026 — narração da trajetória (texto validado pela Dani)
+- Voz: priorizar vozes neurais do Edge (Francisca > Thalita > Antonio "Online (Natural)", pt-BR); ⭐ na lista; escolha salva em localStorage `integ_voz`; aviso se não houver voz natural. Chrome = voz robótica (rejeitada).
+- Origem: "Tudo começou com um sonho… E esse sonho virou realidade: no dia 2 de maio de 1996, nascia a nossa primeira loja!" (redação aprovada; resolve frase incompleta do PPT).
+- Array `NARR` no tv_tpl.html (ordem das fotos do PPT) com fala/ano/tit/sub:
+  - Matriz 1996: primeira loja, em Maringá. Fundador: **Pedro Trovão** e a **família Trovão**.
+  - Matriz 1999: "ganhou a cara que tem até hoje" (foto 1999 = Matriz atual).
+  - Atelier Portinari 2010: boutique, **produtos exclusivos Portinari**, atende consumidor final, foco em **profissionais de arquitetura**.
+  - Paranavaí 2018: **primeira cidade fora de Maringá**.
+  - RED 2019: **segunda boutique**, linha do Atelier, voltada a profissionais, **exclusividade Deca**.
+  - Sarandi 2021: **segunda cidade** com filial.
+  - Porto Rico: **caçula**; **Smart (showroom demonstrativo) em 2021**, **loja completa em 2024** (tela "2021 · 2024").
+  - CD: existe desde o início (expedição dentro da loja) → prédio próprio; **maior estoque da região, pronta entrega**; Matriz, Paranavaí, Sarandi e Porto Rico mantêm pequena expedição p/ retirada no ato.
+  - E-commerce: cena animada própria (navegador + celular + carrinho + pinos), sem foto/URL; "desde 2023" (Dani "se não me engano" — CONFIRMAR).
+- Próximo: Dani vai gravar **vídeos curtos (20–30s) de passeio interno** por loja (horizontal, sem rosto de clientes) → entram após a fachada; loja sem vídeo usa sequência de fotos internas. Vídeos tocam mudos com a narração por cima; no sistema final ficam no storage do Supabase.
+- Pendentes: confirmar 2023 do e-commerce; rascunhos condutas/higiene; "Siketsu"; PPT Jovem Aprendiz.
