@@ -3163,3 +3163,10 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
   - Recorte por perfil igual aos números (gestor = equipe).
 - **PDI ativos** agora calculado: `pdi_planos?status=eq.ativo` cruzado por **matrícula** com colaboradores visíveis (pdi_planos não tem colaborador_id). Em 22/12 a tabela está vazia (0). **Pendência**: adicionar colaborador_id em pdi_planos quando PDI entrar em uso (risco de matrícula repetida entre empresas).
 - **Linha do tempo da Trajetória (22/12/2026)**: data exibida completa `formatDate(h.data)` (dd/mm/aaaa) em vez de mês/ano — dia importa para feedbacks. Relatório completo já usava data completa.
+- **Diretoria sem card de ciclos (22/12/2026)**: KPI `ciclos` filtrado fora quando `_perfil === 'diretoria'`; selo da lista vira "N avaliações" (RH/Gestor mantêm "ciclos"). Decisão da Dani: Trajetória = pessoas; avaliação já fica no histórico. Visão do Gestor ainda a validar (Gestor NÃO tem aba Ciclos; Minha Equipe mostra só ciclos abertos).
+- **Visual modernizado da Trajetória (22/12/2026)** — mesma informação/funcionalidade:
+  - Painel `.tr-fbar` com busca `.tr-search` (borda #C4CAD4, foco azul) + botões `.tr-ddb` 🏢 Setores / 💼 Funções.
+  - **Multi-seleção**: `_trFiltroSetor`/`_trFiltroCargo` agora são **Set**; `trSyncDropdown` monta checkboxes (`trToggleOption`) a partir das `<option>` do select oculto (que continua sendo a fonte populada). Removidos `trSelectOption`/`trSyncDropdownActive`.
+  - `trRenderChips()` (chamado no `trRenderLista`): contador nos botões, linha "Filtros ativos" com chips (busca, KPI, setores, funções) + `trRemoverChip(i)` e botão vermelho `trLimparFiltros()`.
+  - `#tr-res`: "N colaboradores" / "Mostrando X de N" (`_trTotalBase` = após recorte de perfil, antes dos filtros). Lista vazia com botão Limpar filtros.
+  - KPIs com ícone (`.tr-kpi-ic`) e "✓ filtrando" quando ativo.
