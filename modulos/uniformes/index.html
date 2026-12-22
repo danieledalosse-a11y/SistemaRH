@@ -261,6 +261,17 @@
   #modalEntrega .form-select { padding:7px 10px; font-size:13px; border-radius:7px; }
   #modalEntrega .sec-tabs { margin-bottom:6px; gap:4px; }
   #modalEntrega .sec-tab { padding:6px 12px; font-size:12px; }
+/* Devolução por peça (reutilizar × descartar) */
+.dv-qk{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.dv-qk button{border:1px solid var(--border);background:var(--surface,#fff);border-radius:999px;padding:6px 12px;font:600 12.5px inherit;font-family:inherit;color:var(--text);cursor:pointer}
+.dv-hd,.dv-it{display:grid;grid-template-columns:minmax(0,1fr) 124px 124px 150px;gap:10px;align-items:center}
+.dv-hd{padding:0 12px 6px;font-size:11px;font-weight:700;color:var(--text-ter);text-transform:uppercase;letter-spacing:.05em}.dv-hd .c{text-align:center}.dv-hd .re{color:#067647}.dv-hd .de{color:#B42318}
+.dv-it{padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg)}.dv-it.warn{border-color:#FEC84B;background:#FFFCF5}.dv-it.err{border-color:#FDA29B;background:#FEF3F2}
+.dv-st{display:flex;align-items:center;height:36px;border:1.5px solid var(--border);border-radius:9px;overflow:hidden;background:#fff}.dv-st button{width:32px;height:100%;border:0;background:#F9FAFB;font:700 16px inherit;font-family:inherit;cursor:pointer}
+.dv-st input{width:100%;min-width:0;border:0;text-align:center;font-weight:800;font-size:15px;font-family:inherit;outline:0;background:#fff}.dv-st.re{border-color:#A6F4C5}.dv-st.re input{color:#067647}.dv-st.de{border-color:#FECDCA}.dv-st.de input{color:#B42318}
+.dv-ok{font-size:11.5px;font-weight:700;text-align:center;border-radius:999px;padding:5px 6px}.dv-ok.g{background:#ECFDF3;color:#067647}.dv-ok.y{background:#FFFAEB;color:#B54708}.dv-ok.r{background:#FEF3F2;color:#B42318}
+.dv-al{background:#F6FEF9;border:1px solid #D1FADF;border-radius:10px;padding:10px 12px}.dv-alt{font-size:12px;color:#067647;margin-top:6px}
+.dv-res{display:flex;gap:18px;flex-wrap:wrap;margin:0 20px;padding:10px 14px;border-radius:10px;background:var(--bg);font-size:13.5px}.dv-res .g b{color:#067647}.dv-res .r b{color:#B42318}.dv-res .y b{color:#B54708}
+@media(max-width:640px){.dv-hd{display:none}.dv-it{grid-template-columns:1fr 1fr}.dv-it>div:first-child,.dv-ok{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -1071,23 +1082,17 @@
         <span style="color:var(--text-sec);" id="devColabCargo"></span>
       </div>
 
-      <!-- lista de itens em poder com qtd a devolver -->
-      <div id="devListaItens" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;max-height:340px;overflow-y:auto;"></div>
+      <!-- atalhos -->
+      <div class="dv-qk"><button type="button" onclick="_devTudo('re')">♻️ Tudo para reutilizar</button><button type="button" onclick="_devTudo('de')">🗑 Tudo para descarte</button><button type="button" onclick="_devTudo('z')">Zerar</button></div>
+      <!-- cabeçalho + peças: cada peça dividida entre reutilizar e descartar -->
+      <div class="dv-hd"><span>Peça</span><span class="c re">♻️ Reutilizar</span><span class="c de">🗑 Descartar</span><span class="c">Conferência</span></div>
+      <div id="devListaItens" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;max-height:340px;overflow-y:auto;"></div>
 
-      <!-- condição -->
-      <div class="form-field" style="margin-bottom:12px;">
-        <label class="form-label">Condição dos itens devolvidos <span class="req">*</span></label>
-        <div style="display:flex;gap:8px;margin-top:6px;" id="devCondicaoSelector">
-          <button class="genero-pill active" data-val="reutilizavel"  onclick="_setDevCondicao('reutilizavel')">✅ Reutilizável</button>
-          <button class="genero-pill"        data-val="descartado"    onclick="_setDevCondicao('descartado')">🗑 Descartado</button>
-        </div>
-        <div style="font-size:12px;color:var(--text-ter);margin-top:6px;" id="devCondicaoHint">Reutilizável: itens serão recolocados no estoque.</div>
-      </div>
-
-      <!-- almoxarifado destino (só se reutilizável) -->
-      <div class="form-field" id="devCampoAlmox" style="margin-bottom:12px;">
-        <label class="form-label">Retornar para o almoxarifado <span class="req">*</span></label>
+      <!-- almoxarifado destino (só quando há peça para reutilizar) -->
+      <div class="form-field dv-al" id="devCampoAlmox" style="margin-bottom:12px;">
+        <label class="form-label">Peças reutilizáveis voltam para o almoxarifado <span class="req">*</span></label>
         <select class="form-select" id="devAlmox"></select>
+        <div class="dv-alt" id="devAlmoxTxt"></div>
       </div>
 
       <!-- data -->
@@ -1103,9 +1108,10 @@
       </div>
 
     </div>
+    <div class="dv-res" id="devResumo"></div>
     <div class="modal-footer">
       <button class="btn btn-outline" onclick="fecharModalDevolucao()">Cancelar</button>
-      <button class="btn btn-primary" onclick="salvarDevolucao()">Registrar devolução</button>
+      <button class="btn btn-primary" id="devBtnSalvar" onclick="salvarDevolucao()">Registrar devolução</button>
     </div>
   </div>
 </div>
@@ -1556,7 +1562,6 @@ let _almoxEditId     = null;
 let _fornecEditId    = null;
 let _editItemId      = null;
 let _colabAtual      = null;
-let _devCondicao     = 'reutilizavel';
 let _devItensEmPoder = []; // [{item_id, itemNome, tamanho, almoxarifado_id, qtdEmPoder}]
 
 // ─── Navegação principal ──────────────────────────────────────────────────────
@@ -4835,36 +4840,17 @@ function adicionarCargo() {
 // ─── Modal: Devolução ─────────────────────────────────────────────────────────
 function abrirModalDevolucaoLote() {
   if (!_colabAtual || !_devItensEmPoder.length) return;
-
   document.getElementById('devColabNome').textContent = _colabAtual.nome + ' ';
   document.getElementById('devColabCargo').textContent = _colabAtual.cargo ? '· ' + _colabAtual.cargo : '';
   document.getElementById('devData').value = new Date().toISOString().split('T')[0];
   document.getElementById('devObs').value = '';
-
-  // Popula almoxarifados
   document.getElementById('devAlmox').innerHTML =
     '<option value="">Selecione o almoxarifado…</option>' +
     ALMOXARIFADOS.map(a => `<option value="${a.id}">${a.nome}</option>`).join('');
-
-  // Inicializa condição
-  _devCondicao = 'reutilizavel';
-  document.querySelectorAll('#devCondicaoSelector .genero-pill').forEach(b =>
-    b.classList.toggle('active', b.dataset.val === 'reutilizavel'));
-  document.getElementById('devCampoAlmox').style.display = '';
-  document.getElementById('devCondicaoHint').textContent = 'Reutilizável: itens serão recolocados no estoque.';
-
-  // Lista de itens com campos de qty
-  document.getElementById('devListaItens').innerHTML = _devItensEmPoder.map((x, i) => `
-    <div style="display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:12px;padding:10px 12px;background:var(--bg);border-radius:8px;">
-      <div>
-        <div style="font-size:14px;font-weight:600;">${x.itemNome}</div>
-        <div style="font-size:12px;color:var(--text-sec);">Tamanho: ${x.tamanho||'—'} · Em poder: ${x.qtd} un.</div>
-      </div>
-      <label style="font-size:12px;color:var(--text-ter);">Devolver</label>
-      <input type="number" id="devQtd_${i}" min="0" max="${x.qtd}" value="${x.qtd}"
-        style="width:64px;padding:6px 8px;border:1.5px solid var(--border);border-radius:8px;font-size:14px;font-weight:600;text-align:center;font-family:inherit;">
-    </div>`).join('');
-
+  // Por peça: começa tudo em "reutilizar" (igual ao padrão anterior); usuário ajusta o descarte
+  _devSplit = _devItensEmPoder.map(x => ({ re: x.qtd, de: 0 }));
+  _devOperacaoId = crypto.randomUUID();
+  _devRender();
   document.getElementById('modalDevolucao').classList.add('open');
 }
 
@@ -4872,79 +4858,69 @@ function fecharModalDevolucao() {
   document.getElementById('modalDevolucao').classList.remove('open');
 }
 
-function _setDevCondicao(val) {
-  _devCondicao = val;
-  document.querySelectorAll('#devCondicaoSelector .genero-pill').forEach(b =>
-    b.classList.toggle('active', b.dataset.val === val));
-  document.getElementById('devCampoAlmox').style.display = val === 'reutilizavel' ? '' : 'none';
-  document.getElementById('devCondicaoHint').textContent = val === 'reutilizavel'
-    ? 'Reutilizável: itens serão recolocados no estoque.'
-    : 'Descartado: apenas registra a baixa, sem retornar ao estoque.';
+let _devSplit = [], _devOperacaoId = null;
+function _devRender() {
+  document.getElementById('devListaItens').innerHTML = _devItensEmPoder.map((x, i) => {
+    const v = _devSplit[i], soma = v.re + v.de;
+    const cls = soma > x.qtd ? 'err' : soma < x.qtd ? 'warn' : '';
+    const conf = soma > x.qtd ? `<span class="dv-ok r">⚠ ${soma} de ${x.qtd} — passou</span>`
+      : soma < x.qtd ? `<span class="dv-ok y">Fica com o colaborador: ${x.qtd - soma}</span>`
+      : `<span class="dv-ok g">✓ ${soma} de ${x.qtd}</span>`;
+    const st = (k, c) => `<div class="dv-st ${c}"><button type="button" onclick="_devMv(${i},'${k}',-1)">−</button><input inputmode="numeric" value="${v[k]}" onchange="_devSet(${i},'${k}',this.value)"><button type="button" onclick="_devMv(${i},'${k}',1)">+</button></div>`;
+    return `<div class="dv-it ${cls}"><div><div style="font-size:14px;font-weight:600;">${x.itemNome}</div><div style="font-size:12px;color:var(--text-sec);">Tamanho: ${x.tamanho || '—'} · Em poder: <b>${x.qtd} un.</b></div></div>${st('re','re')}${st('de','de')}${conf}</div>`;
+  }).join('');
+  const re = _devSplit.reduce((a, v) => a + v.re, 0), de = _devSplit.reduce((a, v) => a + v.de, 0);
+  const fica = _devItensEmPoder.reduce((a, x, i) => a + Math.max(0, x.qtd - _devSplit[i].re - _devSplit[i].de), 0);
+  const erro = _devItensEmPoder.some((x, i) => _devSplit[i].re + _devSplit[i].de > x.qtd);
+  document.getElementById('devCampoAlmox').style.display = re ? '' : 'none';
+  document.getElementById('devAlmoxTxt').textContent = `${re} ${re === 1 ? 'peça volta' : 'peças voltam'} para o estoque deste almoxarifado.`;
+  document.getElementById('devResumo').innerHTML = `<span class="g">♻️ <b>${re}</b> para reutilizar</span><span class="r">🗑 <b>${de}</b> para descarte</span>` +
+    (fica ? `<span class="y">👤 <b>${fica}</b> ${fica === 1 ? 'continua' : 'continuam'} com o colaborador</span>` : '');
+  const b = document.getElementById('devBtnSalvar');
+  b.disabled = erro || !(re + de);
+  b.textContent = erro ? 'Corrija as quantidades' : `Registrar devolução (${re + de} ${re + de === 1 ? 'peça' : 'peças'})`;
 }
+function _devMv(i, k, d) { _devSplit[i][k] = Math.max(0, _devSplit[i][k] + d); _devRender(); }
+function _devSet(i, k, v) { _devSplit[i][k] = Math.max(0, parseInt(v) || 0); _devRender(); }
+function _devTudo(m) { _devSplit = _devItensEmPoder.map(x => ({ re: m === 're' ? x.qtd : 0, de: m === 'de' ? x.qtd : 0 })); _devRender(); }
 
+// Grava tudo numa transação (fn_registrar_devolucao_uniforme, migration 170): movimentações por condição,
+// estoque das reutilizáveis (cria linha se faltar), evento na ficha e unif_log. Entregas não usam esta função.
 async function salvarDevolucao() {
   const almoxId = document.getElementById('devAlmox').value;
   const data    = document.getElementById('devData').value;
   const obs     = document.getElementById('devObs').value.trim();
-
-  if (_devCondicao === 'reutilizavel' && !almoxId) {
-    toast('Selecione o almoxarifado de destino.'); return;
-  }
-
-  const perfil = JSON.parse(localStorage.getItem('sb_perfil') || '{}');
-  const itensADevolver = _devItensEmPoder.map((x, i) => {
-    const qtd = parseInt(document.getElementById(`devQtd_${i}`)?.value) || 0;
-    return { ...x, qtdDevolver: qtd };
-  }).filter(x => x.qtdDevolver > 0);
-
-  if (!itensADevolver.length) { toast('Informe ao menos 1 unidade a devolver.'); return; }
-
+  const itens = _devItensEmPoder.map((x, i) => ({ item_id: x.item_id, tamanho: x.tamanho || '', almox_origem: x.almoxarifado_id || null,
+    reutilizar: _devSplit[i].re, descartar: _devSplit[i].de })).filter(x => x.reutilizar + x.descartar > 0);
+  if (!itens.length) { toast('Informe ao menos 1 peça devolvida.'); return; }
+  if (_devItensEmPoder.some((x, i) => _devSplit[i].re + _devSplit[i].de > x.qtd)) { toast('Há peça com quantidade maior do que a em poder.'); return; }
+  const totRe = itens.reduce((a, x) => a + x.reutilizar, 0);
+  if (totRe && !almoxId) { toast('Selecione o almoxarifado de destino.'); return; }
+  const btn = document.getElementById('devBtnSalvar');
+  btn.disabled = true;
   try {
-    for (const x of itensADevolver) {
-      // Registra movimentação de devolução
-      await sbPost('unif_movimentacoes', {
-        colaborador_id:       _colabAtual.id,
-        item_id:              x.item_id,
-        almoxarifado_id:      almoxId || x.almoxarifado_id || null,
-        tipo:                 'devolucao',
-        motivo:               'devolucao',
-        tamanho:              x.tamanho || null,
-        quantidade:           x.qtdDevolver,
-        condicao_devolucao:   _devCondicao,
-        data_movimentacao:    data || new Date().toISOString().split('T')[0],
-        confirmado:           true,
-        registrado_por:       perfil.nome || 'RH',
-        obs:                  obs || null,
-      });
-
-      // Se reutilizável, recoloca no estoque
-      if (_devCondicao === 'reutilizavel' && almoxId) {
-        const estoqRows = await sbGet('unif_estoque',
-          `almoxarifado_id=eq.${almoxId}&item_id=eq.${x.item_id}&tamanho=eq.${encodeURIComponent(x.tamanho||'')}&select=id,quantidade`);
-        if (estoqRows.length) {
-          const novaQtd = (estoqRows[0].quantidade || 0) + x.qtdDevolver;
-          await sbPatch('unif_estoque', `id=eq.${estoqRows[0].id}`, { quantidade: novaQtd });
-        }
-      }
+    const perfil = JSON.parse(localStorage.getItem('sb_perfil') || '{}');
+    const res = await sbRpc('fn_registrar_devolucao_uniforme', {
+      p_colaborador_id: _colabAtual.id,
+      p_almox_destino:  totRe ? almoxId : null,
+      p_data:           data || new Date().toISOString().split('T')[0],
+      p_registrado_por: perfil.nome || 'RH',
+      p_itens:          itens,
+      p_operacao_id:    _devOperacaoId,
+      p_obs:            obs || null,
+    });
+    if (!res || res.ok !== true) throw new Error(res?.message || res?.erro || 'Não foi possível registrar a devolução');
+    // estoque em memória
+    if (totRe && ESTOQUE.length) for (const x of itens) {
+      const reg = ESTOQUE.find(e => e.item_id == x.item_id && e.tamanho === x.tamanho && e.almoxarifado_id == almoxId);
+      if (reg) reg.quantidade = (reg.quantidade || 0) + x.reutilizar;
     }
-
-    // Atualiza estoque em memória se necessário
-    if (_devCondicao === 'reutilizavel' && ESTOQUE.length) {
-      for (const x of itensADevolver) {
-        const reg = ESTOQUE.find(e => e.item_id == x.item_id && e.tamanho === (x.tamanho||'') && e.almoxarifado_id == almoxId);
-        if (reg) reg.quantidade = (reg.quantidade||0) + x.qtdDevolver;
-      }
-    }
-
-    for (const x of itensADevolver) {
-      await _logUnif('devolucao_registrada', 'unif_movimentacoes', _colabAtual.id, null,
-        { colaborador_id: _colabAtual.id, item_id: x.item_id, tamanho: x.tamanho, quantidade: x.qtdDevolver, condicao: _devCondicao, almoxarifado_id: almoxId || x.almoxarifado_id });
-    }
-    toast(`✓ Devolução registrada — ${itensADevolver.length} item(ns)`);
+    toast(`✓ Devolução registrada — ♻️ ${res.reutilizadas} reutilizável(is) · 🗑 ${res.descartadas} descartada(s)`);
     fecharModalDevolucao();
     await carregarHistoricoColab(_colabAtual.id);
   } catch(e) {
     toast(_erroApi(e), 'erro');
+    _devRender();
   }
 }
 
