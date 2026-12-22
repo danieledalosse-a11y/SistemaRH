@@ -4296,6 +4296,15 @@ async function renderUniformesEPIs() {
       return;
     }
 
+    // Proteção: item gravado sem nome → busca no catálogo (nunca mostra o código interno)
+    const _semNome = [...new Set(eventos.flatMap(ev => (Array.isArray(ev.dados?.itens) ? ev.dados.itens : [])
+      .filter(it => !it.nome && it.item_id).map(it => it.item_id)))];
+    const _nomeCat = {};
+    if (_semNome.length) {
+      try { (await sbGet('unif_catalogo', `id=in.(${_semNome.join(',')})&select=id,nome`)).forEach(r => { _nomeCat[r.id] = r.nome; }); }
+      catch (e) { console.warn('[uniformes] catálogo indisponível', e); }
+    }
+
     const MOTIVO_LABEL = {
       admissao:          'Admissão',
       reposicao:         'Reposição',
@@ -4335,7 +4344,7 @@ async function renderUniformesEPIs() {
 
       const itensHtml = itens.length
         ? itens.map(it => {
-            const nome     = it.nome    || it.item_id || '—';
+            const nome     = it.nome    || _nomeCat[it.item_id] || 'Item do catálogo';
             const variante = it.variante ? ` · ${it.variante}` : '';
             const tamanho  = it.tamanho  ? ` · ${it.tamanho}` : '';
             const qty      = it.quantidade || 1;
