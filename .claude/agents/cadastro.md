@@ -286,3 +286,9 @@ function overlayClick(e) {
 - Falha corrigida: a lista usa `param_gestor.apelido` (maiúsculas) e cadastros antigos têm outra grafia ("Juninho"); o select abria vazio e salvar a ficha apagava o gestor (a pessoa sumia da visão do gestor em Férias).
 - `popularSelectGestor` reconhece a grafia (`_normTxt`) e, se o gestor não estiver na lista (ex.: inativo), mantém o valor gravado como opção. Mudança só de grafia não gera movimentação no histórico. A grafia se ajusta na próxima vez que a ficha é salva.
 - **Regra para qualquer select da ficha:** valor gravado fora da lista não pode abrir vazio, porque salvar apaga o dado. Gestor e Cargo usam `_selecionarGravado(sel, valor)`; usar a mesma função se outro select precisar. Novo colaborador recarrega as duas listas só com as opções dos Parâmetros.
+
+## Aba Desempenho (D&P) na ficha (22/12/2026)
+- `renderDesempenhoDP(mais)`: lê `dev_historico` (modulo_origem=dp, limit 200), catálogo `dp_tipos_registro` (nome/ícone/categoria; fallback PAD), snapshot de critérios via `dp_resultados → dp_resultados_bonus(snapshot_criterios)` + nomes legados em `dp_versao_criterios`.
+- Autor = coluna `created_by` (NÃO existe `usuario_nome`). Advertência visível só a rh/admin/diretoria/gestor (perfil de `sb_perfil`); carta só no D&P.
+- Layout `.dsp-*`: KPIs, itens com etiqueta, resumo, data · autor; seta ⌄ expande (linha clicável) critérios ✓/✗ + observações, fato da advertência, texto longo. 10 itens + "Ver mais" (+20).
+- Link "Abrir no D&P →" mantido; Dani decide depois se fica.
