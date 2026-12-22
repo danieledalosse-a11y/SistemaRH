@@ -706,6 +706,7 @@
     <div class="modal-footer">
       <div style="margin-right:auto;display:flex;gap:8px;">
         <button class="btn btn-danger btn-sm" id="userBtnToggle" style="display:none" onclick="toggleUserAtivoModal()"></button>
+        <button class="btn btn-sm" id="userBtnExcluir" style="display:none;background:#fff;color:var(--red);border:1px solid #FECDCA" onclick="excluirUserModal()">🗑️ Excluir</button>
       </div>
       <button class="btn btn-outline" onclick="fecharUserModal()">Cancelar</button>
       <button class="btn btn-primary" id="userBtnSalvar" onclick="salvarUser()">Salvar</button>
@@ -3069,6 +3070,10 @@ function abrirUserModal(id) {
   } else {
     btnToggle.style.display = 'none';
   }
+  // Excluir definitivo: só admin, nunca o próprio login (servidor também valida)
+  const _eu = (() => { try { return JSON.parse(localStorage.getItem('sb_perfil') || '{}'); } catch(e) { return {}; } })();
+  document.getElementById('userBtnExcluir').style.display =
+    user && String(_eu.perfil || '').toLowerCase() === 'admin' && user.id !== _eu.id ? '' : 'none';
 
 
   document.getElementById('userBtnSalvar').style.display = '';
@@ -3803,6 +3808,39 @@ async function toggleUserAtivoModal() {
 }
 
 
+// Exclusão definitiva do ACESSO (Auth + usuarios_perfil) via Edge Function excluir-usuario-auth.
+// Bloqueada se houver movimentações (preserva histórico). Não apaga o cadastro do colaborador.
+async function excluirUserModal() {
+  if (!editingUserId) return;
+  const user = allUsers.find(u => u.id === editingUserId);
+  if (!user) return;
+  const ok = await confirmar({
+    titulo: 'Excluir usuário definitivamente?',
+    mensagem: `O acesso de "${user.nome}" será apagado do sistema. Esta ação não pode ser desfeita. O cadastro do colaborador não é afetado.`,
+    confirmarLabel: 'Sim, excluir',
+    tipo: 'danger',
+  });
+  if (!ok) return;
+  try {
+    const res = await fetch(`${SB_URL}/functions/v1/excluir-usuario-auth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': SB_KEY, 'Authorization': SB_HEADERS.Authorization },
+      body: JSON.stringify({ perfil_id: user.id })
+    });
+    const r = await res.json().catch(() => ({}));
+    if (r.bloqueado) {
+      await confirmar({ titulo: 'Não é possível excluir', tipo: 'info', confirmarLabel: 'Entendi',
+        mensagem: `"${user.nome}" tem histórico no sistema (${r.onde.join(', ')}). Use Inativar para preservar o histórico.` });
+      return;
+    }
+    if (!res.ok || r.error) throw new Error(r.error || 'Falha ao excluir');
+    showToast('Usuário excluído.', 'success');
+    fecharUserModal();
+    carregarUsers();
+  } catch(e) {
+    showToast('Erro: ' + (e?.message || e), 'error');
+  }
+}
 
 // Auth
 (function() {
