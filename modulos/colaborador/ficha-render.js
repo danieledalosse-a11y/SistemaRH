@@ -567,13 +567,85 @@ function renderFerias() {
 }
 
 /* ── Desenvolvimento ── */
-function renderDesenvolvimento() {
+/* Catálogo de tipos do D&P (Configurações) — carregado uma vez */
+let _dpTiposCat = null;
+const _DP_TIPOS_PAD = {
+  feedback_positivo: { nome: 'Feedback positivo', icone: '💬', categoria: 'feedback' },
+  ponto_melhoria:    { nome: 'Ponto de melhoria', icone: '🔧', categoria: 'feedback' },
+  anotacao:          { nome: 'Anotação', icone: '📝', categoria: 'feedback' },
+  acompanhamento_meta: { nome: 'Acompanhamento de meta', icone: '📈', categoria: 'acompanhamento' },
+  advertencia:       { nome: 'Advertência', icone: '⚠️', categoria: 'disciplinar' }
+};
+// Registros do D&P (feedbacks, anotações, metas, advertências) — avaliações vêm dos ciclos
+function _dpRegistrosFicha() {
+  const perfil = (() => { try { return (JSON.parse(localStorage.getItem('sb_perfil') || '{}').perfil || '').toLowerCase(); } catch (_) { return ''; } })();
+  const verAdv = ['rh', 'admin', 'diretoria', 'gestor'].includes(perfil);
+  return (_historico || []).filter(h => (h.modulo_origem || 'dp') === 'dp'
+    && h.tipo !== 'avaliacao_concluida' && h.tipo !== 'pdi'
+    && (h.tipo !== 'advertencia' || verAdv)
+    && (_DP_TIPOS_PAD[h.tipo] || (_dpTiposCat && _dpTiposCat[h.tipo])));
+}
+function _dpRegistroHtml(h, idx) {
+  const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const brl = v => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const t = { ..._DP_TIPOS_PAD[h.tipo], ...((_dpTiposCat || {})[h.tipo] || {}) };
+  const COR = { acompanhamento: ['#F4F3FF', '#5925DC'], disciplinar: ['#FEF3F2', '#B42318'], feedback: ['#EEF4FF', '#1849A9'] };
+  const [bg, cor] = h.tipo === 'ponto_melhoria' ? ['#FFFAEB', '#B54708'] : h.tipo === 'anotacao' ? ['#F2F4F7', '#475467'] : (COR[t.categoria] || COR.feedback);
+  const d = h.dados || {};
+  let titulo = '', ds = '', ex = '';
+  if (h.tipo === 'advertencia') {
+    titulo = h.titulo || '';
+    const cien = d.ciencia === 'assinou' ? 'Colaborador assinou' : d.ciencia === 'testemunhas' ? 'Recusou assinar · 2 testemunhas' : '';
+    ds = [cien, d.carta_path ? 'Carta anexada' : ''].filter(Boolean).join(' · ') + (d.cancelada ? ' · <b style="color:#B42318">Cancelada</b>' : '');
+    ex = `<div><b>Fato:</b> ${h.descricao ? esc(h.descricao) : '<i>Detalhes na carta anexada</i>'}</div>${d.cancelada ? `<div style="color:#B42318;margin-top:4px">Cancelada${d.cancel_por ? ' por ' + esc(d.cancel_por) : ''}${d.cancel_justificativa ? ' — ' + esc(d.cancel_justificativa) : ''}</div>` : ''}<div style="margin-top:4px;color:var(--text-ter)">A carta é aberta apenas no D&amp;P.</div>`;
+  } else {
+    if (t.categoria === 'acompanhamento') titulo = String(h.titulo || '').replace(/^.*?—\s*/, '');
+    const p = [];
+    if (d.meta != null && d.meta !== '') p.push('Meta ' + brl(d.meta));
+    if (d.realizado != null && d.realizado !== '') p.push('Realizado ' + brl(d.realizado));
+    if (Number(d.meta) > 0 && d.realizado != null && d.realizado !== '') p.push(`<b>${Math.round(Number(d.realizado) / Number(d.meta) * 100)}% da meta</b>`);
+    const txt = h.descricao || '';
+    if (p.length) { ds = p.join(' · '); if (txt) ex = esc(txt); }
+    else if (txt.length > 160) { ds = esc(txt.slice(0, 160)) + '…'; ex = esc(txt); }
+    else ds = esc(txt);
+  }
+  const id = `dp-reg-${idx}`;
+  const tog = ex ? `onclick="const p=document.getElementById('${id}');const a=document.getElementById('${id}-arr');const o=p.style.display==='none';p.style.display=o?'block':'none';a.style.transform=o?'rotate(180deg)':'rotate(0deg)'" style="cursor:pointer"` : '';
+  const dt = h.data ? fd(String(h.data).split('T')[0]) : '';
+  return `<div class="tl-item">
+    <div class="tl-dot" style="background:${bg};display:flex;align-items:center;justify-content:center;font-size:12px">${t.icone || '•'}</div>
+    <div>
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap">
+        ${dt ? `<span class="tl-date">${dt}</span>` : ''}
+        <span style="font-size:10px;font-weight:600;padding:1px 7px;border-radius:10px;background:${bg};color:${cor}">${esc(t.nome)}</span>
+      </div>
+      <div class="tl-content" ${tog}>
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+          <div style="min-width:0">
+            ${titulo ? `<div class="tl-titulo">${esc(titulo)}</div>` : ''}
+            ${ds ? `<div style="font-size:12.5px;color:var(--text);margin-top:2px">${ds}</div>` : ''}
+            ${h.created_by ? `<div style="font-size:11.5px;color:var(--text-sec);margin-top:3px">Por ${esc(h.created_by)}</div>` : ''}
+          </div>
+          ${ex ? `<span id="${id}-arr" style="font-size:13px;color:var(--text-ter);transition:transform .2s;display:inline-block;flex-shrink:0">▾</span>` : ''}
+        </div>
+        ${ex ? `<div id="${id}" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-size:12px;color:var(--text-sec);line-height:1.5">${ex}</div>` : ''}
+      </div>
+    </div>
+  </div>`;
+}
+
+async function renderDesenvolvimento() {
   const el = document.getElementById('devContent');
+  if (_dpTiposCat === null) {
+    try { _dpTiposCat = Object.fromEntries(((await sbGet('/rest/v1/dp_tipos_registro?select=codigo,nome,icone,categoria')) || []).map(t => [t.codigo, t])); }
+    catch (_) { _dpTiposCat = {}; }
+  }
 
   const participacoes = (_dpParticipacoes || []).filter(p => p.dp_avaliacoes && p.dp_avaliacoes.length > 0);
   const temPdi = _pdi.length > 0 && _pdi[0]?.acoes?.length > 0;
+  const registros = _dpRegistrosFicha();
 
-  if (!participacoes.length && !temPdi) {
+  if (!participacoes.length && !temPdi && !registros.length) {
     el.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><p>Nenhuma avaliação ou PDI registrado.</p></div>`;
     return;
   }
@@ -601,6 +673,7 @@ function renderDesenvolvimento() {
   }
 
   html += '<div class="timeline">';
+  const blocos = registros.map((h, i) => ({ d: String(h.data || '').slice(0, 10), h: _dpRegistroHtml(h, i) }));
 
   itens.forEach((item, idx) => {
     const critsId = `dp-crits-${idx}`;
@@ -621,7 +694,7 @@ function renderDesenvolvimento() {
         }).join('')}
       </div>` : '';
 
-    html += `<div class="tl-item">
+    blocos.push({ d: item.dateRef || '', h: `<div class="tl-item">
       <div class="tl-dot ${item.concluida?'avaliacao':'pdi'}">
         ${item.concluida
           ? `<svg viewBox="0 0 24 24" fill="none" stroke="var(--purple)" stroke-width="2.5"><polyline points="6,12 10,16 18,8"/></svg>`
@@ -647,8 +720,10 @@ function renderDesenvolvimento() {
           ${criteriosHtml}
         </div>
       </div>
-    </div>`;
+    </div>` });
   });
+  // Avaliações e registros juntos, do mais recente para o mais antigo
+  html += blocos.sort((a, b) => b.d.localeCompare(a.d)).map(b => b.h).join('');
 
   // PDI
   const pdiRec = _pdi[0];
