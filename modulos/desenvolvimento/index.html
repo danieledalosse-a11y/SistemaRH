@@ -455,6 +455,32 @@
   .tag-amber  { background:var(--amber-bg,#FFFAEB); color:var(--amber,#D97706); border:1px solid var(--amber,#D97706); }
   .tag-purple { background:var(--purple-bg); color:var(--purple); border:1px solid var(--purple); }
   .tag-adv    { background:#FEF3F2; color:#B42318; border:1px solid #FDA29B; }
+  .tag-acomp  { background:#EEF4FF; color:#1849A9; border:1px solid #B2CCFF; }
+  .hist-dot.tipo-cat-acompanhamento { border-color:#7DA7F5; background:#EEF4FF; }
+  .tr-fb-campos { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; }
+  .tr-fb-campos:empty { display:none; }
+  .tr-fb-campos label { display:block; font-size:12px; font-weight:600; color:var(--text-sec); margin-bottom:4px; }
+  .tr-fb-campos input { width:100%; box-sizing:border-box; }
+  .tr-fb-calc { grid-column:1/-1; font-size:12.5px; font-weight:700; color:#1849A9; background:#EEF4FF; border-radius:8px; padding:7px 10px; }
+  .tpc-row { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--border); }
+  .tpc-row:last-child { border-bottom:0; }
+  .tpc-ic { width:32px; height:32px; border-radius:9px; background:var(--bg); display:flex; align-items:center; justify-content:center; font-size:16px; flex:none; }
+  .tpc-main { flex:1; min-width:0; }
+  .tpc-main b { font-size:13px; color:var(--text); }
+  .tpc-main small { display:block; font-size:11.5px; color:var(--text-sec); margin-top:1px; }
+  .tpc-pill { font-size:10.5px; font-weight:700; border-radius:999px; padding:2px 8px; white-space:nowrap; }
+  .tpc-on { background:#ECFDF3; color:#027A48; } .tpc-off { background:#F2F4F7; color:#4B5565; } .tpc-lock { background:#FEF3F2; color:#B42318; }
+  .tpm-ov { position:fixed; inset:0; background:rgba(16,24,40,.45); z-index:10000; display:flex; align-items:flex-start; justify-content:center; padding:40px 16px; overflow:auto; }
+  .tpm { background:var(--surface,#fff); border-radius:14px; padding:20px; width:100%; max-width:560px; box-shadow:0 20px 40px rgba(16,24,40,.2); }
+  .tpm label.l { display:block; font-size:12px; font-weight:600; color:var(--text-sec); margin:12px 0 5px; }
+  .tpm input[type=text], .tpm input[type=number], .tpm select { width:100%; box-sizing:border-box; }
+  .tpm .r2 { display:grid; grid-template-columns:1fr 90px 1fr; gap:8px; }
+  .tpm .ck { display:flex; gap:8px; align-items:center; font-size:13px; color:var(--text-sec); margin:4px 0; }
+  .tpm .ck input { width:auto; }
+  .tpm .lst { max-height:150px; overflow:auto; border:1px solid var(--border); border-radius:9px; padding:6px 10px; }
+  .tpm .cp { display:grid; grid-template-columns:1fr 130px 70px 26px; gap:6px; align-items:center; margin-bottom:6px; }
+  .tpm .cp input[type=text], .tpm .cp select { width:100%; }
+  .tpm .hint { font-size:11.5px; color:var(--text-sec); margin-top:5px; }
   .hist-dot.tipo-advertencia { border-color:#F58A80; background:#FEF3F2; }
   .hist-item.adv .hist-content { border-color:#FECDCA; background:#FFFBFA; }
   .hist-item.adv-cancelada .hist-content { opacity:.7; }
@@ -3587,7 +3613,7 @@ async function loadParamSetores() {
 async function renderConfiguracoes() {
   const el = document.getElementById('confBody');
   el.innerHTML = `<div class="loader"><div class="spinner"></div></div>`;
-  await Promise.all([loadDpTiposCalculo(), loadDpTiposAvaliador(), loadDpTabelasConceito(), loadDpMotivosNaoParticipa()]);
+  await Promise.all([loadDpTiposCalculo(), loadDpTiposAvaliador(), loadDpTabelasConceito(), loadDpMotivosNaoParticipa(), trLoadTipos(true)]);
 
   // atualiza sidebar com contadores reais
   const sideAvs = document.getElementById('sideConfAvaliadores');
@@ -3683,6 +3709,20 @@ async function renderConfiguracoes() {
       </div>
       <div class="cfg-card-body">
         <div id="confMotivosNaoParticipa">${renderMotivosNaoParticipa()}</div>
+      </div>
+    </div>
+
+    <!-- Card: Tipos de registro da Trajetória -->
+    <div class="cfg-card">
+      <div class="cfg-card-header">
+        <div>
+          <div class="cfg-card-title">Tipos de registro da Trajetória</div>
+          <div style="font-size:12px;color:var(--text-sec);margin-top:2px">Opções do “Registrar no histórico”. Defina quem registra, em quais setores/cargos aparece e campos extras. Desativar não apaga o histórico.</div>
+        </div>
+        ${_trTiposDoBanco ? '<button class="btn btn-secondary btn-sm" style="flex-shrink:0;margin-left:12px" onclick="trCfgTipoEditar(null)">+ Novo tipo</button>' : ''}
+      </div>
+      <div class="cfg-card-body">
+        <div id="confTiposRegistro">${trCfgTiposHtml()}</div>
       </div>
     </div>
   `;
@@ -10204,27 +10244,30 @@ async function trAbrirPerfil(matricula, nome, colaboradorId) {
     ${graficoHtml}
     ${trRenderPdiSection(_trPdiData)}`;
 
-  // Formulário de feedback (apenas RH e Gestor)
+  // Formulário de feedback (apenas RH e Gestor) — tipos vêm do catálogo (dp_tipos_registro)
   const formEl = document.getElementById('tr-perfil-form');
-  if (_perfil === 'rh' || _perfil === 'admin' || _perfil === 'gestor') {
+  if (_perfil === 'rh' || _perfil === 'admin' || _perfil === 'gestor') await trLoadTipos();
+  const _tiposForm = (_perfil === 'rh' || _perfil === 'admin' || _perfil === 'gestor') ? _trTiposDoForm(colab) : [];
+  const _tipoIni = (_tiposForm.find(t => t.codigo !== 'advertencia') || {}).codigo || '';
+  const _temAdv = _tiposForm.some(t => t.codigo === 'advertencia');
+  if (_tiposForm.length) {
     formEl.innerHTML = `
       <div style="font-size:13px;font-weight:700;margin-bottom:10px">Registrar no histórico</div>
-      <input type="hidden" id="tr-fb-tipo" value="feedback_positivo">
+      <input type="hidden" id="tr-fb-tipo" value="${_tipoIni}">
       <div class="tr-fb-tipos" id="tr-fb-tipos">
-        <button type="button" class="tr-fb-tp on" data-t="feedback_positivo" onclick="trFbTipo(this)">👍 Feedback positivo</button>
-        <button type="button" class="tr-fb-tp" data-t="ponto_melhoria" onclick="trFbTipo(this)">🎯 Ponto de melhoria</button>
-        <button type="button" class="tr-fb-tp" data-t="anotacao" onclick="trFbTipo(this)">📝 Anotação</button>
-        ${(_perfil === 'rh' || _perfil === 'admin') ? '<button type="button" class="tr-fb-tp adv" data-t="advertencia" onclick="trFbTipo(this)">⚠️ Advertência</button>' : ''}
+        ${_tiposForm.map(t => `<button type="button" class="tr-fb-tp${t.codigo === 'advertencia' ? ' adv' : ''}${t.codigo === _tipoIni ? ' on' : ''}" data-t="${t.codigo}" onclick="trFbTipo(this)">${t.icone || ''} ${t.nome}</button>`).join('')}
       </div>
-      <div id="tr-fb-normal">
+      <div id="tr-fb-normal"${_tipoIni ? '' : ' style="display:none"'}>
+        <div class="tr-fb-campos" id="tr-fb-campos">${trFbCamposHtml(_tipoIni)}</div>
         <textarea id="tr-fb-texto" rows="6" placeholder="Descreva o feedback..." style="width:100%;resize:vertical;font-family:inherit;min-height:120px"></textarea>
         <div style="font-size:11px;color:var(--text-ter);margin-top:5px">Visível apenas para RH e Gestor. O colaborador não tem acesso.</div>
         <div style="display:flex;justify-content:flex-end;margin-top:8px">
           <button class="btn btn-primary btn-sm" onclick="trSalvarFeedback('${matricula}')">Salvar</button>
         </div>
       </div>
-      ${(_perfil === 'rh' || _perfil === 'admin') ? trAdvFormHtml() : ''}`;
+      ${_temAdv ? trAdvFormHtml() : ''}`;
     formEl.style.display = '';
+    if (!_tipoIni && _temAdv) { const b = formEl.querySelector('[data-t="advertencia"]'); if (b) trFbTipo(b); }
   } else {
     formEl.style.display = 'none';
   }
@@ -11640,7 +11683,8 @@ let _trTlFiltro = '', _trTlAnos = {}, _trTlMais = {};
 const _TR_TL_FILTROS = [
   ['', 'Todos', () => true],
   ['avaliacao_concluida', '🔄 Avaliações', h => h.tipo === 'avaliacao_concluida'],
-  ['feedback', '💬 Feedbacks', h => ['feedback_positivo','ponto_melhoria','anotacao'].includes(h.tipo)],
+  ['feedback', '💬 Feedbacks', h => ['feedback_positivo','ponto_melhoria','anotacao'].includes(h.tipo) || (_trTipo(h.tipo) || {}).categoria === 'feedback'],
+  ['acomp', '📈 Acompanhamentos', h => (_trTipo(h.tipo) || {}).categoria === 'acompanhamento'],
   ['pdi', '🎯 PDI', h => h.tipo === 'pdi'],
   ['advertencia', '⚠️ Advertências', h => h.tipo === 'advertencia'],
 ];
@@ -11681,7 +11725,7 @@ function trBuildExpandHtml(h) {
     return `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">${rows}${autor}</div>`;
   }
 
-  if (['feedback_positivo','ponto_melhoria','anotacao'].includes(h.tipo)) {
+  if (['feedback_positivo','ponto_melhoria','anotacao'].includes(h.tipo) || (_trTipo(h.tipo) && !['advertencia','avaliacao_concluida','pdi'].includes(h.tipo))) {
     const texto = h.descricao || '';
     if (!texto) return '';
     const autor = h.created_by ? `<div style="font-size:11px;color:var(--text-ter);margin-top:8px">Por: ${h.created_by}</div>` : '';
@@ -11758,12 +11802,15 @@ function trRenderTimelineItens(hist) {
     pdi:                 { label:'PDI', cor:'tag-blue' },
     advertencia:         { label:'⚠️ Advertência', cor:'tag-adv' },
   };
-  const _tiposEditaveis = ['feedback_positivo','ponto_melhoria','anotacao'];
+  const _tiposEditaveis = ['feedback_positivo','ponto_melhoria','anotacao', ...(_trTipos || []).filter(t => !t.sistema).map(t => t.codigo)];
   const el = document.getElementById('tr-tl-body');
   if (!el) return;
   if (!hist.length) { el.innerHTML = `<div style="font-size:12px;color:var(--text-ter)">Nenhum registro para o filtro selecionado.</div>`; return; }
   const itemHtml = (h, idx) => {
-    const meta = TIPO_LABEL[h.tipo] || { label: h.tipo, cor:'tag-purple' };
+    const _tpH = _trTipo(h.tipo);
+    const meta = !_tpH || ['advertencia','avaliacao_concluida','pdi'].includes(h.tipo)
+      ? (TIPO_LABEL[h.tipo] || { label: h.tipo, cor:'tag-purple' })
+      : { label: (_tpH.categoria === 'feedback' ? '' : (_tpH.icone || '') + ' ') + _tpH.nome, cor: (TIPO_LABEL[h.tipo] || {}).cor || (_tpH.categoria === 'acompanhamento' ? 'tag-acomp' : 'tag-purple') };
     const mes = h.data ? formatDate(String(h.data).split('T')[0]) : '—';
     const podeEditar  = (h.tipo === 'advertencia' && (_perfil === 'rh' || _perfil === 'admin')) || (_tiposEditaveis.includes(h.tipo) && (
       (_perfil === 'rh' || _perfil === 'admin') ||
@@ -11788,6 +11835,8 @@ function trRenderTimelineItens(hist) {
       const d = h.dados || {};
       const cien = d.ciencia === 'assinou' ? '✓ Colaborador assinou' : d.ciencia === 'testemunhas' ? 'Recusou assinar · 2 testemunhas' : '';
       compactBottom = `<div class="hist-date">${[h.created_by ? 'Por: ' + h.created_by : '', cien].filter(Boolean).join(' · ')}${d.cancelada ? ' · <b style="color:#B42318">Cancelada</b>' : ''}</div>`;
+    } else if (_trCamposResumo(h)) {
+      compactBottom = `<div class="hist-desc">${_trCamposResumo(h)}</div>${h.created_by ? `<div class="hist-date">Por: ${h.created_by}</div>` : ''}`;
     } else if (h.created_by) {
       compactBottom = `<div class="hist-date">Por: ${h.created_by}</div>`;
     }
@@ -11798,7 +11847,7 @@ function trRenderTimelineItens(hist) {
 
     const advCls = h.tipo === 'advertencia' ? (h.dados && h.dados.cancelada ? ' adv adv-cancelada' : ' adv') : '';
     return `<div class="hist-item${advCls}" id="tr-hi-${idx}">
-      <div class="hist-dot tipo-${h.tipo}"></div>
+      <div class="hist-dot tipo-${h.tipo}${_tpH && !TIPO_LABEL[h.tipo] ? ' tipo-cat-' + _tpH.categoria : ''}"></div>
       <div class="hist-content" ${hasExpand ? `onclick="trToggleHistItem(${idx})" style="cursor:pointer"` : ''}>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap;margin-bottom:3px">
           <span style="font-size:11px;color:var(--text-ter);flex-shrink:0">${mes}</span>
@@ -11905,6 +11954,184 @@ async function trSalvarEdicaoFeedback(id) {
   _trHistoricoMap[_trColabIdAtual || _trMatriculaAtual] = hist;
 }
 
+/* ─── Catálogo de tipos de registro (dp_tipos_registro) — RH gerencia em Configurações ─── */
+// Rede de segurança: se o catálogo não carregar, a tela usa os tipos de sempre.
+const _TR_TIPOS_PADRAO = [
+  { codigo:'feedback_positivo', nome:'Feedback positivo', icone:'👍', categoria:'feedback', ativo:true, ordem:10, perfis_registro:['rh','gestor'], setores:[], cargos:[], campos:[], descricao_obrig:true, sistema:false },
+  { codigo:'ponto_melhoria',    nome:'Ponto de melhoria', icone:'🎯', categoria:'feedback', ativo:true, ordem:20, perfis_registro:['rh','gestor'], setores:[], cargos:[], campos:[], descricao_obrig:true, sistema:false },
+  { codigo:'anotacao',          nome:'Anotação',          icone:'📝', categoria:'feedback', ativo:true, ordem:30, perfis_registro:['rh','gestor'], setores:[], cargos:[], campos:[], descricao_obrig:true, sistema:false },
+  { codigo:'advertencia',       nome:'Advertência',       icone:'⚠️', categoria:'disciplinar', ativo:true, ordem:90, perfis_registro:['rh'], setores:[], cargos:[], campos:[], descricao_obrig:false, sistema:true },
+];
+const _TR_COD_RESERVADOS = ['avaliacao_concluida','pdi','advertencia','admissao','avaliacao'];
+const _TR_CAT_LABEL = { feedback:'Feedback', acompanhamento:'Acompanhamento', disciplinar:'Disciplinar' };
+const _TR_CAMPO_TIPOS = { texto:'Texto', brl:'Valor em R$', numero:'Número', pct:'Percentual (%)', data:'Data', mes:'Mês de referência' };
+let _trTipos = null, _trTiposDoBanco = false;
+async function trLoadTipos(force) {
+  if (_trTipos && !force) return _trTipos;
+  let r = null;
+  try { r = await sbGet('/rest/v1/dp_tipos_registro?order=ordem.asc,nome.asc&select=*'); } catch (_) {}
+  _trTiposDoBanco = Array.isArray(r) && r.length > 0;
+  _trTipos = _trTiposDoBanco ? r : _TR_TIPOS_PADRAO;
+  return _trTipos;
+}
+const _trTipo = c => (_trTipos || _TR_TIPOS_PADRAO).find(t => t.codigo === c) || null;
+const _trNorm = x => String(x || '').trim().toLowerCase();
+function _trTiposDoForm(colab) {
+  const pf = _perfil === 'admin' ? 'rh' : _perfil;
+  return (_trTipos || _TR_TIPOS_PADRAO).filter(t => t.ativo && (t.perfis_registro || []).includes(pf)
+    && (t.codigo !== 'advertencia' || _perfil === 'rh' || _perfil === 'admin')
+    && (!(t.setores || []).length || t.setores.map(_trNorm).includes(_trNorm(colab && colab.setor)))
+    && (!(t.cargos || []).length || t.cargos.map(_trNorm).includes(_trNorm(colab && colab.cargo))));
+}
+const _TR_MES_NOME = m => { const [a, mm] = String(m || '').split('-').map(Number); return a && mm ? _TR_MESES[mm - 1].replace(/^./, c => c.toUpperCase()) + '/' + a : ''; };
+function _trParseNum(v) { const t = String(v == null ? '' : v).trim(); if (!t) return null; const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); return isFinite(n) ? n : NaN; }
+function _trFmtCampo(c, v) {
+  if (v == null || v === '') return '';
+  if (c.tipo === 'brl') return _trBrl(v);
+  if (c.tipo === 'pct') return Number(v).toLocaleString('pt-BR') + '%';
+  if (c.tipo === 'numero') return Number(v).toLocaleString('pt-BR');
+  if (c.tipo === 'mes') return _TR_MES_NOME(v);
+  if (c.tipo === 'data') return formatDate(String(v));
+  return String(v);
+}
+// % calculado quando o tipo tem os campos "meta" e "realizado"
+function _trPctMeta(d) { const m = Number(d && d.meta), r = Number(d && d.realizado); return (d && d.meta != null && d.realizado != null && m > 0) ? Math.round(r / m * 100) : null; }
+function _trCamposResumo(h) {
+  const tp = _trTipo(h.tipo); const d = h.dados || {};
+  if (!tp || tp.sistema || !(tp.campos || []).length) return '';
+  const partes = tp.campos.map(c => { const f = _trFmtCampo(c, d[c.k]); return f ? (c.tipo === 'mes' ? f : c.label + ' ' + f) : ''; }).filter(Boolean);
+  const p = _trPctMeta(d); if (p != null) partes.push(p + '% da meta');
+  return partes.join(' · ');
+}
+function trFbCamposHtml(codigo) {
+  const tp = _trTipo(codigo); const cs = (tp && tp.campos) || [];
+  if (!cs.length) return '';
+  const inp = c => {
+    const id = 'tr-fbc-' + c.k, req = c.obrig ? ' *' : '';
+    const t = c.tipo === 'mes' ? 'month' : c.tipo === 'data' ? 'date' : 'text';
+    const im = ['brl','numero','pct'].includes(c.tipo) ? ' inputmode="decimal"' : '';
+    const ph = c.tipo === 'brl' ? ' placeholder="0,00"' : '';
+    return `<div><label for="${id}">${c.label}${req}</label><input type="${t}" id="${id}"${im}${ph} oninput="trFbCalc()"></div>`;
+  };
+  const temMeta = cs.some(c => c.k === 'meta') && cs.some(c => c.k === 'realizado');
+  return cs.map(inp).join('') + (temMeta ? '<div class="tr-fb-calc" id="tr-fb-calc" style="display:none"></div>' : '');
+}
+function trFbCalc() {
+  const el = document.getElementById('tr-fb-calc'); if (!el) return;
+  const m = _trParseNum(document.getElementById('tr-fbc-meta')?.value), r = _trParseNum(document.getElementById('tr-fbc-realizado')?.value);
+  if (m > 0 && r != null && !isNaN(r)) { el.style.display = ''; el.textContent = Math.round(r / m * 100) + '% da meta'; } else el.style.display = 'none';
+}
+// Lê e valida os campos do tipo; retorna objeto, null (sem campos) ou false (inválido)
+function trFbColetarCampos(tp) {
+  const cs = (tp && tp.campos) || []; if (!cs.length) return null;
+  const out = {};
+  for (const c of cs) {
+    const raw = (document.getElementById('tr-fbc-' + c.k)?.value || '').trim();
+    if (!raw) { if (c.obrig) { toast(`Preencha "${c.label}".`, true); return false; } continue; }
+    if (['brl','numero','pct'].includes(c.tipo)) { const n = _trParseNum(raw); if (isNaN(n)) { toast(`"${c.label}" deve ser um número.`, true); return false; } out[c.k] = n; }
+    else out[c.k] = raw;
+  }
+  return out;
+}
+
+/* ─── Configurações: card "Tipos de registro da Trajetória" ─── */
+function trCfgTiposHtml() {
+  const tipos = _trTipos || [];
+  const aviso = _trTiposDoBanco ? '' : '<div class="cfg-empty-hint">Catálogo ainda não disponível no banco — exibindo os tipos padrão (somente leitura).</div>';
+  const quem = t => (t.perfis_registro || []).map(p => p === 'rh' ? 'RH' : p === 'gestor' ? 'Gestor' : p).join(' e ');
+  const onde = t => (!(t.setores || []).length && !(t.cargos || []).length) ? 'Todas as áreas' : [...(t.setores || []), ...(t.cargos || [])].join(', ');
+  return aviso + tipos.map(t => `<div class="tpc-row">
+      <div class="tpc-ic">${t.icone || '📝'}</div>
+      <div class="tpc-main"><b>${t.nome}</b><small>${_TR_CAT_LABEL[t.categoria] || t.categoria} · Registra: ${quem(t)} · ${onde(t)}${(t.campos || []).length ? ' · ' + t.campos.length + ' campo(s)' : ''}</small></div>
+      ${t.sistema ? '<span class="tpc-pill tpc-lock">🔒 Regras fixas</span>' : `<span class="tpc-pill ${t.ativo ? 'tpc-on' : 'tpc-off'}">${t.ativo ? 'Ativo' : 'Inativo'}</span>`}
+      ${_trTiposDoBanco ? `<button class="btn btn-secondary btn-sm" onclick="trCfgTipoEditar('${t.codigo}')">Editar</button>` : ''}
+    </div>`).join('');
+}
+async function trCfgTiposRefresh() { await trLoadTipos(true); const el = document.getElementById('confTiposRegistro'); if (el) el.innerHTML = trCfgTiposHtml(); }
+let _tpmCampos = [];
+function trCfgTipoEditar(codigo) {
+  if (_perfil !== 'rh' && _perfil !== 'admin') { toast('Sem permissão.', true); return; }
+  const t = codigo ? _trTipo(codigo) : { codigo:'', nome:'', icone:'📝', categoria:'feedback', ativo:true, ordem:100, perfis_registro:['rh','gestor'], setores:[], cargos:[], campos:[], descricao_obrig:true, sistema:false };
+  if (!t) return;
+  const sis = !!t.sistema, dis = sis ? ' disabled' : '';
+  _tpmCampos = (t.campos || []).map(c => ({ ...c }));
+  const ativos = (_colaboradores || []).filter(c => !c.data_demissao);
+  const uniq = k => [...new Set(ativos.map(c => String(c[k] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const marc = (arr, v) => (arr || []).map(_trNorm).includes(_trNorm(v)) ? ' checked' : '';
+  const lista = (nm, vals, sel) => vals.map(v => `<label class="ck"><input type="checkbox" name="${nm}" value="${v.replace(/"/g,'&quot;')}"${marc(sel, v)}${dis}> ${v}</label>`).join('') || '<div class="hint">Nenhum encontrado.</div>';
+  const ov = document.createElement('div'); ov.className = 'tpm-ov'; ov.id = 'tpm-ov';
+  ov.innerHTML = `<div class="tpm">
+    <div style="font-size:15px;font-weight:700">${codigo ? 'Editar tipo de registro' : 'Novo tipo de registro'}</div>
+    ${sis ? '<div class="hint" style="color:#B42318">🔒 Tipo com regras fixas: apenas nome, ícone e ordem podem ser alterados.</div>' : ''}
+    <div class="r2"><div><label class="l">Nome</label><input type="text" id="tpm-nome" maxlength="60" value="${(t.nome || '').replace(/"/g,'&quot;')}"></div>
+      <div><label class="l">Ícone</label><input type="text" id="tpm-icone" maxlength="4" value="${t.icone || ''}"></div>
+      <div><label class="l">Categoria</label><select id="tpm-cat"${dis}>${Object.entries(_TR_CAT_LABEL).filter(([k]) => sis || k !== 'disciplinar').map(([k, l]) => `<option value="${k}"${t.categoria === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>
+    <label class="l">Quem pode registrar</label>
+    <label class="ck"><input type="checkbox" id="tpm-rh"${(t.perfis_registro || []).includes('rh') ? ' checked' : ''}${dis}> RH</label>
+    <label class="ck"><input type="checkbox" id="tpm-gestor"${(t.perfis_registro || []).includes('gestor') ? ' checked' : ''}${dis}> Gestor (para a equipe dele)</label>
+    <label class="l">Onde aparece — setores <span style="font-weight:500">(nenhum marcado = todos)</span></label><div class="lst">${lista('tpm-set', uniq('setor'), t.setores)}</div>
+    <label class="l">Onde aparece — cargos <span style="font-weight:500">(nenhum marcado = todos)</span></label><div class="lst">${lista('tpm-car', uniq('cargo'), t.cargos)}</div>
+    <label class="l">Campos extras do formulário</label><div id="tpm-campos"></div>
+    ${sis ? '' : '<button class="btn btn-secondary btn-sm" onclick="trCfgCampoAdd()">+ Adicionar campo</button>'}
+    <div class="hint">A descrição em texto sempre aparece. Se o tipo tiver os campos "Meta" e "Realizado" (valor em R$), o % da meta é calculado sozinho.</div>
+    <label class="ck" style="margin-top:10px"><input type="checkbox" id="tpm-desc"${t.descricao_obrig !== false ? ' checked' : ''}${dis}> Descrição obrigatória</label>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div><label class="l">Ordem no formulário</label><input type="number" id="tpm-ordem" value="${t.ordem || 100}"></div>
+      <div><label class="l">Situação</label><select id="tpm-ativo"${dis}><option value="1"${t.ativo ? ' selected' : ''}>Ativo</option><option value="0"${!t.ativo ? ' selected' : ''}>Inativo (some de novos registros; histórico mantido)</option></select></div></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
+      <button class="btn btn-secondary btn-sm" onclick="document.getElementById('tpm-ov').remove()">Cancelar</button>
+      <button class="btn btn-primary btn-sm" id="tpm-salvar" onclick="trCfgTipoSalvar('${codigo || ''}')">Salvar</button></div></div>`;
+  document.body.appendChild(ov);
+  ov.dataset.sis = sis ? '1' : '';
+  trCfgCamposRender();
+}
+function trCfgCamposRender() {
+  const el = document.getElementById('tpm-campos'); if (!el) return;
+  const dis = document.getElementById('tpm-ov').dataset.sis ? ' disabled' : '';
+  el.innerHTML = _tpmCampos.length ? _tpmCampos.map((c, i) => `<div class="cp">
+      <input type="text" placeholder="Nome do campo" value="${(c.label || '').replace(/"/g,'&quot;')}" oninput="_tpmCampos[${i}].label=this.value"${dis}>
+      <select onchange="_tpmCampos[${i}].tipo=this.value"${dis}>${Object.entries(_TR_CAMPO_TIPOS).map(([k, l]) => `<option value="${k}"${c.tipo === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <label class="ck" style="margin:0;font-size:11.5px"><input type="checkbox"${c.obrig ? ' checked' : ''} onchange="_tpmCampos[${i}].obrig=this.checked"${dis}> Obrig.</label>
+      ${dis ? '<span></span>' : `<button class="btn btn-secondary btn-sm" style="padding:2px 6px" title="Remover" onclick="_tpmCampos.splice(${i},1);trCfgCamposRender()">✕</button>`}
+    </div>`).join('') : '<div class="hint" style="margin-top:0">Nenhum campo extra — só a descrição.</div>';
+}
+function trCfgCampoAdd() { _tpmCampos.push({ k:'', label:'', tipo:'texto', obrig:false }); trCfgCamposRender(); }
+const _trSlug = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+async function trCfgTipoSalvar(codigo) {
+  const ov = document.getElementById('tpm-ov'); const sis = !!ov.dataset.sis;
+  const nome = document.getElementById('tpm-nome').value.trim();
+  const icone = document.getElementById('tpm-icone').value.trim() || '📝';
+  const ordem = parseInt(document.getElementById('tpm-ordem').value, 10) || 100;
+  if (!nome) { toast('Informe o nome do tipo.', true); return; }
+  let body = { nome, icone, ordem, atualizado_por: _nomeUsuario || null };
+  if (!sis) {
+    const perfis = [document.getElementById('tpm-rh').checked && 'rh', document.getElementById('tpm-gestor').checked && 'gestor'].filter(Boolean);
+    if (!perfis.length) { toast('Marque quem pode registrar.', true); return; }
+    const usados = new Set(); const campos = [];
+    for (const c of _tpmCampos) {
+      const label = String(c.label || '').trim(); if (!label) { toast('Dê um nome a todos os campos (ou remova os vazios).', true); return; }
+      let k = c.k || _trSlug(label) || 'campo'; while (usados.has(k)) k += '_2'; usados.add(k);
+      campos.push({ k, label, tipo: c.tipo || 'texto', obrig: !!c.obrig });
+    }
+    const sel = nm => [...document.querySelectorAll(`input[name="${nm}"]:checked`)].map(i => i.value);
+    Object.assign(body, { categoria: document.getElementById('tpm-cat').value, perfis_registro: perfis, setores: sel('tpm-set'), cargos: sel('tpm-car'),
+      campos, descricao_obrig: document.getElementById('tpm-desc').checked, ativo: document.getElementById('tpm-ativo').value === '1' });
+  }
+  const btn = document.getElementById('tpm-salvar'); btn.disabled = true;
+  let r;
+  if (codigo) {
+    r = await fetch(`${SB_URL}/rest/v1/dp_tipos_registro?codigo=eq.${encodeURIComponent(codigo)}`, { method:'PATCH', headers:{ ...HDR, Prefer:'return=minimal' }, body: JSON.stringify(body) });
+  } else {
+    let cod = _trSlug(nome) || 'tipo'; const existe = c => (_trTipos || []).some(t => t.codigo === c) || _TR_COD_RESERVADOS.includes(c);
+    while (existe(cod)) cod += '_2';
+    r = await fetch(`${SB_URL}/rest/v1/dp_tipos_registro`, { method:'POST', headers:{ ...HDR, Prefer:'return=minimal' }, body: JSON.stringify({ codigo: cod, ...body }) });
+  }
+  btn.disabled = false;
+  if (!r.ok) { const e = await r.json().catch(() => ({})); toast('Erro ao salvar: ' + (e.message || 'desconhecido'), true); return; }
+  ov.remove(); toast('Tipo de registro salvo.');
+  await trCfgTiposRefresh();
+}
+
 /* ─── Advertência (somente RH registra/cancela; Gestor e Diretoria visualizam) ─── */
 function trAdvFormHtml() {
   const hoje = new Date().toISOString().slice(0,10);
@@ -11930,7 +12157,10 @@ function trAdvFormHtml() {
 function trFbTipo(btn) {
   document.querySelectorAll('#tr-fb-tipos .tr-fb-tp').forEach(b => b.classList.toggle('on', b === btn));
   const t = btn.dataset.t, adv = t === 'advertencia';
-  if (!adv) document.getElementById('tr-fb-tipo').value = t;
+  if (!adv) {
+    document.getElementById('tr-fb-tipo').value = t;
+    const cp = document.getElementById('tr-fb-campos'); if (cp) cp.innerHTML = trFbCamposHtml(t);
+  }
   document.getElementById('tr-fb-normal').style.display = adv ? 'none' : '';
   const f = document.getElementById('tr-fb-adv'); if (f) f.style.display = adv ? '' : 'none';
 }
@@ -12015,9 +12245,15 @@ function trAdvPedirJustificativa() {
 async function trSalvarFeedback(matricula) {
   const tipo  = document.getElementById('tr-fb-tipo')?.value;
   const texto = (document.getElementById('tr-fb-texto')?.value || '').trim();
-  if (!texto) { toast('Descreva o feedback antes de salvar.', true); return; }
+  const _tp = _trTipo(tipo);
+  if (!tipo || tipo === 'advertencia') { toast('Escolha o tipo de registro.', true); return; }
+  const _dados = trFbColetarCampos(_tp);
+  if (_dados === false) return;
+  if (!texto && (!_tp || _tp.descricao_obrig !== false)) { toast('Descreva o feedback antes de salvar.', true); return; }
 
   const TITULO = { feedback_positivo:'Feedback positivo', ponto_melhoria:'Ponto de melhoria', anotacao:'Anotação' };
+  const _mesCampo = _tp && (_tp.campos || []).find(c => c.tipo === 'mes');
+  const _titulo = TITULO[tipo] || ((_tp ? _tp.nome : tipo) + (_mesCampo && _dados && _dados[_mesCampo.k] ? ' — ' + _TR_MES_NOME(_dados[_mesCampo.k]) : ''));
   const colab  = _colaboradores.find(c => c.matricula === matricula);
 
   const _fbColIdExiste = _trColabIdAtual != null ? await _trDetectColaboradorIdExists() : false;
@@ -12029,8 +12265,9 @@ async function trSalvarFeedback(matricula) {
       ...(_fbColIdExiste ? { colaborador_id: _trColabIdAtual } : {}),
       data:         new Date().toISOString().slice(0,10),
       tipo,
-      titulo:       TITULO[tipo] || tipo,
-      descricao:    texto,
+      titulo:       _titulo,
+      descricao:    texto || null,
+      ...(_dados && Object.keys(_dados).length ? { dados: _dados } : {}),
       modulo_origem:'dp',
       created_by:   _nomeUsuario || null,
     })
@@ -12039,6 +12276,7 @@ async function trSalvarFeedback(matricula) {
 
   toast('Registro salvo.');
   document.getElementById('tr-fb-texto').value = '';
+  document.querySelectorAll('#tr-fb-campos input').forEach(i => { i.value = ''; }); trFbCalc();
   // Recarrega a timeline usando busca segura por UUID
   const hist = await _trFetchHist(matricula, _trColabIdAtual);
   trRenderTimeline(hist);
