@@ -3162,3 +3162,4 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
   - `colab` → só quem tem histórico D&P; `ciclos` → quadro `#tr-kpi-detalhe` com ciclos encerrados (nome, período, nº avaliados via `_trCiclosAval`) + lista só de avaliados; `feed` → `_trFeed90Set` (feedback 90 dias); `pdi` → `_trPdiSet`.
   - Recorte por perfil igual aos números (gestor = equipe).
 - **PDI ativos** agora calculado: `pdi_planos?status=eq.ativo` cruzado por **matrícula** com colaboradores visíveis (pdi_planos não tem colaborador_id). Em 22/12 a tabela está vazia (0). **Pendência**: adicionar colaborador_id em pdi_planos quando PDI entrar em uso (risco de matrícula repetida entre empresas).
+- **Linha do tempo da Trajetória (22/12/2026)**: data exibida completa `formatDate(h.data)` (dd/mm/aaaa) em vez de mês/ano — dia importa para feedbacks. Relatório completo já usava data completa.
