@@ -1264,8 +1264,8 @@
   <button class="mod-tab active" onclick="showSec('modelos',this)" data-rh-only>Modelos</button>
   <button class="mod-tab" onclick="showSec('ciclos',this)" data-rh-only>Ciclos</button>
   <button class="mod-tab" id="tabGestorDP" onclick="showSec('gestor-dp',this)" style="display:none">Minha Equipe</button>
-  <button class="mod-tab" id="tabPDI" onclick="showSec('pdi',this)" style="display:none">PDI</button>
   <button class="mod-tab" id="tabTrajetoria" onclick="showSec('trajetoria',this)" style="display:none">Trajetória Profissional</button>
+  <button class="mod-tab" id="tabPDI" onclick="showSec('pdi',this)" style="display:none">PDI</button>
 </div>
 
 <div class="container">
@@ -2265,6 +2265,8 @@ let _dpHistoricoCarregadoCicloId = null; // cicloId do histórico já carregado
    NAVEGAÇÃO
 ───────────────────────────────────────────── */
 function showSec(id, btn) {
+  // Diretoria/Gestor nunca abrem as telas de configuração do RH
+  if ((_perfil === 'diretoria' || _perfil === 'gestor') && ['configuracoes','competencias','modelos','ciclos'].includes(id)) return;
   document.querySelectorAll('.sec').forEach(s => s.classList.remove('active'));
   document.querySelectorAll('.mod-tab').forEach(t => t.classList.remove('active'));
   document.getElementById('sec-'+id).classList.add('active');
@@ -2309,6 +2311,15 @@ async function init() {
   const tabPDI = document.getElementById('tabPDI');
   if (tabPDI) tabPDI.style.display = '';
 
+  if (isDiretoria) {
+    // tira a tela de Modelos (RH) do ar imediatamente, antes de qualquer await
+    document.querySelectorAll('.sec').forEach(s => s.classList.remove('active'));
+    document.querySelectorAll('.mod-tab').forEach(t => t.classList.remove('active'));
+    const secTraj = document.getElementById('sec-trajetoria');
+    if (secTraj) secTraj.classList.add('active');
+    if (tabTraj) tabTraj.classList.add('active');
+  }
+
   if (isGestor) {
     // Ativa sec-gestor-dp imediatamente — antes de qualquer await
     // Garante que o gestor nunca veja seções exclusivas do RH, mesmo em caso de falha
@@ -2342,6 +2353,11 @@ async function init() {
   ]);
   populateSetorFilter();
   renderColabList();
+  if (isDiretoria) {
+    // Diretoria (somente consulta) abre direto na Trajetória Profissional
+    if (tabTraj) showSec('trajetoria', tabTraj);
+    return;
+  }
   renderModelos();
 }
 
