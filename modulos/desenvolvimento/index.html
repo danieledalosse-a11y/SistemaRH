@@ -454,6 +454,24 @@
   .tag-blue   { background:var(--blue-bg,#EBF0FF); color:var(--blue,#3B6CF0); border:1px solid var(--blue,#3B6CF0); }
   .tag-amber  { background:var(--amber-bg,#FFFAEB); color:var(--amber,#D97706); border:1px solid var(--amber,#D97706); }
   .tag-purple { background:var(--purple-bg); color:var(--purple); border:1px solid var(--purple); }
+  .tag-adv    { background:#FEF3F2; color:#B42318; border:1px solid #FDA29B; }
+  .hist-dot.tipo-advertencia { border-color:#F58A80; background:#FEF3F2; }
+  .hist-item.adv .hist-content { border-color:#FECDCA; background:#FFFBFA; }
+  .hist-item.adv-cancelada .hist-content { opacity:.7; }
+  .tr-fb-tipos { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
+  .tr-fb-tp { border:1.5px solid var(--border); background:var(--surface,#fff); border-radius:10px; padding:9px 10px; font-size:12.5px; font-weight:600; color:var(--text-sec); cursor:pointer; text-align:left; font-family:inherit; }
+  .tr-fb-tp:hover { border-color:#B2CCFF; }
+  .tr-fb-tp.on { border-color:#2E6BE6; background:#EEF4FF; color:#1849A9; }
+  .tr-fb-tp.on.adv { border-color:#E8655A; background:#FEF3F2; color:#B42318; }
+  .tr-adv-box { border:1px solid #FECDCA; background:#FFFBFA; border-radius:12px; padding:12px; }
+  .tr-adv-box label { display:block; font-size:12px; font-weight:600; color:var(--text-sec); margin:8px 0 4px; }
+  .tr-adv-box input[type=date], .tr-adv-box select, .tr-adv-box textarea { width:100%; box-sizing:border-box; }
+  .tr-adv-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .tr-adv-up { display:block; border:1.5px dashed var(--border); border-radius:10px; padding:12px; text-align:center; font-size:12px; color:var(--text-sec); background:var(--surface,#fff); cursor:pointer; }
+  .tr-adv-up b { color:#1849A9; }
+  .tr-adv-rd { display:flex; flex-direction:column; gap:6px; font-size:12.5px; color:var(--text-sec); }
+  .tr-adv-rd label { display:flex; gap:8px; align-items:center; margin:0; font-weight:500; }
+  .tr-adv-btn { display:inline-flex; gap:6px; align-items:center; border:1px solid var(--border); border-radius:8px; padding:5px 10px; font-size:12px; font-weight:600; color:#1849A9; background:var(--surface,#fff); cursor:pointer; font-family:inherit; }
   .hist-dot svg { width: 8px; height: 8px; }
   .hist-content { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; box-shadow: var(--shadow-sm); }
   .hist-titulo { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
@@ -10051,7 +10069,7 @@ async function _trDetectColaboradorIdExists() {
 async function _trFetchHist(matricula, colaboradorId) {
   const colExists = await _trDetectColaboradorIdExists();
   const unica = (_colaboradores || []).filter(c => String(c.matricula) === String(matricula)).length <= 1;
-  const SEL = `modulo_origem=eq.dp&order=data.desc,created_at.desc&limit=100&select=id,tipo,titulo,descricao,data,created_at,created_by,avaliacao_id,ciclo_id,resultado_valor,resultado_valor_max`;
+  const SEL = `modulo_origem=eq.dp&order=data.desc,created_at.desc&limit=100&select=id,tipo,titulo,descricao,data,created_at,created_by,avaliacao_id,ciclo_id,resultado_valor,resultado_valor_max,dados`;
 
   if (!colExists) {
     // Coluna ainda não existe: query legada por matrícula
@@ -10107,6 +10125,7 @@ async function trAbrirPerfil(matricula, nome, colaboradorId) {
 
   const ciclos        = hist.filter(h => h.tipo === 'avaliacao_concluida').length;
   const feeds         = hist.filter(h => ['feedback_positivo','ponto_melhoria','anotacao'].includes(h.tipo)).length;
+  const advs          = hist.filter(h => h.tipo === 'advertencia' && !(h.dados && h.dados.cancelada)).length;
   const todasAcoesPdi = _trPdiData.flatMap(p => p.acoes || []);
   const pdiPendentes  = todasAcoesPdi.filter(a => !a.done).length;
   const pdiConcluidas = todasAcoesPdi.filter(a =>  a.done).length;
@@ -10176,10 +10195,11 @@ async function trAbrirPerfil(matricula, nome, colaboradorId) {
         <div style="font-size:11px;color:var(--text-ter)">Admissão: ${admissao}</div>
       </div>
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+    <div style="display:grid;grid-template-columns:repeat(${advs ? 4 : 3},1fr);gap:8px">
       <div class="tr-mini-stat"><div class="val" style="color:var(--accent)">${ciclos}</div><div class="lbl">Avaliações</div></div>
       <div class="tr-mini-stat"><div class="val" style="color:var(--green)">${feeds}</div><div class="lbl">Feedbacks</div></div>
       <div class="tr-mini-stat"><div class="val" style="color:${pdiCor}">${pdiVal}</div><div class="lbl">PDI</div></div>
+      ${advs ? `<div class="tr-mini-stat"><div class="val" style="color:#D9534F">${advs}</div><div class="lbl">${advs === 1 ? 'Advertência' : 'Advertências'}</div></div>` : ''}
     </div>
     ${graficoHtml}
     ${trRenderPdiSection(_trPdiData)}`;
@@ -10188,17 +10208,22 @@ async function trAbrirPerfil(matricula, nome, colaboradorId) {
   const formEl = document.getElementById('tr-perfil-form');
   if (_perfil === 'rh' || _perfil === 'admin' || _perfil === 'gestor') {
     formEl.innerHTML = `
-      <div style="font-size:12px;font-weight:600;margin-bottom:8px">Registrar feedback ou anotação</div>
-      <select id="tr-fb-tipo" style="width:100%;margin-bottom:8px">
-        <option value="feedback_positivo">Feedback positivo</option>
-        <option value="ponto_melhoria">Ponto de melhoria</option>
-        <option value="anotacao">Anotação geral</option>
-      </select>
-      <textarea id="tr-fb-texto" rows="6" placeholder="Descreva o feedback..." style="width:100%;resize:vertical;font-family:inherit;min-height:120px"></textarea>
-      <div style="font-size:11px;color:var(--text-ter);margin-top:5px">Visível apenas para RH e Gestor. O colaborador não tem acesso.</div>
-      <div style="display:flex;justify-content:flex-end;margin-top:8px">
-        <button class="btn btn-primary btn-sm" onclick="trSalvarFeedback('${matricula}')">Salvar</button>
-      </div>`;
+      <div style="font-size:13px;font-weight:700;margin-bottom:10px">Registrar no histórico</div>
+      <input type="hidden" id="tr-fb-tipo" value="feedback_positivo">
+      <div class="tr-fb-tipos" id="tr-fb-tipos">
+        <button type="button" class="tr-fb-tp on" data-t="feedback_positivo" onclick="trFbTipo(this)">👍 Feedback positivo</button>
+        <button type="button" class="tr-fb-tp" data-t="ponto_melhoria" onclick="trFbTipo(this)">🎯 Ponto de melhoria</button>
+        <button type="button" class="tr-fb-tp" data-t="anotacao" onclick="trFbTipo(this)">📝 Anotação</button>
+        ${(_perfil === 'rh' || _perfil === 'admin') ? '<button type="button" class="tr-fb-tp adv" data-t="advertencia" onclick="trFbTipo(this)">⚠️ Advertência</button>' : ''}
+      </div>
+      <div id="tr-fb-normal">
+        <textarea id="tr-fb-texto" rows="6" placeholder="Descreva o feedback..." style="width:100%;resize:vertical;font-family:inherit;min-height:120px"></textarea>
+        <div style="font-size:11px;color:var(--text-ter);margin-top:5px">Visível apenas para RH e Gestor. O colaborador não tem acesso.</div>
+        <div style="display:flex;justify-content:flex-end;margin-top:8px">
+          <button class="btn btn-primary btn-sm" onclick="trSalvarFeedback('${matricula}')">Salvar</button>
+        </div>
+      </div>
+      ${(_perfil === 'rh' || _perfil === 'admin') ? trAdvFormHtml() : ''}`;
     formEl.style.display = '';
   } else {
     formEl.style.display = 'none';
@@ -11617,6 +11642,7 @@ const _TR_TL_FILTROS = [
   ['avaliacao_concluida', '🔄 Avaliações', h => h.tipo === 'avaliacao_concluida'],
   ['feedback', '💬 Feedbacks', h => ['feedback_positivo','ponto_melhoria','anotacao'].includes(h.tipo)],
   ['pdi', '🎯 PDI', h => h.tipo === 'pdi'],
+  ['advertencia', '⚠️ Advertências', h => h.tipo === 'advertencia'],
 ];
 function trFiltrarTimeline(f) {
   if (f !== undefined) _trTlFiltro = f;
@@ -11661,6 +11687,20 @@ function trBuildExpandHtml(h) {
     const autor = h.created_by ? `<div style="font-size:11px;color:var(--text-ter);margin-top:8px">Por: ${h.created_by}</div>` : '';
     return `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
       <div style="font-size:12px;color:var(--text-sec);line-height:1.55">${texto}</div>${autor}</div>`;
+  }
+
+  if (h.tipo === 'advertencia') {
+    const d = h.dados || {};
+    const esc = t => String(t || '').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    const reg = h.created_at ? formatDate(String(h.created_at).split('T')[0]) : '';
+    const carta = d.carta_path ? `<button class="tr-adv-btn" onclick="event.stopPropagation();trAdvVerCarta('${d.carta_path.replace(/'/g,"\\'")}')">📄 Ver carta assinada</button>` : '<span style="font-size:11px;color:var(--text-ter)">Sem carta anexada</span>';
+    const canc = d.cancelada
+      ? `<div style="font-size:12px;color:#B42318;background:#FEF3F2;border-radius:8px;padding:7px 9px">Cancelada em ${d.cancel_em ? formatDate(String(d.cancel_em).split('T')[0]) : ''} por ${esc(d.cancel_por)} — ${esc(d.cancel_justificativa)}</div>`
+      : ((_perfil === 'rh' || _perfil === 'admin') ? `<div><button class="tr-adv-btn" style="color:#B42318" onclick="event.stopPropagation();trAdvCancelar(${h.id})">Cancelar advertência</button></div>` : '');
+    return `<div style="margin-top:10px;padding-top:10px;border-top:1px solid #FEE4E2;display:grid;gap:7px;font-size:12px;color:var(--text-sec);line-height:1.5">
+      <div><b>Fato:</b> ${esc(h.descricao)}</div>
+      <div><b>Registrado em:</b> ${reg}${h.created_by ? ' por ' + esc(h.created_by) : ''}</div>
+      <div>${carta}</div>${canc}</div>`;
   }
 
   if (h.tipo === 'pdi') {
@@ -11716,6 +11756,7 @@ function trRenderTimelineItens(hist) {
     ponto_melhoria:      { label:'Ponto de melhoria', cor:'tag-amber' },
     anotacao:            { label:'Anotação', cor:'tag-purple' },
     pdi:                 { label:'PDI', cor:'tag-blue' },
+    advertencia:         { label:'⚠️ Advertência', cor:'tag-adv' },
   };
   const _tiposEditaveis = ['feedback_positivo','ponto_melhoria','anotacao'];
   const el = document.getElementById('tr-tl-body');
@@ -11724,10 +11765,10 @@ function trRenderTimelineItens(hist) {
   const itemHtml = (h, idx) => {
     const meta = TIPO_LABEL[h.tipo] || { label: h.tipo, cor:'tag-purple' };
     const mes = h.data ? formatDate(String(h.data).split('T')[0]) : '—';
-    const podeEditar  = _tiposEditaveis.includes(h.tipo) && (
+    const podeEditar  = (h.tipo === 'advertencia' && (_perfil === 'rh' || _perfil === 'admin')) || (_tiposEditaveis.includes(h.tipo) && (
       (_perfil === 'rh' || _perfil === 'admin') ||
       (_perfil === 'gestor' && h.created_by === _nomeUsuario)
-    );
+    ));
     const podeExcluir = podeEditar;
 
     // Resumo compacto: resultado para avaliação, autor para demais
@@ -11743,6 +11784,10 @@ function trRenderTimelineItens(hist) {
       } else if (cargo) {
         compactBottom = `<div class="hist-desc" style="color:var(--text-ter)">${cargo}</div>`;
       }
+    } else if (h.tipo === 'advertencia') {
+      const d = h.dados || {};
+      const cien = d.ciencia === 'assinou' ? '✓ Colaborador assinou' : d.ciencia === 'testemunhas' ? 'Recusou assinar · 2 testemunhas' : '';
+      compactBottom = `<div class="hist-date">${[h.created_by ? 'Por: ' + h.created_by : '', cien].filter(Boolean).join(' · ')}${d.cancelada ? ' · <b style="color:#B42318">Cancelada</b>' : ''}</div>`;
     } else if (h.created_by) {
       compactBottom = `<div class="hist-date">Por: ${h.created_by}</div>`;
     }
@@ -11751,7 +11796,8 @@ function trRenderTimelineItens(hist) {
     const hasExpand = !!expandHtml;
     const chevronSvg = `<svg class="tr-hi-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="flex-shrink:0;transition:transform .2s;color:var(--text-ter)"><polyline points="6 9 12 15 18 9"/></svg>`;
 
-    return `<div class="hist-item" id="tr-hi-${idx}">
+    const advCls = h.tipo === 'advertencia' ? (h.dados && h.dados.cancelada ? ' adv adv-cancelada' : ' adv') : '';
+    return `<div class="hist-item${advCls}" id="tr-hi-${idx}">
       <div class="hist-dot tipo-${h.tipo}"></div>
       <div class="hist-content" ${hasExpand ? `onclick="trToggleHistItem(${idx})" style="cursor:pointer"` : ''}>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap;margin-bottom:3px">
@@ -11856,6 +11902,111 @@ async function trSalvarEdicaoFeedback(id) {
   const hist = await _trFetchHist(_trMatriculaAtual, _trColabIdAtual);
   trRenderTimeline(hist);
   _trHistoricoMap[_trColabIdAtual || _trMatriculaAtual] = hist;
+}
+
+/* ─── Advertência (somente RH registra/cancela; Gestor e Diretoria visualizam) ─── */
+function trAdvFormHtml() {
+  const hoje = new Date().toISOString().slice(0,10);
+  return `<div id="tr-fb-adv" style="display:none"><div class="tr-adv-box">
+    <div style="font-size:12px;font-weight:700;color:#B42318">⚠️ Advertência disciplinar</div>
+    <div class="tr-adv-row">
+      <div><label>Data da ocorrência</label><input type="date" id="tr-adv-data" max="${hoje}" value="${hoje}"></div>
+      <div><label>Motivo</label><select id="tr-adv-motivo"><option value="">Selecione...</option><option>Atraso / falta</option><option>Conduta</option><option>Descumprimento de procedimento</option><option>Outro</option></select></div>
+    </div>
+    <label>Descrição do fato</label><textarea id="tr-adv-desc" rows="4" style="resize:vertical;font-family:inherit"></textarea>
+    <label>Carta de advertência assinada</label>
+    <label class="tr-adv-up" for="tr-adv-arq">📎 <b>Clique para anexar</b> <span id="tr-adv-arq-nome">— PDF ou foto</span></label>
+    <input type="file" id="tr-adv-arq" accept="application/pdf,image/*" style="display:none" onchange="document.getElementById('tr-adv-arq-nome').textContent=this.files[0]?'— '+this.files[0].name:'— PDF ou foto'">
+    <label>Ciência do colaborador</label>
+    <div class="tr-adv-rd">
+      <label><input type="radio" name="tr-adv-cien" value="assinou"> Colaborador assinou a carta</label>
+      <label><input type="radio" name="tr-adv-cien" value="testemunhas"> Recusou assinar — assinada por 2 testemunhas</label>
+    </div>
+    <div style="font-size:11px;color:var(--text-sec);margin-top:8px">Somente o RH pode editar, cancelar ou excluir. Toda alteração fica registrada na ficha do colaborador.</div>
+  </div>
+  <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn btn-sm" id="tr-adv-salvar" style="background:#D9534F;color:#fff;border:0" onclick="trSalvarAdvertencia()">Registrar advertência</button></div></div>`;
+}
+function trFbTipo(btn) {
+  document.querySelectorAll('#tr-fb-tipos .tr-fb-tp').forEach(b => b.classList.toggle('on', b === btn));
+  const t = btn.dataset.t, adv = t === 'advertencia';
+  if (!adv) document.getElementById('tr-fb-tipo').value = t;
+  document.getElementById('tr-fb-normal').style.display = adv ? 'none' : '';
+  const f = document.getElementById('tr-fb-adv'); if (f) f.style.display = adv ? '' : 'none';
+}
+let _trAdvSalvando = false;
+async function trSalvarAdvertencia() {
+  if (_perfil !== 'rh' && _perfil !== 'admin') { toast('Somente o RH pode registrar advertência.', true); return; }
+  if (_trAdvSalvando) return;
+  const colabId = _trColabIdAtual;
+  if (colabId == null) { toast('Colaborador sem identificação no cadastro.', true); return; }
+  const data = document.getElementById('tr-adv-data').value;
+  const motivo = document.getElementById('tr-adv-motivo').value;
+  const desc = document.getElementById('tr-adv-desc').value.trim();
+  const cien = (document.querySelector('input[name="tr-adv-cien"]:checked') || {}).value;
+  const arq = document.getElementById('tr-adv-arq').files[0];
+  if (!data || !motivo || !desc) { toast('Preencha data, motivo e descrição do fato.', true); return; }
+  if (!cien) { toast('Informe a ciência do colaborador.', true); return; }
+  if (arq && arq.size > 10 * 1024 * 1024) { toast('Arquivo muito grande (máximo 10 MB).', true); return; }
+  const ok = await pdiConfirmModal('Registrar esta advertência? Ela ficará visível para o Gestor da equipe e a Diretoria.', 'Registrar');
+  if (!ok) return;
+  _trAdvSalvando = true;
+  const btn = document.getElementById('tr-adv-salvar'); if (btn) { btn.disabled = true; btn.textContent = 'Registrando...'; }
+  try {
+    let path = null;
+    if (arq) {
+      const ext = (arq.name.split('.').pop() || 'pdf').toLowerCase().replace(/[^a-z0-9]/g,'');
+      path = `${colabId}/${Date.now()}.${ext}`;
+      const up = await fetch(`${SB_URL}/storage/v1/object/dp-advertencias/${path}`, {
+        method: 'POST', headers: { apikey: HDR.apikey, Authorization: HDR.Authorization, 'Content-Type': arq.type || 'application/octet-stream' }, body: arq });
+      if (!up.ok) { toast('Erro ao anexar a carta. A advertência não foi registrada.', true); return; }
+    }
+    const r = await fetch(`${SB_URL}/rest/v1/rpc/fn_dp_registrar_advertencia`, {
+      method: 'POST', headers: { ...HDR, Prefer: 'return=minimal' },
+      body: JSON.stringify({ p_colaborador_id: colabId, p_data: data, p_motivo: motivo, p_descricao: desc, p_ciencia: cien, p_carta_path: path, p_usuario: _nomeUsuario || null }) });
+    if (!r.ok) { const e = await r.json().catch(() => ({})); toast('Erro ao registrar: ' + (e.message || 'desconhecido'), true); return; }
+    toast('Advertência registrada.');
+    await trAbrirPerfil(_trMatriculaAtual, '', _trColabIdAtual);
+  } finally {
+    _trAdvSalvando = false;
+    const b = document.getElementById('tr-adv-salvar'); if (b) { b.disabled = false; b.textContent = 'Registrar advertência'; }
+  }
+}
+async function trAdvVerCarta(path) {
+  const r = await fetch(`${SB_URL}/storage/v1/object/sign/dp-advertencias/${path}`, {
+    method: 'POST', headers: { apikey: HDR.apikey, Authorization: HDR.Authorization, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 300 }) });
+  const j = r.ok ? await r.json().catch(() => null) : null;
+  const u = j && (j.signedURL || j.signedUrl);
+  if (!u) { toast('Não foi possível abrir a carta.', true); return; }
+  window.open(`${SB_URL}/storage/v1${u.startsWith('/') ? '' : '/'}${u}`, '_blank');
+}
+async function trAdvCancelar(id) {
+  if (_perfil !== 'rh' && _perfil !== 'admin') { toast('Sem permissão para esta ação.', true); return; }
+  const just = await trAdvPedirJustificativa();
+  if (!just) return;
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/fn_dp_cancelar_advertencia`, {
+    method: 'POST', headers: { ...HDR, Prefer: 'return=minimal' },
+    body: JSON.stringify({ p_id: id, p_justificativa: just, p_usuario: _nomeUsuario || null }) });
+  if (!r.ok) { const e = await r.json().catch(() => ({})); toast('Erro ao cancelar: ' + (e.message || 'desconhecido'), true); return; }
+  toast('Advertência cancelada.');
+  await trAbrirPerfil(_trMatriculaAtual, '', _trColabIdAtual);
+}
+function trAdvPedirJustificativa() {
+  return new Promise(res => {
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(16,24,40,.45);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px';
+    ov.innerHTML = `<div style="background:var(--surface,#fff);border-radius:14px;padding:18px;max-width:420px;width:100%;box-shadow:0 20px 40px rgba(16,24,40,.2)">
+      <div style="font-size:14px;font-weight:700;margin-bottom:6px">Cancelar advertência</div>
+      <div style="font-size:12px;color:var(--text-sec);margin-bottom:10px">O registro continua no histórico, marcado como cancelado. Informe o motivo:</div>
+      <textarea id="tr-adv-just" rows="3" style="width:100%;box-sizing:border-box;font-family:inherit;resize:vertical"></textarea>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+        <button class="btn btn-secondary btn-sm" data-a="0">Voltar</button>
+        <button class="btn btn-sm" style="background:#D9534F;color:#fff;border:0" data-a="1">Cancelar advertência</button></div></div>`;
+    document.body.appendChild(ov);
+    ov.querySelector('#tr-adv-just').focus();
+    ov.onclick = e => { const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.a === '1') { const v = ov.querySelector('#tr-adv-just').value.trim(); if (!v) { toast('Informe a justificativa.', true); return; } ov.remove(); res(v); }
+      else { ov.remove(); res(null); } };
+  });
 }
 
 /* ─── Salva feedback/anotação em dev_historico ─── */
