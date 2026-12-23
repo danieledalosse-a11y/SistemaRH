@@ -3272,3 +3272,7 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - `novaVersaoBaseada` corrigido: não envia `faixas_conceito` (dp_versoes) nem `descricao` (blocos) — colunas inexistentes que faziam dar erro; copia blocos/perguntas com TODOS os campos (`_sem` tira id/versao_id: inclui valor_se_sim/nao, instrucao_avaliador, snapshot, nota_min/max), numero = máx+1, erro mostra sbErrMsg.
 - Seção: montagem clássica usa `_icBtn` edit/trash sempre visíveis (`.dv-secao-actions` opacity); `excluirBloco` com dpConfirmDialog e bloqueio em_uso (perguntas vão p/ Sem seção). Perfil: `dvPfExcluirParte` (apaga perguntas da parte só na versão + bloco).
 - Conferência do CD: usar hash só da versão do CD (`$TEMP/qh_cd.sql`, versao f9bbd6f9…, h=12b7beb3…) — o hash geral muda quando a Dani monta Vendas (já tem 7 perguntas no rascunho).
+
+## Critério na montagem: lixeira no cabeçalho + arrastar (23/12/2026)
+- `_dvBuildCritCard`: `_icBtn('trash')` em `.dv-crit-del` no cabeçalho (só se !readonly); `removerCrit` usa dpConfirmDialog, bloqueia em_uso, remove só da versão.
+- Arrastar: `dpCritDragStart` faz `dataTransfer.setData`; `ondragenter` com preventDefault; dragover sempre preventDefault; dragleave ignora filhos; dragend limpa destaques. CSS `.dv-crit-card.crit-row-dragover` (linha azul acima) — antes o destaque era só `td` (tabela), sem feedback nos cards. Pendente: Dani confirmar no navegador.
