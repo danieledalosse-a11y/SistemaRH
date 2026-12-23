@@ -3255,3 +3255,9 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - RH ajusta leitura (`dpResAjustarLeitura`, select; vazio = volta à sugestão). Gestor/RH: `dpResCriarPDI` (só ao clicar; pdi_planos com avaliacao_id, uma ação por competência abaixo) e `dpResRegistrarDevolutiva` (dev_historico tipo devolutiva_avaliacao, com ciclo/avaliação/nota). Diretoria só lê.
 - Gráficos: `_dpGauge` (nota + marca esperado), `_dpBarra` com rótulos SEMPRE visíveis "Nota X" e "Esperado Y" + diferença (preferência da Dani), começa só com abaixo do esperado ("Ver todas"); `_dpLinha` evolução só se houver ≥2 avaliações do mesmo modelo. CSS `.rs-*`.
 - Pendente: validar com ciclo real do Vendedor Júnior.
+
+## Tela de Modelos — visual limpo (23/12/2026)
+- Só visual; mesmas funções (abrirDrawerVersao, novaVersaoBaseada, publicarVersaoDirecto, criarVersaoModelo, abrirEditarModelo, excluirModelo).
+- HTML `#sec-modelos`: KPIs `.mdl-kpis` (ids mantidos sideModAtivos/sideModCiclos/sideModInativos), busca + pílulas `#mdlFiltro` (`mdlFiltrar`, `_mdlAplicarFiltro` por `data-st` pub/rasc/inat, esconde section-header vazio). Sidebar e "Últimas ações" (nunca populado) removidos.
+- `renderModelo`: cartão `.mdl-card` numa linha — ícone por tipo (🧩 por_competencia, 📦 CD/produtividade, 🛒 vendas, 📋 demais), linha "vN · Cálculo", selo, botão principal (Configurar rascunho / Ver publicada; versão principal = rascunho mais recente, senão a última), dica âmbar no rascunho, ações `_icBtn` edit/trash|lock + menu ⋯ `.mdl-dd` (`mdlMenu`; Publicar/Nova versão + Versão em branco). >1 versão: "N versões ▾" (`mdlToggleVersoes`, `#mdlv-<id>`).
+- Investigado "tela não abre": simulação com dados reais abriu Ver (CD) e Configurar (Vendas) sem erro, antes e depois das mudanças — não reproduzido; pedido Ctrl+Shift+R e qual modelo.
