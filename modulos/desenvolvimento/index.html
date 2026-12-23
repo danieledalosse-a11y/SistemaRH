@@ -717,8 +717,9 @@
   .dv-secao-icon { width: 26px; height: 26px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
   .dv-secao-nome { flex: 1; font-size: 13px; font-weight: 500; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dv-secao-count { font-size: 11px; color: var(--text-ter); flex-shrink: 0; }
-  .dv-secao-actions { display: none; gap: 2px; flex-shrink: 0; }
-  .dv-secao-item:hover .dv-secao-actions { display: flex; }
+  .dv-secao-actions { display: flex; gap: 0; flex-shrink: 0; opacity: .55; transition: opacity .15s; }
+  .dv-secao-item:hover .dv-secao-actions { opacity: 1; }
+  .dv-secao-actions .ic-b { width: 26px; height: 26px; }
   .dv-secao-action-btn { background: none; border: none; cursor: pointer; padding: 2px 5px; color: var(--text-ter); border-radius: 3px; font-size: 12px; line-height: 1; transition: color .12s, background .12s; }
   .dv-secao-action-btn:hover { background: var(--border); color: var(--text); }
   .dv-secao-add { padding: 10px 12px; border-top: 1px solid var(--border-light); flex-shrink: 0; }
@@ -4779,33 +4780,31 @@ async function novaVersaoBaseada(versaoId) {
   if (!base) return;
   const existentes = _dpVersoes[base.modelo_id] || [];
   const proxNum = existentes.length + 1;
+  const proxNumero = Math.max(0, ...existentes.map(v => Number(v.numero) || 0)) + 1;
   const novaRes = await sbPost('/rest/v1/dp_versoes', {
-    modelo_id: base.modelo_id, numero: proxNum,
+    modelo_id: base.modelo_id, numero: Math.max(proxNum, proxNumero),
     tipo_calculo: base.tipo_calculo,
     converte_para_conceito: base.converte_para_conceito,
-    faixas_conceito: base.faixas_conceito,
-    ...(base.perfil_id ? { perfil_id: base.perfil_id, tabela_conceito_id: base.tabela_conceito_id ?? null } : {})
+    tabela_conceito_id: base.tabela_conceito_id ?? null,
+    perfil_id: base.perfil_id ?? null,
+    regras_leitura: base.regras_leitura ?? null
   });
-  if (!novaRes || !novaRes[0]) { toast('Erro ao criar nova versão.', true); return; }
+  if (!novaRes || !novaRes[0]) { toast('Erro ao criar nova versão: ' + sbErrMsg(), true); return; }
   const novoId = novaRes[0].id;
   const [crits, blocos] = await Promise.all([
     sbGet(`/rest/v1/dp_versao_criterios?versao_id=eq.${versaoId}&select=*`),
     sbGet(`/rest/v1/dp_versao_blocos?versao_id=eq.${versaoId}&select=*`)
   ]);
+  // Copia partes e perguntas com todos os campos (inclui valores Sim/Não, instruções, nome da pergunta)
+  const _sem = r => { const x = { ...r }; delete x.id; delete x.versao_id; return x; };
   const blocoMap = {};
   for (const b of (blocos||[])) {
-    const nb = await sbPost('/rest/v1/dp_versao_blocos', { versao_id: novoId, nome: b.nome, descricao: b.descricao, ordem: b.ordem, escala_id: b.escala_id ?? null, peso: b.peso ?? null });
-    if (nb && nb[0]) blocoMap[b.id] = nb[0].id;
+    const nb = await sbPost('/rest/v1/dp_versao_blocos', { ..._sem(b), versao_id: novoId });
+    if (!nb || !nb[0]) { toast('Erro ao copiar as partes: ' + sbErrMsg(), true); await renderModelos(true); return; }
+    blocoMap[b.id] = nb[0].id;
   }
-  for (const c of (crits||[])) {
-    const blocoNovoId = c.bloco_id ? (blocoMap[c.bloco_id] || null) : null;
-    await sbPost('/rest/v1/dp_versao_criterios', {
-      versao_id: novoId, criterio_id: c.criterio_id, bloco_id: blocoNovoId,
-      tipo_resposta: c.tipo_resposta, escala_id: c.escala_id, peso: c.peso,
-      obrigatorio: c.obrigatorio, contribui_calculo: c.contribui_calculo,
-      ordem: c.ordem, competencia_id: c.competencia_id ?? null, meta: c.meta ?? null
-    });
-  }
+  const linhas = (crits||[]).map(c => ({ ..._sem(c), versao_id: novoId, bloco_id: c.bloco_id ? (blocoMap[c.bloco_id] || null) : null }));
+  if (linhas.length && !await sbPost('/rest/v1/dp_versao_criterios', linhas)) { toast('Erro ao copiar as perguntas: ' + sbErrMsg(), true); await renderModelos(true); return; }
   toast('Nova versão criada com base na anterior.');
   await renderModelos(true);
   abrirDrawerVersao(novoId, false);
@@ -5167,6 +5166,17 @@ function dvRegraMover(i, d) { const l = _dvRegrasCopia(), j = i + d; if (j < 0 |
 async function dvRegraRemover(i) { const l = _dvRegrasCopia(); if (l.length <= 1) { toast('Mantenha pelo menos uma regra.', true); return; } if (!await dpConfirmDialog('Remover regra', `Remover a regra "${_bibEsc(l[i].nome)}"?`, 'Remover')) return; l.splice(i, 1); _dvRegrasSalvar(l); }
 function dvRegraAdd() { const l = _dvRegrasCopia(); l.push({ nome: 'Nova regra', icone: '⚪', cor: 'blue', pdi: false }); _dvRegrasSalvar(l); }
 
+async function dvPfExcluirParte(blocoId) {
+  if (_dvPfRO()) return;
+  const b = _dpVersaoBlocos.find(x => x.id === blocoId); if (!b) return;
+  const n = _dpVersaoCrits.filter(c => c.bloco_id === blocoId).length;
+  if (!await dpConfirmDialog('Excluir parte', `Excluir a parte "${_bibEsc(b.nome)}" e as ${n} perguntas dela deste modelo? A Biblioteca e o perfil não mudam.`, 'Excluir')) return;
+  if (n && !await sbDelete(`/rest/v1/dp_versao_criterios?bloco_id=eq.${blocoId}&versao_id=eq.${_dpVersaoAtual.id}`)) { toast('Erro ao excluir as perguntas: ' + sbErrMsg(), true); return; }
+  if (!await sbDelete(`/rest/v1/dp_versao_blocos?id=eq.${blocoId}`)) { toast('Erro ao excluir a parte: ' + sbErrMsg(), true); return; }
+  _dpVersaoCrits = _dpVersaoCrits.filter(c => c.bloco_id !== blocoId);
+  _dpVersaoBlocos = _dpVersaoBlocos.filter(x => x.id !== blocoId);
+  _dvPfRender(); atualizarStatusBarVersao(); toast('Parte excluída.');
+}
 function dvPfTogglePeso(blocoId) { _dvPfPesoAberto[blocoId] = !_dvPfPesoAberto[blocoId]; _dvPfRender(); }
 const _dvPfPesoAberto = {};
 function _dvPfRender() {
@@ -5184,7 +5194,7 @@ function _dvPfRender() {
   const somaPeso = blocos.reduce((t, b) => t + (Number(b.peso) || 0), 0);
   if (listEl) listEl.innerHTML = blocos.map((b, i) => `<div class="dv-secao-item" onclick="document.getElementById('dvpf-${b.id}')?.scrollIntoView({behavior:'smooth',block:'start'})">
       <span class="dv-secao-dot" style="background:${['#2563EB', '#7C3AED', '#D97706', '#059669'][i % 4]}"></span>
-      <span class="dv-secao-nome">${_bibEsc(b.nome)}</span><span class="dv-secao-count">${Number(b.peso) || 0}%</span></div>`).join('')
+      <span class="dv-secao-nome">${_bibEsc(b.nome)}</span><span class="dv-secao-count">${Number(b.peso) || 0}%</span>${ro ? '' : `<div class="dv-secao-actions">${_icBtn('trash', 'Excluir parte', `dvPfExcluirParte('${b.id}')`, 'dg')}</div>`}</div>`).join('')
     + `<div style="font-size:11px;color:${somaPeso === 100 ? 'var(--text-ter)' : '#B54708'};padding:8px 10px">Soma dos pesos: <b>${somaPeso}%</b>${somaPeso === 100 ? '' : ' (recomendado 100%)'}</div>`;
   if (addEl) addEl.innerHTML = '';
   if (headEl) headEl.innerHTML = `<div class="dv-crits-title">Competências do modelo</div><div style="font-size:12px;color:var(--text-sec)">${perfil && perfil.nome ? `Origem: perfil ${_bibEsc((perfil.icone || '') + ' ' + perfil.nome)} · ` : ''}Competência = média das perguntas · Parte = média ponderada · Final = média ponderada das partes</div>`;
@@ -5352,10 +5362,7 @@ function renderVersaoCriterios() {
     const count  = _dpVersaoCrits.filter(c => c.bloco_id === b.id).length;
     const cor    = SECAO_COLORS[i % SECAO_COLORS.length];
     const active = _dvSecaoAtiva === b.id;
-    const actBtns = !readonly ? `<div class="dv-secao-actions">
-      <button class="dv-secao-action-btn" title="Renomear" onclick="event.stopPropagation();renomearBloco('${b.id}')">✎</button>
-      <button class="dv-secao-action-btn" title="Excluir" style="color:var(--red)" onclick="event.stopPropagation();excluirBloco('${b.id}')">✕</button>
-    </div>` : '';
+    const actBtns = !readonly ? `<div class="dv-secao-actions">${_icBtn('edit', 'Renomear seção', `renomearBloco('${b.id}')`)}${_icBtn('trash', 'Excluir seção', `excluirBloco('${b.id}')`, 'dg')}</div>` : '';
     return `<div class="dv-secao-item${active?' active':''}" onclick="dvSelectSecao('${b.id}')">
       <span class="dv-secao-dot" style="background:${cor}"></span>
       <span class="dv-secao-nome" title="${b.nome}">${b.nome}</span>
@@ -6035,7 +6042,9 @@ async function renomearBloco(blocoId) {
 }
 
 async function excluirBloco(blocoId) {
-  if (!confirm('Excluir bloco? Os critérios do bloco continuarão na versão, mas sem bloco.')) return;
+  if (_dpVersaoAtual?.em_uso) { toast('Versão publicada não pode ser alterada.', true); return; }
+  const b = _dpVersaoBlocos.find(x => x.id === blocoId);
+  if (!await dpConfirmDialog('Excluir seção', `Excluir a seção "${_bibEsc(b?.nome || '')}"? As perguntas dela continuam na versão, em "Sem seção".`, 'Excluir')) return;
   for (const c of _dpVersaoCrits.filter(x => x.bloco_id === blocoId)) {
     await sbPatch(`/rest/v1/dp_versao_criterios?id=eq.${c.id}`, { bloco_id: null });
     c.bloco_id = null;
@@ -6043,7 +6052,7 @@ async function excluirBloco(blocoId) {
   await sbDelete(`/rest/v1/dp_versao_blocos?id=eq.${blocoId}`);
   _dpVersaoBlocos = _dpVersaoBlocos.filter(b => b.id !== blocoId);
   renderVersaoCriterios();
-  toast('Bloco excluído.');
+  toast('Seção excluída.');
 }
 
 function abrirEditarModelo(modeloId) {
