@@ -3440,6 +3440,7 @@ async function renderBiblioteca() {
 }
 
 /* ─── Biblioteca em famílias → competências → perguntas ─── */
+let _dpCriteriosVinculados = new Set();
 let _dpFamilias = null, _dpCompetencias = null, _bibFam = null, _bibCompNova = null, _bibAbertas = new Set();
 async function loadDpFamilias(force) {
   if (_dpFamilias && !force) return;
@@ -3449,6 +3450,44 @@ async function loadDpFamilias(force) {
   } catch (_) { _dpFamilias = []; _dpCompetencias = []; }
 }
 document.addEventListener('click', e => { document.querySelectorAll('.bib-mn[open]').forEach(d => { if (!d.contains(e.target)) d.removeAttribute('open'); }); });
+async function bibExcluirPergunta(id) {
+  if (_dpCriteriosVinculados.has(id)) { toast('Esta pergunta está numa avaliação — use Desativar.', true); return; }
+  const c = _dpCriterios.find(x => x.id === id);
+  if (!confirm(`Excluir a pergunta "${(c && (c.descricao || c.nome)) || ''}"?\n\nEla não está em nenhuma avaliação. Esta ação não pode ser desfeita.`)) return;
+  const ok = await sbDelete(`/rest/v1/dp_criterios?id=eq.${id}`);
+  if (!ok) { toast('Não foi possível excluir: ' + sbErrMsg(), true); return; }
+  toast('Pergunta excluída.'); _dpCriterios = []; renderBiblioteca();
+}
+function bibEditarCompetencia(id) {
+  const k = (_dpCompetencias || []).find(x => x.id === id); if (!k) return;
+  const fams = (_dpFamilias || []).map(f => `<option value="${f.id}" ${f.id === k.familia_id ? 'selected' : ''}>${f.icone || ''} ${_bibEsc(f.nome)}</option>`).join('');
+  _cfgJanela('Editar competência', 'As perguntas ligadas continuam as mesmas; muda só como a competência aparece na biblioteca.',
+    `<label class="l">Nome</label><input type="text" class="form-input" id="bkNome" value="${_bibEsc(k.nome)}">
+     <label class="l">Família</label><select class="form-input" id="bkFam">${fams}</select>
+     <label class="l">Tipo</label><select class="form-input" id="bkTipo"><option value="comportamental" ${k.tipo === 'comportamental' ? 'selected' : ''}>Comportamental</option><option value="tecnico" ${k.tipo === 'tecnico' ? 'selected' : ''}>Técnica</option></select>
+     <label class="l">Áreas</label><input type="text" class="form-input" id="bkAreas" value="${_bibEsc((k.areas || []).join(', '))}" placeholder="Ex.: Comercial, CD"><div class="hint">Separe por vírgula. Em branco = todas as áreas.</div>`,
+    async ov => {
+      const nome = ov.querySelector('#bkNome').value.trim();
+      if (!nome) { toast('Informe o nome.', true); return false; }
+      const areas = ov.querySelector('#bkAreas').value.split(',').map(x => x.trim()).filter(Boolean);
+      const ok = await sbPatch(`/rest/v1/dp_competencias?id=eq.${id}`, { nome, familia_id: ov.querySelector('#bkFam').value, tipo: ov.querySelector('#bkTipo').value, areas, atualizado_em: new Date().toISOString() });
+      if (!ok) { toast('Erro ao salvar: ' + sbErrMsg(), true); return false; }
+      toast('Competência salva.'); await loadDpFamilias(true); renderBiblioteca();
+    });
+}
+async function bibAtivarCompetencia(id, ativo) {
+  const ok = await sbPatch(`/rest/v1/dp_competencias?id=eq.${id}`, { ativo });
+  if (!ok) { toast('Erro: ' + sbErrMsg(), true); return; }
+  toast(ativo ? 'Competência ativada.' : 'Competência desativada.'); await loadDpFamilias(true); renderBiblioteca();
+}
+async function bibExcluirCompetencia(id) {
+  if ((_dpCriterios || []).some(c => c.competencia_id === id)) { toast('Esta competência tem perguntas — exclua ou mova as perguntas antes.', true); return; }
+  const k = (_dpCompetencias || []).find(x => x.id === id);
+  if (!confirm(`Excluir a competência "${k ? k.nome : ''}"?\n\nEla não tem nenhuma pergunta. Esta ação não pode ser desfeita.`)) return;
+  const ok = await sbDelete(`/rest/v1/dp_competencias?id=eq.${id}`);
+  if (!ok) { toast('Não foi possível excluir: ' + sbErrMsg(), true); return; }
+  toast('Competência excluída.'); await loadDpFamilias(true); renderBiblioteca();
+}
 function bibIrFamilia(id) { _bibFam = id; _bibAbertas = new Set(); renderBiblioteca(); }
 function bibToggleComp(id, el) { const c = el.closest('.bib-cp'); c.classList.toggle('open'); if (c.classList.contains('open')) _bibAbertas.add(id); else _bibAbertas.delete(id); }
 function bibNovaPergunta(kId) { _bibCompNova = kId; abrirModalCompetencia(null); }
@@ -3457,7 +3496,8 @@ function _bibPerguntaHtml(c) {
   const emUso = _dpCriteriosEmUso.has(c.id);
   const acoes = (emUso ? '' : `<button onclick="abrirModalCompetencia('${c.id}')">✏️ Editar</button>`)
     + `<button onclick="duplicarCompetencia('${c.id}')">📄 Duplicar</button>
-       <button onclick="toggleCompetencia('${c.id}',${!c.ativo})">${c.ativo ? '⏸️ Desativar' : '▶️ Ativar'}</button>`;
+       <button onclick="toggleCompetencia('${c.id}',${!c.ativo})">${c.ativo ? '⏸️ Desativar' : '▶️ Ativar'}</button>`
+    + (_dpCriteriosVinculados.has(c.id) ? '' : `<button style="color:#B42318" onclick="bibExcluirPergunta('${c.id}')">🗑️ Excluir</button>`);
   const sit = !c.ativo ? '<span class="bib-tg cin">Inativa</span>' : emUso ? '<span class="bib-tg cd">Em uso numa avaliação</span>' : '';
   const solto = !c.competencia_id && c.descricao ? `<b style="font-weight:600">${_bibEsc(c.nome)}</b> — ` : '';
   const sub = [sit, c.area ? _bibEsc(c.area) : ''].filter(Boolean).join(' · ');
@@ -3479,7 +3519,12 @@ function _bibHtml(lista, busca, area) {
     return `<div class="bib-cp${aberta ? ' open' : ''}">
       <div class="bib-cph" onclick="bibToggleComp('${k.id}',this)"><div class="t"><b>${_bibEsc(k.nome)}</b>
         <small>${qs.length} ${qs.length === 1 ? 'pergunta' : 'perguntas'}${k.ativo ? '' : ' · inativa'}${fm ? ' · ' + (fm.icone || '') + ' ' + _bibEsc(fm.nome) : ''}</small></div>
-        <span class="bib-tg">${_bibEsc(_bibAreaTag(k))}</span><span class="ch">▾</span></div>
+        <span class="bib-tg">${_bibEsc(_bibAreaTag(k))}</span>
+        <details class="bib-mn" onclick="event.stopPropagation()"><summary title="Ações da competência">⋯</summary><div>
+          <button onclick="bibEditarCompetencia('${k.id}')">✏️ Editar</button>
+          <button onclick="bibAtivarCompetencia('${k.id}',${!k.ativo})">${k.ativo ? '⏸️ Desativar' : '▶️ Ativar'}</button>
+          ${(_dpCriterios || []).some(c => c.competencia_id === k.id) ? '' : `<button style="color:#B42318" onclick="bibExcluirCompetencia('${k.id}')">🗑️ Excluir</button>`}
+        </div></details><span class="ch">▾</span></div>
       <div class="bib-cpb">${qs.map(_bibPerguntaHtml).join('') || '<div style="font-size:12px;color:var(--text-sec);padding:6px 2px">Nenhuma pergunta ainda.</div>'}
         <div style="margin-top:8px"><button class="cfg-lk" style="padding:4px 0" onclick="bibNovaPergunta('${k.id}')">+ Nova pergunta nesta competência</button></div></div></div>`;
   };
@@ -3708,6 +3753,8 @@ async function duplicarCompetencia(id) {
 ───────────────────────────────────────────── */
 async function loadDpCriterios() {
   _dpCriterios = await sbGet('/rest/v1/dp_criterios?order=tipo.asc,nome.asc') || [];
+  const vinc = await sbGet('/rest/v1/dp_versao_criterios?select=criterio_id') || [];
+  _dpCriteriosVinculados = new Set(vinc.map(v => v.criterio_id));
   // detectar critérios em uso em versão publicada (para proteção de edição)
   const versoesPub = await sbGet('/rest/v1/dp_versoes?em_uso=eq.true&select=id') || [];
   if (versoesPub.length) {
