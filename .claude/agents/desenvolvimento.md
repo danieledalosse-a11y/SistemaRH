@@ -3276,3 +3276,7 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 ## Critério na montagem: lixeira no cabeçalho + arrastar (23/12/2026)
 - `_dvBuildCritCard`: `_icBtn('trash')` em `.dv-crit-del` no cabeçalho (só se !readonly); `removerCrit` usa dpConfirmDialog, bloqueia em_uso, remove só da versão.
 - Arrastar: `dpCritDragStart` faz `dataTransfer.setData`; `ondragenter` com preventDefault; dragover sempre preventDefault; dragleave ignora filhos; dragend limpa destaques. CSS `.dv-crit-card.crit-row-dragover` (linha azul acima) — antes o destaque era só `td` (tabela), sem feedback nos cards. Pendente: Dani confirmar no navegador.
+
+## "Sem seção definida" + Transformar em seção; modelo Vendas montado (23/12/2026)
+- Montagem clássica: rótulo "Sem seção definida" (lista, cabeçalho, mover, excluir seção) + dica âmbar; botão `dvTransformarEmSecao` (modal `#modalTransfSecao`, `dvTransformarConfirmar`: cria bloco e PATCH `bloco_id=is.null` da versão → novo bloco; bloqueia nome repetido).
+- Dados (aprovado pela Dani): rascunho "Avaliação de Desempenho em Vendas – Semestral" v1 (63d2823a…) remontado por SQL a partir do perfil Vendedor Júnior: tipo por_competencia, Comportamental 50% (8 comp/13 perguntas, escala Frequência) + Técnica 50% (7 comp/7 perguntas, escala Domínio), metas do perfil. Removidos do rascunho os 7 critérios numéricos que ela tinha posto (seguem na Biblioteca). Backup em $TEMP/bk_vendas_v1.json. Script: $TEMP/montar_vendas.sql. CD intacto (hash 12b7beb3…). Falta a Dani revisar e publicar.
