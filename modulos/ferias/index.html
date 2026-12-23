@@ -4171,7 +4171,9 @@ function renderDrawerHistorico(colab) {
             </div>`;
           }).join('');
           const _temPend = gozosDoLanc.some(gx => gx.status === 'pendente_gestor');
-          const _listaExpanded = _temPend || _gozoExpanded.has(`${r._sbId}-${lancIdx}`);
+          // abre sozinha quando há acordo pendente ou que ainda não terminou (em andamento/futuro); senão fechada
+          const _temFuturo = gozosDoLanc.some(gx => String(gx.retorno || gx.saida || '') >= HOJE);
+          const _listaExpanded = _temPend || _temFuturo || _gozoExpanded.has(`${r._sbId}-${lancIdx}`);
           const _chevRot = _listaExpanded ? 'rotate(180deg)' : '';
           progressHtml = `<div class="hist-gozo-bar-wrap"><div class="hist-gozo-bar-fill ${barCls}" style="width:${pct}%;"></div></div>
             <div class="hist-gozo-progress-row" style="cursor:pointer;" onclick="toggleGozoLista('${r._sbId}',${lancIdx})">
@@ -4961,7 +4963,7 @@ function calcRetornoGozo(sbId, lancIdx, diasLanc) {
 function toggleGozoLista(sbId, lancIdx) {
   const k       = `${sbId}-${lancIdx}`;
   const lista   = document.getElementById(`hist-lista-${sbId}-${lancIdx}`);
-  const chevron = document.getElementById(`hist-lista-chevron-${sbId}-${lancIdx}`);
+  const chevron = document.getElementById(`hist-lista-chevron-${sbId}-${lancIdx}`) || document.getElementById(`hist-chev-${sbId}-${lancIdx}`);
   if (!lista) return;
   const abrindo = lista.style.display === 'none';
   lista.style.display = abrindo ? '' : 'none';
@@ -14692,13 +14694,15 @@ function _renderGsolHistoricoRH(c) {
 
       const _gsolListaId = `gsol-lista-${per.id}-${lancIdx}`;
       const _gsolChevId  = `gsol-chev-${per.id}-${lancIdx}`;
+      // mesma regra do RH: aberta se há acordo pendente ou que ainda não terminou
+      const _gsolAberta  = gozosDoLanc.some(g => g.status === 'pendente_gestor' || String(g.retorno || g.saida || '') >= hoje);
       const _gozoToggleHtml = gozosDoLanc.length > 0 ? `
         <div style="margin-top:5px;">
           <button onclick="gsolToggleGozoLista('${per.id}',${lancIdx})" style="display:inline-flex;align-items:center;gap:5px;background:#EFF6FF;border:1.5px solid #BFDBFE;border-radius:20px;padding:3px 10px 3px 8px;cursor:pointer;font-size:11px;font-weight:600;color:#1D4ED8;font-family:inherit;transition:background .15s,border-color .15s;" onmouseover="this.style.background='#DBEAFE';this.style.borderColor='#93C5FD';" onmouseout="this.style.background='#EFF6FF';this.style.borderColor='#BFDBFE';">
-            <svg id="${_gsolChevId}" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="transition:transform .2s;"><polyline points="6 9 12 15 18 9"/></svg>
+            <svg id="${_gsolChevId}" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="transition:transform .2s;${_gsolAberta ? 'transform:rotate(180deg);' : ''}"><polyline points="6 9 12 15 18 9"/></svg>
             Ver ${gozosDoLanc.length} ${gozosDoLanc.length > 1 ? 'acordos' : 'acordo'} · ${gozosConfirmados.reduce((t, g) => t + (Number(g.dias) || 0), 0)} de ${l.dias} dias gozados
           </button>
-          <div id="${_gsolListaId}" style="display:none;margin-top:4px;">
+          <div id="${_gsolListaId}" style="${_gsolAberta ? '' : 'display:none;'}margin-top:4px;">
             <div style="height:4px;border-radius:99px;background:#E5E7EB;overflow:hidden;margin:6px 0 4px;"><div style="height:100%;width:${Math.min(100, Math.round(gozosConfirmados.reduce((t, g) => t + (Number(g.dias) || 0), 0) / Math.max(1, l.dias) * 100))}%;background:#1570EF;"></div></div>
             ${gozoHtml}</div>
         </div>` : '';
