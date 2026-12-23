@@ -1503,6 +1503,25 @@
     resize: vertical;
   }
   .wiz-field input:focus, .wiz-field textarea:focus { border-color: var(--accent); }
+
+/* Modelo a partir de perfil (migration 177) */
+.pfm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-top:12px}
+.pfm-card{display:flex;flex-direction:column;gap:3px;border:1.5px solid var(--border);border-radius:12px;padding:12px;cursor:pointer;position:relative}
+.pfm-card:has(input:checked){border-color:var(--blue,#1570EF);background:#F5F8FF}
+.pfm-card input{position:absolute;opacity:0;pointer-events:none}.pfm-card b{font-size:14px}.pfm-card small{font-size:12px;color:var(--text-sec)}
+.pfm-st{align-self:flex-start;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:#FFFAEB;color:#B54708;margin-top:4px}.pfm-st.ativo{background:#ECFDF3;color:#027A48}
+.pfm-partes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.pfm-parte{border:1px solid var(--border);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:var(--bg,#F9FAFB)}
+.pfm-parte span{font-size:12px;color:var(--text-sec)}.pfm-parte label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:600;color:var(--text-sec)}
+.dvpf-pt{border:1px solid var(--border);border-radius:12px;margin-bottom:14px;overflow:hidden;background:var(--surface,#fff)}
+.dvpf-h{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;background:var(--bg,#F9FAFB);border-bottom:1px solid var(--border)}
+.dvpf-k{font-size:11px;font-weight:700;color:var(--blue,#1570EF);text-transform:uppercase;letter-spacing:.06em}.dvpf-t{font-size:15px;font-weight:700}.dvpf-s{font-size:12px;color:var(--text-sec)}
+.dvpf-cfg{display:flex;gap:10px;flex-wrap:wrap}.dvpf-cfg label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:600;color:var(--text-sec)}
+.dvpf-tb{width:100%;border-collapse:collapse}.dvpf-tb th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-ter);text-align:left;padding:8px 16px;font-weight:600}
+.dvpf-tb td{padding:7px 16px;border-top:1px solid var(--border);vertical-align:top;font-size:13px}.dvpf-tb .c{text-align:center;width:86px}
+.dvpf-tb summary{cursor:pointer;font-weight:600}.dvpf-tb ol{margin:6px 0 2px 18px;padding-left:12px;color:var(--text-sec);font-size:12px;line-height:1.6}
+.dvpf-meta{display:inline-flex;align-items:center;gap:3px}.dvpf-meta input,.dvpf-peso{width:58px;text-align:center;padding:4px 6px}.dvpf-meta small{color:var(--text-ter);font-size:11px}
+.dvpf-add{display:flex;gap:8px;padding:10px 16px;border-top:1px solid var(--border)}.dvpf-add select{flex:1;max-width:360px}
 </style>
 </head>
 <body>
@@ -1651,6 +1670,7 @@
         <div style="font-size:15px;font-weight:600;margin-bottom:2px">Modelos de Avaliação</div>
         <div style="font-size:13px;color:var(--text-sec)">Configure modelos com critérios e escalas de avaliação.</div>
       </div>
+      <button class="btn btn-secondary" onclick="dvPfAbrirCriar()" style="margin-right:8px">🧩 Criar a partir de perfil</button>
       <button class="btn btn-primary" onclick="abrirWizard()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         Novo modelo
@@ -4639,7 +4659,8 @@ async function novaVersaoBaseada(versaoId) {
     modelo_id: base.modelo_id, numero: proxNum,
     tipo_calculo: base.tipo_calculo,
     converte_para_conceito: base.converte_para_conceito,
-    faixas_conceito: base.faixas_conceito
+    faixas_conceito: base.faixas_conceito,
+    ...(base.perfil_id ? { perfil_id: base.perfil_id, tabela_conceito_id: base.tabela_conceito_id ?? null } : {})
   });
   if (!novaRes || !novaRes[0]) { toast('Erro ao criar nova versão.', true); return; }
   const novoId = novaRes[0].id;
@@ -4649,7 +4670,7 @@ async function novaVersaoBaseada(versaoId) {
   ]);
   const blocoMap = {};
   for (const b of (blocos||[])) {
-    const nb = await sbPost('/rest/v1/dp_versao_blocos', { versao_id: novoId, nome: b.nome, descricao: b.descricao, ordem: b.ordem });
+    const nb = await sbPost('/rest/v1/dp_versao_blocos', { versao_id: novoId, nome: b.nome, descricao: b.descricao, ordem: b.ordem, escala_id: b.escala_id ?? null, peso: b.peso ?? null });
     if (nb && nb[0]) blocoMap[b.id] = nb[0].id;
   }
   for (const c of (crits||[])) {
@@ -4658,12 +4679,232 @@ async function novaVersaoBaseada(versaoId) {
       versao_id: novoId, criterio_id: c.criterio_id, bloco_id: blocoNovoId,
       tipo_resposta: c.tipo_resposta, escala_id: c.escala_id, peso: c.peso,
       obrigatorio: c.obrigatorio, contribui_calculo: c.contribui_calculo,
-      ordem: c.ordem
+      ordem: c.ordem, competencia_id: c.competencia_id ?? null, meta: c.meta ?? null
     });
   }
   toast('Nova versão criada com base na anterior.');
   await renderModelos(true);
   abrirDrawerVersao(novoId, false);
+}
+
+/* ─────────────────────────────────────────────
+   MODELO A PARTIR DE PERFIL (tipo_calculo 'por_competencia' — migration 177)
+   Competência = média das perguntas · Parte = média ponderada das competências (peso)
+   · Final = média ponderada das partes (peso da parte). Meta = nota esperada da competência.
+   Modo isolado: modelos com outros cálculos (ex.: CD) usam o construtor de sempre.
+───────────────────────────────────────────── */
+const _PF_PARTE_LBL = { comportamental: 'Comportamental', tecnico: 'Técnica' };
+async function _dpNotaPorCompetencia(versaoId, critsNota) {
+  const blocos = await sbGet(`/rest/v1/dp_versao_blocos?versao_id=eq.${versaoId}&select=id,peso`) || [];
+  const porBloco = {};
+  critsNota.forEach(c => {
+    const b = c.bloco_id || '_', k = c.competencia_id || c.id;
+    porBloco[b] = porBloco[b] || {};
+    porBloco[b][k] = porBloco[b][k] || { peso: Number(c.peso) || 1, v: [] };
+    porBloco[b][k].v.push(Number(c.valor));
+  });
+  let soma = 0, somaP = 0;
+  Object.entries(porBloco).forEach(([b, comps]) => {
+    let s = 0, sp = 0;
+    Object.values(comps).forEach(x => { s += (x.v.reduce((a, y) => a + y, 0) / x.v.length) * x.peso; sp += x.peso; });
+    if (!sp) return;
+    const pb = Number((blocos.find(x => x.id === b) || {}).peso) || 1;
+    soma += (s / sp) * pb; somaP += pb;
+  });
+  return somaP ? soma / somaP : null;
+}
+
+async function _dvPfGarantirBase() {
+  if (!_dpCompetencias.length) await loadDpFamilias();
+  if (!_dpEscalas.length) _dpEscalas = await sbGet('/rest/v1/dp_escalas?order=nome.asc') || [];
+}
+
+// ── Criar ──
+async function dvPfAbrirCriar() {
+  await _dvPfGarantirBase();
+  _pfLista = await sbGet('/rest/v1/dp_perfis?status=neq.cancelado&order=status.asc,nome.asc') || [];
+  _pfItens = await sbGet('/rest/v1/dp_perfil_itens?order=ordem.asc') || [];
+  let ov = document.getElementById('modalModeloPerfil');
+  if (!ov) { ov = document.createElement('div'); ov.className = 'modal-overlay'; ov.id = 'modalModeloPerfil'; document.body.appendChild(ov); }
+  const cards = _pfLista.map(p => {
+    const it = _pfItens.filter(i => i.perfil_id === p.id);
+    const temMeta = it.some(i => i.meta != null);
+    return `<label class="pfm-card"><input type="radio" name="pfmPerfil" value="${p.id}" onchange="dvPfEscolher('${p.id}')">
+      <b>${_bibEsc(p.icone || '')} ${_bibEsc(p.nome)}</b><small>${_bibEsc(p.area || 'Todas as áreas')} · ${it.length} itens · ${temMeta ? 'com metas' : 'sem metas'}</small>
+      <span class="pfm-st ${p.status}">${p.status === 'ativo' ? 'Ativo' : 'Rascunho'}</span></label>`;
+  }).join('') || '<div style="color:var(--text-ter)">Nenhum perfil disponível.</div>';
+  ov.innerHTML = `<div class="modal" style="max-width:640px;width:96vw">
+    <div class="modal-title">Criar modelo a partir de um perfil</div>
+    <div class="modal-sub">O sistema monta a versão em rascunho com as competências, as perguntas da Biblioteca, as metas e os pesos do perfil. Você revisa e publica.</div>
+    <div class="pfm-grid">${cards}</div>
+    <div id="pfmCfg"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="document.getElementById('modalModeloPerfil').classList.remove('open')">Cancelar</button>
+      <button class="btn btn-primary" id="pfmBtn" onclick="dvPfCriar()" disabled>Criar rascunho do modelo</button>
+    </div></div>`;
+  ov.classList.add('open');
+}
+function dvPfEscolher(pid) {
+  const p = _pfLista.find(x => x.id === pid); const it = _pfItens.filter(i => i.perfil_id === pid);
+  const partes = [...new Set(it.map(i => i.parte || 'comportamental'))];
+  const peso = Math.round(100 / Math.max(1, partes.length));
+  const sugere = parte => { const alvo = parte === 'tecnico' ? 'domínio' : 'frequência'; return (_dpEscalas.find(e => (e.nome || '').toLowerCase() === alvo) || {}).id || ''; };
+  const optEsc = sel => `<option value="">— sem escala —</option>` + _dpEscalas.map(e => `<option value="${e.id}" ${e.id === sel ? 'selected' : ''}>${_bibEsc(e.nome)}</option>`).join('');
+  document.getElementById('pfmCfg').innerHTML = `
+    <div class="form-group" style="margin-top:14px"><label class="form-label">Nome do modelo *</label>
+      <input class="form-input" id="pfmNome" value="${_bibEsc('Avaliação — ' + (p?.nome || ''))}"></div>
+    <div class="pfm-partes">${partes.map(pt => `<div class="pfm-parte" data-parte="${pt}">
+      <b>${_PF_PARTE_LBL[pt] || pt}</b><span>${it.filter(i => (i.parte || 'comportamental') === pt).length} itens</span>
+      <label>Escala<select class="form-input pfm-esc">${optEsc(sugere(pt))}</select></label>
+      <label>Peso da parte<div style="display:flex;align-items:center;gap:4px"><input class="form-input pfm-peso" type="number" min="0" value="${peso}" style="width:80px">%</div></label>
+    </div>`).join('')}</div>`;
+  document.getElementById('pfmBtn').disabled = false;
+}
+async function dvPfCriar() {
+  const pid = document.querySelector('input[name="pfmPerfil"]:checked')?.value;
+  const nome = (document.getElementById('pfmNome')?.value || '').trim();
+  if (!pid) { toast('Escolha um perfil.', true); return; }
+  if (!nome) { toast('Informe o nome do modelo.', true); return; }
+  const btn = document.getElementById('pfmBtn'); btn.disabled = true; btn.textContent = 'Criando…';
+  const partesCfg = [...document.querySelectorAll('.pfm-parte')].map((el, i) => ({ parte: el.dataset.parte, escala_id: el.querySelector('.pfm-esc').value || null, peso: Number(el.querySelector('.pfm-peso').value) || 0, ordem: i + 1 }));
+  const itens = _pfItens.filter(i => i.perfil_id === pid).sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+  const compIds = [...new Set(itens.map(i => i.competencia_id).filter(Boolean))];
+  const perguntas = compIds.length ? (await sbGet(`/rest/v1/dp_criterios?competencia_id=in.(${compIds.join(',')})&ativo=eq.true&select=id,nome,descricao,competencia_id&order=nome.asc`) || []) : [];
+  const avulsas = itens.filter(i => i.criterio_id).map(i => i.criterio_id);
+  const critAvulsos = avulsas.length ? (await sbGet(`/rest/v1/dp_criterios?id=in.(${avulsas.join(',')})&select=id,nome,descricao`) || []) : [];
+  const falha = msg => { toast(msg + ' ' + sbErrMsg(), true); btn.disabled = false; btn.textContent = 'Criar rascunho do modelo'; };
+  const modelo = await sbPost('/rest/v1/dp_modelos', { nome, ativo: true });
+  if (!modelo || !modelo[0]) return falha('Erro ao criar modelo:');
+  const versao = await sbPost('/rest/v1/dp_versoes', { modelo_id: modelo[0].id, numero: 1, tipo_calculo: 'por_competencia', converte_para_conceito: false, perfil_id: pid });
+  if (!versao || !versao[0]) return falha('Modelo criado, mas houve erro ao criar a versão:');
+  const vid = versao[0].id, blocoDe = {};
+  for (const pc of partesCfg) {
+    const b = await sbPost('/rest/v1/dp_versao_blocos', { versao_id: vid, nome: _PF_PARTE_LBL[pc.parte] || pc.parte, ordem: pc.ordem, escala_id: pc.escala_id, peso: pc.peso });
+    if (!b || !b[0]) return falha('Erro ao criar a parte:');
+    blocoDe[pc.parte] = { id: b[0].id, escala_id: pc.escala_id };
+  }
+  const linhas = []; let ordem = 0;
+  partesCfg.forEach(pc => itens.filter(i => (i.parte || 'comportamental') === pc.parte).forEach(i => {
+    const bl = blocoDe[pc.parte];
+    const qs = i.competencia_id ? perguntas.filter(q => q.competencia_id === i.competencia_id) : critAvulsos.filter(q => q.id === i.criterio_id);
+    qs.forEach(q => linhas.push({ versao_id: vid, criterio_id: q.id, bloco_id: bl.id, tipo_resposta: 'escala', escala_id: bl.escala_id,
+      peso: Number(i.peso) || 1, meta: i.meta ?? null, competencia_id: i.competencia_id || null, obrigatorio: true, contribui_calculo: true,
+      ordem: ++ordem, criterio_nome_snapshot: q.descricao || q.nome }));
+  }));
+  if (linhas.length && !await sbPost('/rest/v1/dp_versao_criterios', linhas)) return falha('Erro ao incluir as perguntas:');
+  document.getElementById('modalModeloPerfil').classList.remove('open');
+  toast(`Modelo criado com ${linhas.length} perguntas.`);
+  await renderModelos(true);
+  abrirDrawerVersao(vid, false);
+}
+
+// ── Construtor (modo perfil) ──
+function _dvPfRO() { return _dpVersaoReadonly || !!_dpVersaoAtual?.em_uso; }
+function _dvPfComps(blocoId) {
+  const ordemComp = [], mapa = {};
+  _dpVersaoCrits.filter(c => c.bloco_id === blocoId).sort((a, b) => (a.ordem || 0) - (b.ordem || 0)).forEach(c => {
+    const k = c.competencia_id || ('c:' + c.id);
+    if (!mapa[k]) { mapa[k] = { k, competencia_id: c.competencia_id, meta: c.meta, peso: c.peso, rows: [] }; ordemComp.push(mapa[k]); }
+    mapa[k].rows.push(c);
+  });
+  return ordemComp;
+}
+function _dvPfRender() {
+  const listEl = document.getElementById('dvSecoesList'), addEl = document.getElementById('dvSecaoAdd');
+  const headEl = document.getElementById('dvCritsHeader'), bodyEl = document.getElementById('dvCriteriosBody');
+  if (!bodyEl) return;
+  if (!_dpCompetencias.length || !_dpEscalas.length || !_pfLista.length) {
+    bodyEl.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+    _dvPfGarantirBase().then(async () => { if (!_pfLista.length) _pfLista = await sbGet('/rest/v1/dp_perfis?order=nome.asc') || [{}]; if (_dpVersaoAtual?.tipo_calculo === 'por_competencia') _dvPfRender(); });
+    return;
+  }
+  const ro = _dvPfRO();
+  const perfil = (_pfLista || []).find(p => p.id === _dpVersaoAtual.perfil_id);
+  const blocos = _dpVersaoBlocos.slice().sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+  const somaPeso = blocos.reduce((t, b) => t + (Number(b.peso) || 0), 0);
+  if (listEl) listEl.innerHTML = blocos.map((b, i) => `<div class="dv-secao-item${i === 0 ? ' active' : ''}" onclick="document.getElementById('dvpf-${b.id}')?.scrollIntoView({behavior:'smooth',block:'start'})">
+      <span class="dv-secao-dot" style="background:${['#2563EB', '#7C3AED', '#D97706', '#059669'][i % 4]}"></span>
+      <span class="dv-secao-nome">${_bibEsc(b.nome)}</span><span class="dv-secao-count">${Number(b.peso) || 0}%</span></div>`).join('')
+    + `<div style="font-size:11px;color:${somaPeso === 100 ? 'var(--text-ter)' : '#B54708'};padding:8px 10px">Soma dos pesos: <b>${somaPeso}%</b>${somaPeso === 100 ? '' : ' (recomendado 100%)'}</div>`;
+  if (addEl) addEl.innerHTML = '';
+  if (headEl) headEl.innerHTML = `<div class="dv-crits-title">Competências do modelo</div><div style="font-size:12px;color:var(--text-sec)">${perfil ? `Origem: perfil ${_bibEsc((perfil.icone || '') + ' ' + perfil.nome)} · ` : ''}Competência = média das perguntas · Parte = média ponderada · Final = média ponderada das partes</div>`;
+  const optEsc = sel => `<option value="">— sem escala —</option>` + _dpEscalas.map(e => `<option value="${e.id}" ${e.id === sel ? 'selected' : ''}>${_bibEsc(e.nome)}</option>`).join('');
+  const usadas = new Set(_dpVersaoCrits.map(c => c.competencia_id).filter(Boolean));
+  bodyEl.innerHTML = blocos.map((b, bi) => {
+    const comps = _dvPfComps(b.id);
+    const nQ = comps.reduce((t, c) => t + c.rows.length, 0);
+    const disponiveis = _dpCompetencias.filter(c => c.ativo !== false && !usadas.has(c.id));
+    return `<section class="dvpf-pt" id="dvpf-${b.id}">
+      <header class="dvpf-h"><div><div class="dvpf-k">Parte ${bi + 1}</div><div class="dvpf-t">${_bibEsc(b.nome)}</div><div class="dvpf-s">${comps.length} competências · ${nQ} perguntas</div></div>
+        <div class="dvpf-cfg"><label>Escala<select class="form-input" ${ro ? 'disabled' : ''} onchange="dvPfBloco('${b.id}','escala_id',this.value)">${optEsc(b.escala_id)}</select></label>
+        <label>Peso da parte<span style="display:flex;align-items:center;gap:4px"><input class="form-input" type="number" min="0" style="width:72px" value="${Number(b.peso) || 0}" ${ro ? 'disabled' : ''} onchange="dvPfBloco('${b.id}','peso',this.value)">%</span></label></div></header>
+      <table class="dvpf-tb"><thead><tr><th>Competência</th><th class="c">Perguntas</th><th class="c">Meta</th><th class="c">Peso</th><th></th></tr></thead><tbody>
+      ${comps.map((c, ci) => {
+        const nomeC = c.competencia_id ? ((_dpCompetencias.find(x => x.id === c.competencia_id) || {}).nome || 'Competência') : (c.rows[0].criterio_nome_snapshot || 'Critério');
+        const id = c.competencia_id || c.rows[0].id;
+        return `<tr><td><details><summary>${_bibEsc(nomeC)}</summary><ol>${c.rows.map(r => `<li>${_bibEsc(r.criterio_nome_snapshot || '')}</li>`).join('')}</ol></details></td>
+          <td class="c">${c.rows.length}</td>
+          <td class="c"><span class="dvpf-meta"><input class="form-input" type="number" min="0" max="5" step="0.5" value="${c.meta ?? ''}" placeholder="—" ${ro ? 'disabled' : ''} onchange="dvPfComp('${b.id}','${id}','meta',this.value)"><small>/5</small></span></td>
+          <td class="c"><input class="form-input dvpf-peso" type="number" min="0" step="0.5" value="${c.peso ?? 1}" ${ro ? 'disabled' : ''} onchange="dvPfComp('${b.id}','${id}','peso',this.value)"></td>
+          <td class="c">${ro ? '' : `<span class="ic-acts">${ci > 0 ? _icBtn('up', 'Subir', `dvPfMover('${b.id}','${id}',-1)`) : ''}${ci < comps.length - 1 ? _icBtn('down', 'Descer', `dvPfMover('${b.id}','${id}',1)`) : ''}${_icBtn('trash', 'Remover do modelo', `dvPfRemover('${b.id}','${id}')`, 'dg')}</span>`}</td></tr>`;
+      }).join('')}
+      </tbody></table>
+      ${ro ? '' : `<div class="dvpf-add"><select class="form-input" id="dvpfAdd-${b.id}"><option value="">＋ Adicionar competência da Biblioteca…</option>${disponiveis.map(c => `<option value="${c.id}">${_bibEsc(c.nome)}</option>`).join('')}</select><button class="btn btn-secondary btn-sm" onclick="dvPfAdicionar('${b.id}')">Adicionar</button></div>`}
+    </section>`;
+  }).join('') || '<div class="cfg-empty-hint">Nenhuma parte nesta versão.</div>';
+  atualizarStatusBarVersao();
+}
+function _dvPfRowsDe(blocoId, id) { return _dpVersaoCrits.filter(c => c.bloco_id === blocoId && (c.competencia_id === id || (!c.competencia_id && c.id === id))); }
+async function dvPfBloco(blocoId, campo, valor) {
+  if (_dvPfRO()) return;
+  const v = campo === 'peso' ? (Number(valor) || 0) : (valor || null);
+  if (!await sbPatch(`/rest/v1/dp_versao_blocos?id=eq.${blocoId}`, { [campo]: v })) { toast('Erro ao salvar: ' + sbErrMsg(), true); return; }
+  const b = _dpVersaoBlocos.find(x => x.id === blocoId); if (b) b[campo] = v;
+  if (campo === 'escala_id') {
+    if (!await sbPatch(`/rest/v1/dp_versao_criterios?bloco_id=eq.${blocoId}`, { escala_id: v })) { toast('Erro ao aplicar a escala nas perguntas: ' + sbErrMsg(), true); return; }
+    _dpVersaoCrits.filter(c => c.bloco_id === blocoId).forEach(c => { c.escala_id = v; });
+  }
+  _dvPfRender();
+}
+async function dvPfComp(blocoId, id, campo, valor) {
+  if (_dvPfRO()) return;
+  const v = valor === '' ? null : Number(valor);
+  if (campo === 'peso' && !(v > 0)) { toast('O peso precisa ser maior que zero.', true); _dvPfRender(); return; }
+  const rows = _dvPfRowsDe(blocoId, id);
+  if (!await sbPatch(`/rest/v1/dp_versao_criterios?id=in.(${rows.map(r => r.id).join(',')})`, { [campo]: v })) { toast('Erro ao salvar: ' + sbErrMsg(), true); return; }
+  rows.forEach(r => { r[campo] = v; });
+}
+async function dvPfMover(blocoId, id, dir) {
+  if (_dvPfRO()) return;
+  const comps = _dvPfComps(blocoId); const i = comps.findIndex(c => (c.competencia_id || c.rows[0].id) === id); const j = i + dir;
+  if (i < 0 || j < 0 || j >= comps.length) return;
+  [comps[i], comps[j]] = [comps[j], comps[i]];
+  const base = Math.min(...comps.flatMap(c => c.rows.map(r => r.ordem || 0)));
+  let o = base - 1; const ups = [];
+  comps.forEach(c => c.rows.forEach(r => { o++; if (r.ordem !== o) { r.ordem = o; ups.push(sbPatch(`/rest/v1/dp_versao_criterios?id=eq.${r.id}`, { ordem: o })); } }));
+  await Promise.all(ups); _dvPfRender();
+}
+async function dvPfRemover(blocoId, id) {
+  if (_dvPfRO()) return;
+  const rows = _dvPfRowsDe(blocoId, id);
+  if (!confirm(`Remover esta competência e suas ${rows.length} pergunta(s) do modelo?\n\nAs perguntas continuam na Biblioteca.`)) return;
+  if (!await sbDelete(`/rest/v1/dp_versao_criterios?id=in.(${rows.map(r => r.id).join(',')})`)) { toast('Não foi possível remover: ' + sbErrMsg(), true); return; }
+  const ids = new Set(rows.map(r => r.id)); _dpVersaoCrits = _dpVersaoCrits.filter(c => !ids.has(c.id));
+  toast('Competência removida do modelo.'); _dvPfRender();
+}
+async function dvPfAdicionar(blocoId) {
+  if (_dvPfRO()) return;
+  const cid = document.getElementById('dvpfAdd-' + blocoId)?.value;
+  if (!cid) { toast('Escolha uma competência.', true); return; }
+  const qs = await sbGet(`/rest/v1/dp_criterios?competencia_id=eq.${cid}&ativo=eq.true&select=id,nome,descricao&order=nome.asc`) || [];
+  if (!qs.length) { toast('Esta competência ainda não tem perguntas ativas na Biblioteca.', true); return; }
+  const b = _dpVersaoBlocos.find(x => x.id === blocoId);
+  let ordem = Math.max(0, ..._dpVersaoCrits.map(c => c.ordem || 0));
+  const linhas = qs.map(q => ({ versao_id: _dpVersaoAtual.id, criterio_id: q.id, bloco_id: blocoId, tipo_resposta: 'escala', escala_id: b?.escala_id || null,
+    peso: 1, meta: null, competencia_id: cid, obrigatorio: true, contribui_calculo: true, ordem: ++ordem, criterio_nome_snapshot: q.descricao || q.nome }));
+  const ok = await sbPost('/rest/v1/dp_versao_criterios', linhas);
+  if (!ok) { toast('Erro ao adicionar: ' + sbErrMsg(), true); return; }
+  _dpVersaoCrits.push(...ok); toast(`Competência adicionada com ${ok.length} pergunta(s). Defina a meta.`); _dvPfRender();
 }
 
 /* ─────────────────────────────────────────────
@@ -4677,7 +4918,7 @@ async function abrirDrawerVersao(versaoId, readonly) {
   const modelo = _dpModelos.find(m => m.id === _dpVersaoAtual.modelo_id);
   document.getElementById('dvNome').textContent = modelo ? modelo.nome : '—';
   const pub = _dpVersaoAtual.em_uso;
-  const CALC_LABEL = { soma:'Soma', media:'Média', media_ponderada:'Média ponderada', percentual_atingimento:'% Atingimento', qualitativo:'Qualitativo' };
+  const CALC_LABEL = { soma:'Soma', media:'Média', media_ponderada:'Média ponderada', percentual_atingimento:'% Atingimento', qualitativo:'Qualitativo', por_competencia:'Por competência (perfil)' };
   const hint = pub ? '' : ' &nbsp;<span style="font-size:11px;color:var(--text-ter)">— configure e publique para criar ciclos</span>';
   document.getElementById('dvSub').innerHTML = `v${_dpVersaoAtual.numero||'?'} &nbsp;·&nbsp; ${CALC_LABEL[_dpVersaoAtual.tipo_calculo]||'—'} &nbsp;·&nbsp; <span class="sbadge ${pub?'sbadge-green':'sbadge-gray'}">${pub?'Publicada':'Rascunho'}</span>${hint}`;
   const btnVP = document.getElementById('btnDvVerificarPublicar');
@@ -4719,6 +4960,7 @@ function showDvTab(id, btn) {
 
 /* ── Construtor de versão ── */
 function renderVersaoCriterios() {
+  if (_dpVersaoAtual && _dpVersaoAtual.tipo_calculo === 'por_competencia') { _dvPfRender(); return; }
   const secoesListEl  = document.getElementById('dvSecoesList');
   const secaoAddEl    = document.getElementById('dvSecaoAdd');
   const critsBodyEl   = document.getElementById('dvCriteriosBody');
@@ -9090,7 +9332,7 @@ async function dpCalcularAvaliacao(avaliacaoId, rerender) {
 
   // b) Critérios da versão — sem filtro de contribui_calculo para capturar binários com valor_se_sim
   // (critérios de bônus monetário podem ter contribui_calculo=false mas ainda assim produzem resultado_bonus)
-  const crits = await sbGet(`/rest/v1/dp_versao_criterios?versao_id=eq.${_dpCicloAtual.versao_id}&select=id,peso,tipo_resposta,valor_se_sim,valor_se_nao,contribui_calculo,criterio_nome_snapshot`) || [];
+  const crits = await sbGet(`/rest/v1/dp_versao_criterios?versao_id=eq.${_dpCicloAtual.versao_id}&select=id,peso,tipo_resposta,valor_se_sim,valor_se_nao,contribui_calculo,criterio_nome_snapshot,bloco_id,competencia_id`) || [];
 
   // c) Respostas da avaliação
   const respostas = await sbGet(`/rest/v1/dp_respostas?avaliacao_id=eq.${avaliacaoId}&select=versao_criterio_id,valor_numerico_livre,snapshot_opcao_valor_num,resposta_texto,observacao`) || [];
@@ -9152,6 +9394,8 @@ async function dpCalcularAvaliacao(avaliacaoId, rerender) {
       } else if (tc === 'media_ponderada') {
         const pesoTotal = critsNota.reduce((s, c) => s + (c.peso || 1), 0);
         nota = critsNota.reduce((s, c) => s + c.valor * (c.peso || 1), 0) / pesoTotal;
+      } else if (tc === 'por_competencia') {
+        nota = await _dpNotaPorCompetencia(_dpCicloAtual.versao_id, critsNota);
       } else if (tc === 'percentual_atingimento') {
         // meta removida na migration 071 — tratar como média
         nota = valores.reduce((s, v) => s + v, 0) / valores.length;
