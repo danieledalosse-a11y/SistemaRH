@@ -3990,6 +3990,7 @@ function renderDrawerAuditoria(colab) {
     solicitacao_retirada:         'Solicitação retirada',
     solicitacao_datas_alteradas:  'Datas da solicitação atualizadas',
     gozo_solicitado:              'Gozo solicitado pelo gestor',
+    gozo_retirado:                'Pedido de acordo retirado',
     lancado_rh:                   'Lançado pelo RH',
     editado_rh:                   'Editado pelo RH',
     excluido_rh:                  'Excluído pelo RH',
@@ -4008,6 +4009,7 @@ function renderDrawerAuditoria(colab) {
     solicitacao_retirada:         '#B45309',
     solicitacao_datas_alteradas:  '#1570EF',
     gozo_solicitado:              '#1570EF',
+    gozo_retirado:                '#B45309',
     lancado_rh:                   'var(--green)',
     editado_rh:                   '#B45309',
     excluido_rh:                  '#D92D20',
@@ -10569,6 +10571,7 @@ const ACAO_LABEL = {
   solicitacao_retirada:         'Solicitação retirada',
   solicitacao_datas_alteradas:  'Datas da solicitação atualizadas',
   gozo_solicitado:              'Gozo solicitado',
+  gozo_retirado:                'Pedido de acordo retirado',
   gozo_aprovado:                'Gozo aprovado',
   gozo_recusado:                'Gozo recusado',
 };
@@ -10586,6 +10589,7 @@ const ACAO_CLS = {
   solicitacao_retirada:        'cancel-sol',
   solicitacao_datas_alteradas: 'neutro',
   gozo_solicitado:             'neutro',
+  gozo_retirado:               'cancel-sol',
   gozo_aprovado:               'aprov',
   gozo_recusado:               'recus',
 };
@@ -14445,6 +14449,7 @@ function _renderGsolHistoricoAuditoria() {
     solicitacao_retirada:         'Solicitação retirada',
     solicitacao_datas_alteradas:  'Datas da solicitação atualizadas',
     gozo_solicitado:              'Gozo solicitado pelo gestor',
+    gozo_retirado:                'Pedido de acordo retirado',
     lancado_rh:                   'Lançado pelo RH',
     editado_rh:                   'Editado pelo RH',
     excluido_rh:                  'Excluído pelo RH',
@@ -14463,6 +14468,7 @@ function _renderGsolHistoricoAuditoria() {
     solicitacao_retirada:         '#B45309',
     solicitacao_datas_alteradas:  '#1570EF',
     gozo_solicitado:              '#1570EF',
+    gozo_retirado:                '#B45309',
     lancado_rh:                   'var(--green)',
     editado_rh:                   '#B45309',
     excluido_rh:                  '#D92D20',
@@ -14632,7 +14638,23 @@ function _renderGsolHistoricoRH(c) {
         ...gozosPendGestor.map(g => {
           const ini = formatDate(g.saida || g.inicio);
           const fim = formatDate(g.retorno || g.fim);
-          return `<div class="gsol-rh-gozo" style="opacity:0.8;"><span style="color:#B45309;">${svgClk} Aguard. aprovação RH</span><span style="font-variant-numeric:tabular-nums;color:#B45309;">${ini} → ${fim} · ${g.dias}d</span></div>`;
+          const _maxAlt = Math.max(1, (Number(l.dias) || 0) - (diasGozados - (Number(g.dias) || 0)));
+          const _fk = `grh-gpa-${per.id}-${lancIdx}`;
+          const _bs = 'font-size:11px;padding:3px 9px;border-radius:6px;background:transparent;cursor:pointer;font-weight:600;font-family:inherit;';
+          return `<div class="gsol-rh-gozo" style="opacity:0.8;">` + `<span style="color:#B45309;">${svgClk} Aguard. aprovação RH</span><span style="font-variant-numeric:tabular-nums;color:#B45309;">${ini} → ${fim} · ${g.dias}d</span></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 6px;">
+              <button style="${_bs}border:1.5px solid #1570EF;color:#1570EF;" onclick="grhGozoPendForm('${_fk}')">Alterar datas</button>
+              <button style="${_bs}border:1.5px solid #D92D20;color:#D92D20;" onclick="grhGozoPendRetirar('${per.id}',${lancIdx},'${g.saida}','${c.id}')">Retirar pedido</button>
+            </div>
+            <div id="${_fk}" style="display:none;margin:0 0 8px;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;">
+                <label>Saída<input type="date" id="${_fk}-s" value="${g.saida}" style="width:100%;box-sizing:border-box;padding:5px 8px;font-size:12px;border:1px solid var(--border);border-radius:6px;"></label>
+                <label>Dias (máx. ${_maxAlt})<input type="number" id="${_fk}-d" min="1" max="${_maxAlt}" value="${g.dias}" style="width:100%;box-sizing:border-box;padding:5px 8px;font-size:12px;border:1px solid var(--border);border-radius:6px;"></label>
+              </div>
+              <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px;">
+                <button style="${_bs}border:1.5px solid var(--border);color:var(--text);" onclick="grhGozoPendForm('${_fk}')">Cancelar</button>
+                <button style="${_bs}border:none;background:#1570EF;color:#fff;" onclick="grhGozoPendAlterar('${per.id}',${lancIdx},'${g.saida}','${c.id}',${_maxAlt},'${_fk}')">Salvar novas datas</button>
+              </div></div>`;
         }),
       ].join('');
 
@@ -14673,14 +14695,16 @@ function _renderGsolHistoricoRH(c) {
       const _gozoToggleHtml = gozosDoLanc.length > 0 ? `
         <div style="margin-top:5px;">
           <button onclick="gsolToggleGozoLista('${per.id}',${lancIdx})" style="display:inline-flex;align-items:center;gap:5px;background:#EFF6FF;border:1.5px solid #BFDBFE;border-radius:20px;padding:3px 10px 3px 8px;cursor:pointer;font-size:11px;font-weight:600;color:#1D4ED8;font-family:inherit;transition:background .15s,border-color .15s;" onmouseover="this.style.background='#DBEAFE';this.style.borderColor='#93C5FD';" onmouseout="this.style.background='#EFF6FF';this.style.borderColor='#BFDBFE';">
-            <svg id="${_gsolChevId}" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="transition:transform .2s;"><polyline points="6 9 12 15 18 9"/></svg>
-            ${gozosDoLanc.length} gozo${gozosDoLanc.length > 1 ? 's' : ''} registrado${gozosDoLanc.length > 1 ? 's' : ''}
+            <svg id="${_gsolChevId}" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="transition:transform .2s;transform:rotate(180deg);"><polyline points="6 9 12 15 18 9"/></svg>
+            ${gozosDoLanc.length} ${gozosDoLanc.length > 1 ? 'acordos' : 'acordo'} · ${gozosConfirmados.reduce((t, g) => t + (Number(g.dias) || 0), 0)} de ${l.dias} dias gozados
           </button>
-          <div id="${_gsolListaId}" style="display:none;margin-top:4px;">${gozoHtml}</div>
+          <div id="${_gsolListaId}" style="margin-top:4px;">
+            <div style="height:4px;border-radius:99px;background:#E5E7EB;overflow:hidden;margin:6px 0 4px;"><div style="height:100%;width:${Math.min(100, Math.round(gozosConfirmados.reduce((t, g) => t + (Number(g.dias) || 0), 0) / Math.max(1, l.dias) * 100))}%;background:#1570EF;"></div></div>
+            ${gozoHtml}</div>
         </div>` : '';
 
       // Banners e botões de ações pendentes (por slot)
-      const thisSlot = lancIdx === 1 ? 'p2' : 'p1';
+      const thisSlot = l.id.endsWith('-p2') ? 'p2' : 'p1';
       const temAltPendente    = _altMetaGsol    && _altMetaGsol.slot    === thisSlot;
       const temCancelPendente = _cancelMetaGsol && _cancelMetaGsol.slot === thisSlot;
       // um pedido por PA: bloqueia se já houver alteração/cancelamento aguardando (qualquer período) ou solicitação aberta
@@ -14908,6 +14932,58 @@ function gsolToggleGozoLista(perId, lancIdx) {
   lista.style.display = abrindo ? '' : 'none';
   const chev = document.getElementById(`gsol-chev-${perId}-${lancIdx}`);
   if (chev) chev.style.transform = abrindo ? 'rotate(180deg)' : '';
+}
+// ─── Acordo pendente (Gestor): alterar datas / retirar enquanto aguarda o RH ───
+function grhGozoPendForm(fk) { const el = document.getElementById(fk); if (el) el.style.display = el.style.display === 'none' ? '' : 'none'; }
+async function _grhGozoPendGravar(perId, lancIdx, saidaAnt, transforma) {
+  const per = GESTOR_PERIODOS.find(p => String(p.id) === String(perId)); if (!per) throw new Error('Período não encontrado.');
+  const feriasId = per._feriasRow?.id || per.id;
+  // lê a versão atual do banco: nunca sobrescreve acordos lançados/aprovados pelo RH nesse meio tempo
+  const atual = await sbGet('ferias', `id=eq.${feriasId}&select=id,realizacoes`);
+  const lista = Array.isArray(atual?.[0]?.realizacoes) ? atual[0].realizacoes : [];
+  const ix = lista.findIndex(rx => rx.status === 'pendente_gestor' && rx.saida === saidaAnt && Number(rx.lancIdx ?? 0) === Number(lancIdx));
+  if (ix < 0) throw new Error('Este pedido já foi decidido pelo RH ou não existe mais. Atualize a tela.');
+  const antigo = lista[ix];
+  const nova = transforma(lista.slice(), ix);
+  const r = await fetch(`${SB_URL}/rest/v1/ferias?id=eq.${feriasId}`, { method: 'PATCH', headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' }, body: JSON.stringify({ realizacoes: nova }) });
+  if (!r.ok) throw new Error(await r.text());
+  per._feriasRow = { ...(per._feriasRow || {}), realizacoes: nova };
+  return { feriasId, antigo };
+}
+async function grhGozoPendAlterar(perId, lancIdx, saidaAnt, colabId, maxDias, fk) {
+  const saida = document.getElementById(`${fk}-s`)?.value;
+  const dias = parseInt(document.getElementById(`${fk}-d`)?.value) || 0;
+  if (!saida) { toast('Informe a data de saída.'); return; }
+  if (dias < 1 || dias > maxDias) { toast(`Informe entre 1 e ${maxDias} dias.`); return; }
+  const retorno = addDays(saida, dias - 1);
+  try {
+    const { feriasId, antigo } = await _grhGozoPendGravar(perId, lancIdx, saidaAnt, (l, ix) => { l[ix] = { ...l[ix], saida, retorno, dias }; return l; });
+    // novo evento 'gozo_solicitado' com as datas novas (mantém o pedido visível para o RH); guarda as datas anteriores
+    try { await _logAtiv(feriasId, colabId, 'gozo_solicitado', GESTOR_NOME_USUARIO, { saida, retorno, dias, lancIdx: Number(lancIdx), alterado_de: { saida: antigo.saida, retorno: antigo.retorno, dias: antigo.dias } }); } catch (e) { console.error('[_logAtiv gozo alterado]', e); }
+    try { await _logColabHist(colabId, 'ferias_gozo_alterado', `Acordo alterado: ${formatDate(antigo.saida)} (${antigo.dias}d) → ${formatDate(saida)} (${dias}d)`, GESTOR_NOME_USUARIO); } catch (_) {}
+    toast('✓ Datas do acordo atualizadas — segue aguardando o RH.');
+  } catch (e) { toast('Erro: ' + (e.message || e)); return; }
+  const colab = GESTOR_COLABS.find(cc => String(cc.id) === String(colabId));
+  if (colab && typeof _renderGsolHistoricoRH === 'function') _renderGsolHistoricoRH(colab);
+  if (typeof renderGestorAtividade === 'function') renderGestorAtividade();
+}
+function grhGozoPendRetirar(perId, lancIdx, saidaAnt, colabId) {
+  abrirModalConfirm({
+    titulo: 'Retirar pedido de acordo',
+    texto: `Retirar o pedido de acordo com saída em ${formatDate(saidaAnt)}? Os dias voltam a ficar disponíveis. O pedido fica registrado no histórico.`,
+    labelOk: 'Retirar pedido', corOk: '#D92D20',
+    cb: async () => {
+      try {
+        const { feriasId, antigo } = await _grhGozoPendGravar(perId, lancIdx, saidaAnt, (l, ix) => { l.splice(ix, 1); return l; });
+        try { await _logAtiv(feriasId, colabId, 'gozo_retirado', GESTOR_NOME_USUARIO, { saida: antigo.saida, retorno: antigo.retorno, dias: antigo.dias, lancIdx: Number(lancIdx) }); } catch (e) { console.error('[_logAtiv gozo_retirado]', e); }
+        try { await _logColabHist(colabId, 'ferias_gozo_retirado', `Pedido de acordo retirado: saída ${formatDate(antigo.saida)} · ${antigo.dias}d`, GESTOR_NOME_USUARIO); } catch (_) {}
+        toast('✓ Pedido de acordo retirado.');
+      } catch (e) { toast('Erro: ' + (e.message || e)); return; }
+      const colab = GESTOR_COLABS.find(cc => String(cc.id) === String(colabId));
+      if (colab && typeof _renderGsolHistoricoRH === 'function') _renderGsolHistoricoRH(colab);
+      if (typeof renderGestorAtividade === 'function') renderGestorAtividade();
+    },
+  });
 }
 function grhToggleSolicitarGozo(perId, lancIdx) {
   const id = `grh-gozo-form-${perId}-${lancIdx}`;
