@@ -904,8 +904,13 @@
   .bib-q { display:flex; gap:10px; align-items:flex-start; padding:8px 10px; border-radius:9px; background:var(--bg); margin-top:6px; }
   .bib-q .tx { flex:1; min-width:0; font-size:12.5px; color:var(--text); line-height:1.45; }
   .bib-q .tx small { display:block; font-size:11.5px; color:var(--text-sec); margin-top:2px; }
-  .bib-q .ac { display:flex; gap:2px; flex-shrink:0; }
-  .bib-q .ac button { border:0; background:transparent; color:#1849A9; font-weight:600; font-size:12px; cursor:pointer; font-family:inherit; padding:3px 6px; }
+  .bib-mn { position:relative; flex-shrink:0; }
+  .bib-mn summary { list-style:none; cursor:pointer; width:28px; height:28px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:18px; color:var(--text-sec); line-height:1; }
+  .bib-mn summary::-webkit-details-marker { display:none; }
+  .bib-mn summary:hover, .bib-mn[open] summary { background:var(--surface,#fff); color:var(--text); }
+  .bib-mn > div { position:absolute; right:0; top:32px; z-index:20; background:#fff; border:1px solid var(--border); border-radius:10px; box-shadow:0 8px 22px rgba(16,24,40,.12); padding:4px; min-width:150px; display:flex; flex-direction:column; }
+  .bib-mn > div button { border:0; background:transparent; text-align:left; padding:8px 10px; border-radius:7px; font-size:13px; color:var(--text); cursor:pointer; font-family:inherit; }
+  .bib-mn > div button:hover { background:var(--bg); }
   .bib-tg { font-size:11px; font-weight:700; border-radius:999px; padding:2px 8px; background:#EEF4FF; color:#1849A9; white-space:nowrap; }
   .bib-tg.cin { background:#F2F4F7; color:#475467; }
   .bib-tg.cd { background:#ECFDF3; color:#027A48; }
@@ -3390,7 +3395,8 @@ async function renderBiblioteca() {
   const areaFiltro = document.getElementById('bibFiltroArea')?.value || '';
 
   // popular filtro de área
-  const areas = [...new Set(_dpCriterios.filter(c => c.na_biblioteca && c.area).map(c => c.area))].sort();
+  const areas = [...new Set(_dpCriterios.filter(c => c.na_biblioteca && c.area).map(c => c.area)
+    .concat((_dpCompetencias || []).flatMap(k => k.areas || [])))].sort();
   const sel = document.getElementById('bibFiltroArea');
   if (sel) {
     const cur = sel.value;
@@ -3408,7 +3414,7 @@ async function renderBiblioteca() {
   if (scComp)  scComp.textContent  = lista.filter(c => c.tipo === 'comportamental').length;
   if (scTec)   scTec.textContent   = lista.filter(c => c.tipo === 'tecnico').length;
   if (_bibFiltroTipo) lista = lista.filter(c => c.tipo === _bibFiltroTipo);
-  if (areaFiltro)     lista = lista.filter(c => c.area === areaFiltro);
+  if (areaFiltro)     lista = lista.filter(c => !c.competencia_id ? c.area === areaFiltro : true);
   if (q)              lista = lista.filter(c => (c.nome||'').toLowerCase().includes(q) || (c.descricao||'').toLowerCase().includes(q));
 
   if (!lista.length) {
@@ -3430,7 +3436,7 @@ async function renderBiblioteca() {
     return;
   }
 
-  el.innerHTML = _bibHtml(lista, !!(q || _bibFiltroTipo || areaFiltro));
+  el.innerHTML = _bibHtml(lista, q, areaFiltro);
 }
 
 /* ─── Biblioteca em famílias → competências → perguntas ─── */
@@ -3442,29 +3448,37 @@ async function loadDpFamilias(force) {
     _dpCompetencias = await sbGet('/rest/v1/dp_competencias?order=ordem.asc,nome.asc') || [];
   } catch (_) { _dpFamilias = []; _dpCompetencias = []; }
 }
+document.addEventListener('click', e => { document.querySelectorAll('.bib-mn[open]').forEach(d => { if (!d.contains(e.target)) d.removeAttribute('open'); }); });
 function bibIrFamilia(id) { _bibFam = id; _bibAbertas = new Set(); renderBiblioteca(); }
 function bibToggleComp(id, el) { const c = el.closest('.bib-cp'); c.classList.toggle('open'); if (c.classList.contains('open')) _bibAbertas.add(id); else _bibAbertas.delete(id); }
 function bibNovaPergunta(kId) { _bibCompNova = kId; abrirModalCompetencia(null); }
 function _bibEsc(t) { return String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
 function _bibPerguntaHtml(c) {
   const emUso = _dpCriteriosEmUso.has(c.id);
-  const acoes = (emUso ? '' : `<button onclick="event.stopPropagation();abrirModalCompetencia('${c.id}')">Editar</button>`)
-    + `<button onclick="event.stopPropagation();duplicarCompetencia('${c.id}')">Duplicar</button>
-       <button onclick="event.stopPropagation();toggleCompetencia('${c.id}',${!c.ativo})">${c.ativo ? 'Desativar' : 'Ativar'}</button>`;
-  const sit = !c.ativo ? '<span class="bib-tg cin">Inativa</span> ' : emUso ? '<span class="bib-tg cd">Em uso numa avaliação</span> ' : '';
-  return `<div class="bib-q"${c.ativo ? '' : ' style="opacity:.6"'}><div class="tx">${_bibEsc(c.descricao || c.nome)}
-    <small>${sit}${c.descricao ? _bibEsc(c.nome) : ''}${c.area ? ' · ' + _bibEsc(c.area) : ''}</small></div><div class="ac">${acoes}</div></div>`;
+  const acoes = (emUso ? '' : `<button onclick="abrirModalCompetencia('${c.id}')">✏️ Editar</button>`)
+    + `<button onclick="duplicarCompetencia('${c.id}')">📄 Duplicar</button>
+       <button onclick="toggleCompetencia('${c.id}',${!c.ativo})">${c.ativo ? '⏸️ Desativar' : '▶️ Ativar'}</button>`;
+  const sit = !c.ativo ? '<span class="bib-tg cin">Inativa</span>' : emUso ? '<span class="bib-tg cd">Em uso numa avaliação</span>' : '';
+  const solto = !c.competencia_id && c.descricao ? `<b style="font-weight:600">${_bibEsc(c.nome)}</b> — ` : '';
+  const sub = [sit, c.area ? _bibEsc(c.area) : ''].filter(Boolean).join(' · ');
+  return `<div class="bib-q"${c.ativo ? '' : ' style="opacity:.6"'}><div class="tx">${solto}${_bibEsc(c.descricao || c.nome)}
+    ${sub ? `<small>${sub}</small>` : ''}</div><details class="bib-mn"><summary title="Ações">⋯</summary><div>${acoes}</div></details></div>`;
 }
 function _bibAreaTag(k) { return (k.areas && k.areas.length) ? k.areas.join(' · ') : 'Todas as áreas'; }
-function _bibHtml(lista, filtrando) {
-  const fams = _dpFamilias || [], comps = _dpCompetencias || [];
+function _bibHtml(lista, busca, area) {
+  const filtrando = !!busca;
+  const fams = _dpFamilias || [];
+  const comps = (_dpCompetencias || []).filter(k => (!_bibFiltroTipo || k.tipo === _bibFiltroTipo) && (!area || !(k.areas || []).length || k.areas.includes(area)));
   const porComp = {}; const soltos = [];
   lista.forEach(c => { if (c.competencia_id && comps.some(k => k.id === c.competencia_id)) (porComp[c.competencia_id] = porComp[c.competencia_id] || []).push(c); else soltos.push(c); });
   const compHtml = k => {
-    const qs = porComp[k.id] || [], aberta = filtrando || _bibAbertas.has(k.id);
+    const qs = porComp[k.id] || [];
+    const nomeBate = filtrando && (k.nome || '').toLowerCase().includes(busca);
+    const aberta = _bibAbertas.has(k.id) || (filtrando && !nomeBate);
+    const fm = filtrando ? fams.find(f => f.id === k.familia_id) : null;
     return `<div class="bib-cp${aberta ? ' open' : ''}">
       <div class="bib-cph" onclick="bibToggleComp('${k.id}',this)"><div class="t"><b>${_bibEsc(k.nome)}</b>
-        <small>${qs.length} ${qs.length === 1 ? 'pergunta' : 'perguntas'}${k.ativo ? '' : ' · inativa'}</small></div>
+        <small>${qs.length} ${qs.length === 1 ? 'pergunta' : 'perguntas'}${k.ativo ? '' : ' · inativa'}${fm ? ' · ' + (fm.icone || '') + ' ' + _bibEsc(fm.nome) : ''}</small></div>
         <span class="bib-tg">${_bibEsc(_bibAreaTag(k))}</span><span class="ch">▾</span></div>
       <div class="bib-cpb">${qs.map(_bibPerguntaHtml).join('') || '<div style="font-size:12px;color:var(--text-sec);padding:6px 2px">Nenhuma pergunta ainda.</div>'}
         <div style="margin-top:8px"><button class="cfg-lk" style="padding:4px 0" onclick="bibNovaPergunta('${k.id}')">+ Nova pergunta nesta competência</button></div></div></div>`;
@@ -3497,7 +3511,8 @@ function _bibHtml(lista, filtrando) {
   const outros = soltos.length ? `<button class="bib-fc outros" onclick="bibIrFamilia('__outros')"><div class="ic" style="background:var(--bg)">📋</div>
       <b>Outros critérios</b><div class="n">${soltos.length} ${soltos.length === 1 ? 'critério' : 'critérios'} sem competência</div>
       <div class="pv">Inclui os critérios da avaliação do CD</div></button>` : '';
-  return `<div class="bib-fgrid">${fams.map(card).join('')}${outros}</div>`;
+  const vis = fams.filter(f => comps.some(k => k.familia_id === f.id && k.ativo));
+  return (vis.length || outros) ? `<div class="bib-fgrid">${vis.map(card).join('')}${outros}</div>` : '<div class="empty-state"><p>Nenhuma família com esses filtros.</p></div>';
 }
 
 async function renderCatalogo() {
