@@ -693,6 +693,8 @@
   .crit-drag-handle:hover { color: var(--text-sec); }
   .crit-drag-handle:active { cursor: grabbing; }
   .crit-row-dragging { opacity: 0.35; }
+  .dv-crit-card.crit-row-dragover { border-color: var(--accent); box-shadow: 0 -3px 0 0 var(--accent); }
+  .dv-crit-card-drag { cursor: grab; }
   .crit-row-dragover td { background: var(--accent-bg, #EEF2FF); }
   .bloco-accordion { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
   .bloco-head { padding: 12px 16px; background: var(--bg); display: flex; align-items: center; gap: 10px; cursor: pointer; flex-wrap: wrap; }
@@ -742,6 +744,9 @@
   .dv-crit-badge.ok { border-color: #BBF7D0; background: #F0FDF4; color: #166534; }
   .dv-crit-chevron { flex-shrink: 0; color: var(--text-sec); transition: transform .2s; }
   .dv-crit-card.open .dv-crit-chevron { transform: rotate(180deg); }
+  .dv-crit-del { flex-shrink: 0; opacity: .55; transition: opacity .15s; }
+  .dv-crit-card-head:hover .dv-crit-del { opacity: 1; }
+  .dv-crit-del .ic-b { width: 28px; height: 28px; }
   .dv-crit-card-body { display: none; padding: 14px 16px; }
   .dv-crit-card.open .dv-crit-card-body { display: block; }
   .dv-crit-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
@@ -5704,6 +5709,7 @@ function _dvBuildCritCard(c, readonly, RESP_OPTS, showPeso) {
   return `<div class="dv-crit-card${expanded?' open':''}" id="dvcard_${c.id}"
       draggable="true"
       ondragstart="dpCritDragStart('${c.id}',event)"
+      ondragenter="if(_dpDragSrcId)event.preventDefault()"
       ondragover="dpCritDragOver(event,'${c.id}')"
       ondragleave="dpCritDragLeave(event)"
       ondrop="dpCritDrop('${c.id}',event)"
@@ -5715,6 +5721,7 @@ function _dvBuildCritCard(c, readonly, RESP_OPTS, showPeso) {
         <span class="dv-crit-badge tipo">${tipoLabel}</span>
         ${escalaBadge}${pesoBadge}${contaBadge}
       </div>
+      ${!readonly ? `<span class="dv-crit-del">${_icBtn("trash", "Remover da versão", `removerCrit('${c.id}')`, "dg")}</span>` : ""}
       <svg class="dv-crit-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
     </div>
     <div class="dv-crit-card-body">
@@ -5967,17 +5974,20 @@ let _dpDragSrcId = null;
 function dpCritDragStart(id, event) {
   _dpDragSrcId = id;
   event.dataTransfer.effectAllowed = 'move';
+  try { event.dataTransfer.setData('text/plain', id); } catch (_) {}
   event.currentTarget.classList.add('crit-row-dragging');
 }
 
 function dpCritDragOver(event, id) {
-  if (!_dpDragSrcId || _dpDragSrcId === id) return;
+  if (!_dpDragSrcId) return;
   event.preventDefault();
+  if (_dpDragSrcId === id) return;
   event.dataTransfer.dropEffect = 'move';
   event.currentTarget.classList.add('crit-row-dragover');
 }
 
 function dpCritDragLeave(event) {
+  if (event.relatedTarget && event.currentTarget.contains(event.relatedTarget)) return;
   event.currentTarget.classList.remove('crit-row-dragover');
 }
 
@@ -6003,10 +6013,14 @@ async function dpCritDrop(id, event) {
 function dpCritDragEnd(event) {
   _dpDragSrcId = null;
   event.currentTarget?.classList.remove('crit-row-dragging');
+  document.querySelectorAll('.crit-row-dragover').forEach(e => e.classList.remove('crit-row-dragover'));
 }
 
 async function removerCrit(critId) {
-  if (!confirm('Remover este critério da versão?')) return;
+  if (_dpVersaoAtual?.em_uso) { toast('Versão publicada não pode ser alterada.', true); return; }
+  const c = _dpVersaoCrits.find(x => x.id === critId);
+  const nm = c ? ((_dpCriterios.find(x => x.id === c.criterio_id) || {}).nome || c.criterio_nome_snapshot || '') : '';
+  if (!await dpConfirmDialog('Remover critério', `Remover ${nm ? '"' + _bibEsc(nm) + '" ' : ''}desta versão? Ele continua na Biblioteca.`, 'Remover')) return;
   const ok = await sbDelete(`/rest/v1/dp_versao_criterios?id=eq.${critId}`);
   if (ok) {
     _dpVersaoCrits = _dpVersaoCrits.filter(c => c.id !== critId);
