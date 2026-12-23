@@ -5381,7 +5381,7 @@ function renderVersaoCriterios() {
     const active = _dvSecaoAtiva === 'sem-secao';
     secoesHtml += `<div class="dv-secao-item${active?' active':''}" onclick="dvSelectSecao('sem-secao')">
       <span class="dv-secao-dot" style="background:var(--border)"></span>
-      <span class="dv-secao-nome">Sem seção</span>
+      <span class="dv-secao-nome">Sem seção definida</span>
       <span class="dv-secao-count">${semBlocoCount}</span>
     </div>`;
   }
@@ -5397,7 +5397,7 @@ function renderVersaoCriterios() {
 
   // ══ PAINEL DIREITO: Critérios da seção ativa ══
   const blocoAtual = _dpVersaoBlocos.find(b => b.id === _dvSecaoAtiva);
-  const secaoNome  = blocoAtual ? blocoAtual.nome : 'Sem seção';
+  const secaoNome  = blocoAtual ? blocoAtual.nome : 'Sem seção definida';
   const blocoId    = blocoAtual ? blocoAtual.id : null;
   const critsSecao = _dvSecaoAtiva === 'sem-secao'
     ? _dpVersaoCrits.filter(c => !c.bloco_id)
@@ -5407,9 +5407,12 @@ function renderVersaoCriterios() {
     critsHeaderEl.innerHTML = `
       <div>
         <div class="dv-crits-title">${secaoNome}</div>
-        <div style="font-size:12px;color:var(--text-ter)">${critsSecao.length} critério(s)</div>
+        <div style="font-size:12px;color:var(--text-ter)">${critsSecao.length} critério(s)${!blocoAtual && critsSecao.length && !readonly ? ' · <span style="color:var(--amber)">Crie uma seção e mova estes critérios para ela</span>' : ''}</div>
       </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+      ${!readonly && !blocoAtual && critsSecao.length ? `<button class="btn btn-secondary btn-sm" onclick="dvTransformarEmSecao()">🗂️ Transformar em seção</button>` : ''}
       ${!readonly ? `<button class="btn btn-secondary btn-sm" onclick="abrirModalCriterio(${blocoId?`'${blocoId}'`:'null'})">+ Adicionar critério</button>` : ''}
+      </div>
     `;
   }
 
@@ -5698,7 +5701,7 @@ function _dvBuildCritCard(c, readonly, RESP_OPTS, showPeso) {
 
   // mover para seção
   const moverOpts = _dpVersaoBlocos.filter(b => b.id !== c.bloco_id).map(b => `<option value="${b.id}">${b.nome}</option>`).join('');
-  const semSecaoOpt = c.bloco_id ? `<option value="sem-secao">Sem seção</option>` : '';
+  const semSecaoOpt = c.bloco_id ? `<option value="sem-secao">Sem seção definida</option>` : '';
   const moverHtml = (!readonly && _dpVersaoBlocos.length > 0)
     ? `<select class="crit-select" style="font-size:11px" title="Mover critério para outra seção" onchange="if(this.value)dvMoverCritSecao('${c.id}',this.value);this.value=''">
         <option value="">Mover para seção…</option>
@@ -6045,6 +6048,35 @@ async function adicionarBloco() {
   }
 }
 
+// Cria uma seção e move para ela todos os critérios que estão sem seção
+function dvTransformarEmSecao() {
+  if (_dpVersaoAtual?.em_uso) return;
+  const n = _dpVersaoCrits.filter(c => !c.bloco_id).length; if (!n) return;
+  let ov = document.getElementById('modalTransfSecao');
+  if (!ov) { ov = document.createElement('div'); ov.className = 'modal-overlay'; ov.id = 'modalTransfSecao'; document.body.appendChild(ov); }
+  ov.innerHTML = `<div class="modal" style="max-width:440px;width:94vw">
+    <div class="modal-title">Transformar em seção</div>
+    <div class="modal-sub">Os ${n} critérios sem seção entram na nova seção.</div>
+    <div class="form-group" style="margin-top:12px"><label class="form-label">Nome da seção *</label>
+      <input class="form-input" id="tsNome" placeholder="Ex.: Técnica" onkeydown="if(event.key==='Enter')dvTransformarConfirmar(document.getElementById('tsBtn'))"></div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="document.getElementById('modalTransfSecao').classList.remove('open')">Cancelar</button>
+      <button class="btn btn-primary" id="tsBtn" onclick="dvTransformarConfirmar(this)">Criar seção</button></div></div>`;
+  ov.classList.add('open'); setTimeout(() => document.getElementById('tsNome')?.focus(), 50);
+}
+async function dvTransformarConfirmar(btn) {
+  const nome = (document.getElementById('tsNome')?.value || '').trim();
+  if (!nome) { toast('Informe o nome da seção.', true); return; }
+  if (_dpVersaoBlocos.some(b => (b.nome || '').trim().toLowerCase() === nome.toLowerCase())) { toast('Já existe uma seção com esse nome.', true); return; }
+  btn.disabled = true; btn.textContent = 'Criando…';
+  const nb = await sbPost('/rest/v1/dp_versao_blocos', { versao_id: _dpVersaoAtual.id, nome, ordem: _dpVersaoBlocos.length + 1 });
+  if (!nb || !nb[0]) { toast('Erro ao criar a seção: ' + sbErrMsg(), true); btn.disabled = false; btn.textContent = 'Criar seção'; return; }
+  const bid = nb[0].id; _dpVersaoBlocos.push(nb[0]);
+  if (!await sbPatch(`/rest/v1/dp_versao_criterios?versao_id=eq.${_dpVersaoAtual.id}&bloco_id=is.null`, { bloco_id: bid })) { toast('Seção criada, mas houve erro ao mover os critérios: ' + sbErrMsg(), true); }
+  else _dpVersaoCrits.forEach(c => { if (!c.bloco_id) c.bloco_id = bid; });
+  document.getElementById('modalTransfSecao').classList.remove('open');
+  _dvSecaoAtiva = bid; renderVersaoCriterios(); atualizarStatusBarVersao();
+  toast(`Seção "${nome}" criada.`);
+}
 async function renomearBloco(blocoId) {
   const b = _dpVersaoBlocos.find(x => x.id === blocoId);
   if (!b) return;
@@ -6058,7 +6090,7 @@ async function renomearBloco(blocoId) {
 async function excluirBloco(blocoId) {
   if (_dpVersaoAtual?.em_uso) { toast('Versão publicada não pode ser alterada.', true); return; }
   const b = _dpVersaoBlocos.find(x => x.id === blocoId);
-  if (!await dpConfirmDialog('Excluir seção', `Excluir a seção "${_bibEsc(b?.nome || '')}"? As perguntas dela continuam na versão, em "Sem seção".`, 'Excluir')) return;
+  if (!await dpConfirmDialog('Excluir seção', `Excluir a seção "${_bibEsc(b?.nome || '')}"? As perguntas dela continuam na versão, em "Sem seção definida".`, 'Excluir')) return;
   for (const c of _dpVersaoCrits.filter(x => x.bloco_id === blocoId)) {
     await sbPatch(`/rest/v1/dp_versao_criterios?id=eq.${c.id}`, { bloco_id: null });
     c.bloco_id = null;
