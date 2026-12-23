@@ -1505,6 +1505,28 @@
   }
   .wiz-field input:focus, .wiz-field textarea:focus { border-color: var(--accent); }
 
+/* Etapa 2 — Resultado (aba no formulário concluído) */
+.rs-tabs{display:flex;gap:8px;margin:0 0 14px}
+.rs{display:flex;flex-direction:column;gap:14px}.rs-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.rs-kpi{display:flex;align-items:center;gap:14px}.rs-sub{font-size:11px;color:var(--text-ter)}
+.rs-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;box-shadow:var(--shadow-sm)}
+.rs-lei{display:grid;grid-template-columns:160px 1fr;gap:18px;align-items:center}
+.rs-cap{font-size:11px;font-weight:600;color:var(--text-ter);text-transform:uppercase;letter-spacing:.05em}
+.rs-selo{display:inline-flex;align-items:center;gap:4px;font-size:15px;font-weight:700;padding:5px 14px;border-radius:99px}
+.rs-aj{width:auto;padding:4px 8px;font-size:12px}.rs-txt{margin:0 0 10px;color:var(--text-sec);font-size:13px}
+.rs-pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.rs-pills span{font-size:12px;font-weight:600;padding:4px 10px;border-radius:99px;background:var(--amber-bg);color:var(--amber)}
+.rs-t{font-size:14px;font-weight:600;margin-bottom:8px}.rs-lg{display:flex;gap:16px;font-size:12px;color:var(--text-sec);margin-bottom:6px;flex-wrap:wrap}.rs-lg i{display:inline-block;width:14px;height:8px;border-radius:99px;margin-right:5px;vertical-align:middle}
+.rs-br{display:grid;grid-template-columns:190px 1fr 48px;gap:14px;align-items:center;padding:20px 0 10px;border-top:1px solid var(--border-light)}.rs-lg+.rs-br{border-top:0}
+.rs-bn{font-size:13px;font-weight:500;line-height:1.25}.rs-bn small{display:block;font-size:11px;color:var(--text-ter);font-weight:400}
+.rs-bt{position:relative;height:22px;background:#EEF2F6;border-radius:6px}
+.rs-bf{position:absolute;top:0;bottom:0;left:0;background:#2563EB;border-radius:6px;display:flex;align-items:center;justify-content:flex-end;min-width:66px}.rs-bf.neg{background:#FBBF77}
+.rs-bf b{font-size:11.5px;font-weight:700;color:#fff;padding:0 8px;white-space:nowrap}.rs-bf.neg b{color:#7A2E0E}
+.rs-bm{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:#0F172A;border-radius:2px}.rs-bm em{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-style:normal;font-size:11px;font-weight:600;color:#0F172A;white-space:nowrap;padding-bottom:2px}
+.rs-sem{font-size:11px;color:var(--text-ter);padding-left:8px;line-height:22px}.rs-bd{font-size:12px;font-weight:700;text-align:right;color:var(--green)}.rs-bd.neg{color:var(--amber)}
+.rs-lk{background:none;border:0;color:var(--accent);font-weight:600;font-size:13px;cursor:pointer;padding:10px 0 0;font-family:inherit}
+.rs-dev{margin-top:12px;background:var(--bg);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--text-sec)}.rs-dev div{margin-top:4px;color:var(--text);white-space:pre-wrap}
+.rs-cond{font-size:12px;color:var(--text-sec);display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+@media(max-width:640px){.rs-lei{grid-template-columns:1fr}.rs-br{grid-template-columns:110px 1fr 40px}}
 /* Tela limpa: perfil e modelo (meta em bolinhas, ações no hover, janela de adicionar) */
 .pfx-head{background:var(--surface,#fff);border:1px solid var(--border);border-radius:14px;padding:16px 18px;margin-bottom:14px}
 .pfx-tt{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pfx-tt .ico{font-size:24px}.pfx-tt h2{margin:0;font-size:19px}
@@ -4874,6 +4896,228 @@ function _dvPfComps(blocoId) {
   });
   return ordemComp;
 }
+/* ─────────────────────────────────────────────
+   ETAPA 2 — Leitura do resultado + gráficos + devolutiva (migration 178)
+   Só para versões 'por_competencia'. Aparece como aba "Resultado" na avaliação concluída.
+   Leitura: regras da versão (dp_versoes.regras_leitura) testadas em ordem; RH pode ajustar (dp_resultados.leitura_rh).
+   PDI: só é criado se o gestor/RH acionar. Devolutiva: registro na Trajetória (dev_historico, tipo devolutiva_avaliacao).
+───────────────────────────────────────────── */
+const _DP_REGRAS_PADRAO = [
+  { nome: 'Apto a Pleno', icone: '🟢', cor: 'green', max_abaixo: 0, nota_min: 4, pdi: false },
+  { nome: 'Dentro do esperado', icone: '🔵', cor: 'blue', max_abaixo: 2, pdi: false },
+  { nome: 'Sugerir PDI', icone: '🟠', cor: 'amber', min_abaixo: 3, pdi: true },
+];
+const _DP_COR = { green: ['var(--green-bg)', 'var(--green)'], blue: ['var(--blue-bg)', 'var(--blue)'], amber: ['var(--amber-bg)', 'var(--amber)'], red: ['var(--red-bg)', 'var(--red)'], purple: ['var(--purple-bg)', 'var(--purple)'] };
+const _fmt1 = n => n == null || isNaN(n) ? '—' : Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const _fmtN = n => n == null ? '—' : String(n).replace('.', ',');
+function _dpRegras(v) { return Array.isArray(v?.regras_leitura) && v.regras_leitura.length ? v.regras_leitura : _DP_REGRAS_PADRAO; }
+function _dpAplicarRegras(regras, nota, abaixo) {
+  return regras.find(r => (r.min_abaixo == null || abaixo >= r.min_abaixo) && (r.max_abaixo == null || abaixo <= r.max_abaixo) && (r.nota_min == null || (nota != null && nota >= r.nota_min))) || null;
+}
+function _dpSeloLeitura(r) { if (!r) return '<span class="sbadge sbadge-gray">Sem leitura</span>'; const c = _DP_COR[r.cor] || _DP_COR.blue; return `<span class="rs-selo" style="background:${c[0]};color:${c[1]}">${_bibEsc((r.icone || '') + ' ' + r.nome)}</span>`; }
+
+// ── Painel (aba Resultado no formulário somente leitura) ──
+let _dpRes = null;
+async function _dpResInjetar() {
+  const body = document.getElementById('formAvalBody');
+  const aval = _dpAvaliacaoAtual;
+  if (!body || !aval || body.dataset.resAval === aval.id) return;
+  const vid = _dpCicloAtual?.versao_id; if (!vid) return;
+  const vs = await sbGet(`/rest/v1/dp_versoes?id=eq.${vid}&select=id,modelo_id,tipo_calculo,regras_leitura`) || [];
+  const versao = vs[0]; if (!versao || versao.tipo_calculo !== 'por_competencia') return;
+  if (_dpAvaliacaoAtual !== aval) return;
+  body.dataset.resAval = aval.id;
+  const resp = document.createElement('div'); resp.id = 'rsResp';
+  while (body.firstChild) resp.appendChild(body.firstChild);
+  const tabs = document.createElement('div'); tabs.className = 'rs-tabs';
+  tabs.innerHTML = `<button type="button" class="bib-tab active" data-rs="res" onclick="dpResAba('res')">📊 Resultado</button><button type="button" class="bib-tab" data-rs="resp" onclick="dpResAba('resp')">📝 Respostas</button>`;
+  const painel = document.createElement('div'); painel.id = 'rsPainel'; painel.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+  resp.style.display = 'none';
+  body.append(tabs, painel, resp);
+  try { await _dpResCarregar(aval, versao); } catch (e) { console.error('[resultado]', e); painel.innerHTML = '<div class="cfg-empty-hint">Não foi possível montar o resultado.</div>'; }
+}
+function dpResAba(a) {
+  document.querySelectorAll('.rs-tabs .bib-tab').forEach(b => b.classList.toggle('active', b.dataset.rs === a));
+  const p = document.getElementById('rsPainel'), r = document.getElementById('rsResp');
+  if (p) p.style.display = a === 'res' ? '' : 'none'; if (r) r.style.display = a === 'resp' ? '' : 'none';
+}
+async function _dpResCarregar(aval, versao) {
+  const [crits, blocos, resps, resArr, pdis, devs] = await Promise.all([
+    sbGet(`/rest/v1/dp_versao_criterios?versao_id=eq.${versao.id}&select=id,bloco_id,competencia_id,meta,peso,criterio_nome_snapshot,contribui_calculo&order=ordem.asc`),
+    sbGet(`/rest/v1/dp_versao_blocos?versao_id=eq.${versao.id}&select=id,nome,peso,ordem&order=ordem.asc`),
+    sbGet(`/rest/v1/dp_respostas?avaliacao_id=eq.${aval.id}&select=versao_criterio_id,snapshot_opcao_valor_num,valor_numerico_livre`),
+    sbGet(`/rest/v1/dp_resultados?avaliacao_id=eq.${aval.id}&select=*`),
+    sbGet(`/rest/v1/pdi_planos?avaliacao_id=eq.${aval.id}&select=id,status`),
+    sbGet(`/rest/v1/dev_historico?avaliacao_id=eq.${aval.id}&tipo=eq.devolutiva_avaliacao&select=id,data,descricao,created_by&order=data.desc`),
+  ]);
+  if (!_dpCompetencias) await loadDpFamilias();
+  const val = {}; (resps || []).forEach(r => { const v = r.snapshot_opcao_valor_num ?? r.valor_numerico_livre; if (v != null) val[r.versao_criterio_id] = Number(v); });
+  const partes = (blocos || []).map(b => {
+    const mapa = {}, ordem = [];
+    (crits || []).filter(c => c.bloco_id === b.id && c.contribui_calculo !== false).forEach(c => {
+      const k = c.competencia_id || c.id;
+      if (!mapa[k]) { mapa[k] = { nome: c.competencia_id ? (((_dpCompetencias || []).find(x => x.id === c.competencia_id) || {}).nome || c.criterio_nome_snapshot || 'Competência') : (c.criterio_nome_snapshot || 'Critério'), meta: c.meta == null ? null : Number(c.meta), peso: Number(c.peso) || 1, vs: [], parte: b.nome }; ordem.push(mapa[k]); }
+      if (val[c.id] != null) mapa[k].vs.push(val[c.id]);
+    });
+    const comps = ordem.map(x => ({ ...x, v: x.vs.length ? x.vs.reduce((a, y) => a + y, 0) / x.vs.length : null }));
+    const cv = comps.filter(x => x.v != null), sp = cv.reduce((t, x) => t + x.peso, 0);
+    const cm = comps.filter(x => x.meta != null), spm = cm.reduce((t, x) => t + x.peso, 0);
+    return { ...b, comps, nota: sp ? cv.reduce((t, x) => t + x.v * x.peso, 0) / sp : null, meta: spm ? cm.reduce((t, x) => t + x.meta * x.peso, 0) / spm : null };
+  });
+  const pv = partes.filter(p => p.nota != null), spp = pv.reduce((t, p) => t + (Number(p.peso) || 1), 0);
+  const pm = partes.filter(p => p.meta != null), spm = pm.reduce((t, p) => t + (Number(p.peso) || 1), 0);
+  const resultado = (resArr || [])[0] || null;
+  const nota = resultado?.nota_final != null ? Number(resultado.nota_final) : (spp ? pv.reduce((t, p) => t + p.nota * (Number(p.peso) || 1), 0) / spp : null);
+  const metaFinal = spm ? pm.reduce((t, p) => t + p.meta * (Number(p.peso) || 1), 0) / spm : null;
+  const todas = partes.flatMap(p => p.comps);
+  const abaixo = todas.filter(x => x.meta != null && x.v != null && x.v < x.meta).sort((a, b) => (a.v - a.meta) - (b.v - b.meta));
+  const regras = _dpRegras(versao);
+  const sugerida = _dpAplicarRegras(regras, nota, abaixo.length);
+  const ajustada = resultado?.leitura_rh ? (regras.find(r => r.nome === resultado.leitura_rh) || { nome: resultado.leitura_rh, icone: '', cor: 'blue' }) : null;
+  const part = _dpParticipantes.find(p => p.id === aval.participante_id) || {};
+  _dpRes = { aval, versao, partes, nota, metaFinal, todas, abaixo, regras, sugerida, ajustada, resultado, pdi: (pdis || [])[0] || null, devs: devs || [], part, verTodas: false, evol: null };
+  _dpResRender();
+  _dpResEvolucao().then(ev => { if (_dpRes && _dpRes.aval === aval && ev) { _dpRes.evol = ev; _dpResRender(); } }).catch(() => {});
+}
+async function _dpResEvolucao() {
+  const colab = _dpRes.part.colaborador_id; if (!colab) return null;
+  const parts = await sbGet(`/rest/v1/dp_ciclo_participantes?colaborador_id=eq.${colab}&select=id,ciclo_id`) || [];
+  if (parts.length < 2) return null;
+  const ciclos = await sbGet(`/rest/v1/dp_ciclos?id=in.(${[...new Set(parts.map(p => p.ciclo_id))].join(',')})&select=id,nome,data_fim,versao_id`) || [];
+  const vids = [...new Set(ciclos.map(c => c.versao_id).filter(Boolean))]; if (!vids.length) return null;
+  const versoes = await sbGet(`/rest/v1/dp_versoes?id=in.(${vids.join(',')})&select=id,modelo_id`) || [];
+  const mesmos = ciclos.filter(c => (versoes.find(v => v.id === c.versao_id) || {}).modelo_id === _dpRes.versao.modelo_id);
+  if (mesmos.length < 2) return null;
+  const pids = parts.filter(p => mesmos.some(c => c.id === p.ciclo_id)).map(p => p.id);
+  const avs = await sbGet(`/rest/v1/dp_avaliacoes?participante_id=in.(${pids.join(',')})&select=id,participante_id`) || [];
+  const res = avs.length ? await sbGet(`/rest/v1/dp_resultados?avaliacao_id=in.(${avs.map(a => a.id).join(',')})&select=avaliacao_id,nota_final`) || [] : [];
+  const pts = mesmos.map(c => { const p = parts.find(x => x.ciclo_id === c.id); const a = avs.find(x => x.participante_id === p?.id); const r = a && res.find(x => x.avaliacao_id === a.id); return { l: c.nome, d: c.data_fim || '', v: r?.nota_final != null ? Number(r.nota_final) : null }; })
+    .filter(x => x.v != null).sort((a, b) => String(a.d).localeCompare(String(b.d)));
+  return pts.length >= 2 ? pts : null;
+}
+function _dpGauge(v, m) {
+  const R = 54, c = 2 * Math.PI * R, arc = c * 0.75, fill = arc * Math.max(0, Math.min(5, v || 0)) / 5;
+  let mk = '';
+  if (m != null) { const a = (-225 + 270 * m / 5) * Math.PI / 180; mk = `<circle cx="${(70 + Math.cos(a) * R).toFixed(1)}" cy="${(70 + Math.sin(a) * R).toFixed(1)}" r="5" fill="#fff" stroke="#0F172A" stroke-width="2"><title>Esperado ${_fmt1(m)}</title></circle>`; }
+  return `<svg viewBox="0 0 140 130" width="150" role="img" aria-label="Nota ${_fmt1(v)} de 5"><g transform="rotate(135 70 70)"><circle cx="70" cy="70" r="${R}" fill="none" stroke="#EEF2F6" stroke-width="11" stroke-dasharray="${arc} ${c}" stroke-linecap="round"/><circle cx="70" cy="70" r="${R}" fill="none" stroke="#2563EB" stroke-width="11" stroke-dasharray="${fill} ${c}" stroke-linecap="round"/></g>${mk}
+    <text x="70" y="72" text-anchor="middle" font-size="28" font-weight="700" fill="#0F172A">${_fmt1(v)}</text><text x="70" y="92" text-anchor="middle" font-size="11" fill="#64748B">de 5${m != null ? ' · esperado ' + _fmt1(m) : ''}</text></svg>`;
+}
+function _dpBarra(x) {
+  const neg = x.meta != null && x.v != null && x.v < x.meta, d = x.meta != null && x.v != null ? x.v - x.meta : null;
+  return `<div class="rs-br"><div class="rs-bn">${_bibEsc(x.nome)}<small>${_bibEsc(x.parte)}</small></div>
+    <div class="rs-bt">${x.v != null ? `<i class="rs-bf${neg ? ' neg' : ''}" style="width:${x.v / 5 * 100}%"><b>Nota ${_fmt1(x.v)}</b></i>` : '<span class="rs-sem">sem resposta</span>'}${x.meta != null ? `<i class="rs-bm" style="left:${x.meta / 5 * 100}%"><em>Esperado ${_fmtN(x.meta)}</em></i>` : ''}</div>
+    <span class="rs-bd${neg ? ' neg' : ''}">${d == null ? '' : (d >= 0 ? '+' : '') + _fmt1(d)}</span></div>`;
+}
+function _dpLinha(pts, meta) {
+  const W = 340, X = i => 40 + i * ((W - 80) / Math.max(1, pts.length - 1)), Y = v => 170 - v / 5 * 140;
+  return `<svg viewBox="0 0 ${W} 205" width="100%">${[0, 1, 2, 3, 4, 5].map(v => `<line x1="30" x2="${W - 10}" y1="${Y(v)}" y2="${Y(v)}" stroke="#F1F5F9"/>`).join('')}
+    ${meta != null ? `<line x1="30" x2="${W - 10}" y1="${Y(meta)}" y2="${Y(meta)}" stroke="#94A3B8" stroke-dasharray="4 3"/><text x="${W - 10}" y="${Y(meta) - 6}" text-anchor="end" font-size="10" fill="#64748B">esperado ${_fmt1(meta)}</text>` : ''}
+    <polyline points="${pts.map((p, i) => X(i) + ',' + Y(p.v)).join(' ')}" fill="none" stroke="#2563EB" stroke-width="2.5"/>
+    ${pts.map((p, i) => `<circle cx="${X(i)}" cy="${Y(p.v)}" r="5" fill="#fff" stroke="#2563EB" stroke-width="2.5"/><text x="${X(i)}" y="${Y(p.v) - 12}" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">${_fmt1(p.v)}</text><text x="${X(i)}" y="196" text-anchor="middle" font-size="10" fill="#64748B">${_bibEsc(String(p.l).slice(0, 22))}</text>`).join('')}</svg>`;
+}
+function _dpResRender() {
+  const el = document.getElementById('rsPainel'); if (!el || !_dpRes) return;
+  const R = _dpRes, leitura = R.ajustada || R.sugerida;
+  const ehRH = _perfil === 'rh' || _perfil === 'admin', podeAgir = ehRH || _perfil === 'gestor';
+  const icPart = ['🧠', '🛠️', '🧩', '📌'], bgPart = ['var(--purple-bg)', 'var(--green-bg)', 'var(--blue-bg)', 'var(--amber-bg)'], cPart = ['var(--purple)', 'var(--green)', 'var(--blue)', 'var(--amber)'];
+  const comMeta = R.todas.filter(x => x.meta != null).length;
+  const kpis = R.partes.map((p, i) => `<div class="metric rs-kpi"><div class="tr-kpi-ic" style="background:${bgPart[i % 4]}">${icPart[i % 4]}</div><div><div class="metric-val" style="color:${cPart[i % 4]}">${_fmt1(p.nota)}</div><div class="metric-label">${_bibEsc(p.nome)}</div><div class="rs-sub">esperado ${_fmt1(p.meta)}</div></div></div>`).join('')
+    + (comMeta ? `<div class="metric rs-kpi"><div class="tr-kpi-ic" style="background:var(--amber-bg)">🎯</div><div><div class="metric-val" style="color:var(--amber)">${R.abaixo.length} de ${comMeta}</div><div class="metric-label">Abaixo do esperado</div><div class="rs-sub">competências</div></div></div>` : '');
+  const pdiBtn = R.pdi ? `<span class="sbadge sbadge-green">🎯 PDI criado</span>`
+    : (podeAgir && leitura?.pdi && R.abaixo.length && !R.pdiDispensado ? `<button type="button" class="btn btn-primary btn-sm" onclick="dpResCriarPDI(this)">🎯 Criar PDI com essas competências</button><button type="button" class="btn btn-secondary btn-sm" onclick="_dpRes.pdiDispensado=true;_dpResRender()">Agora não</button>` : '');
+  const ajuste = ehRH ? `<select class="form-input rs-aj" onchange="dpResAjustarLeitura(this.value)" title="O RH pode ajustar a leitura"><option value="">${R.ajustada ? '↩ Voltar à sugestão do sistema' : 'Ajustar leitura…'}</option>${R.regras.map(r => `<option value="${_bibEsc(r.nome)}" ${R.ajustada && R.ajustada.nome === r.nome ? 'selected' : ''}>${_bibEsc((r.icone || '') + ' ' + r.nome)}</option>`).join('')}</select>` : '';
+  const lista = R.verTodas || !R.abaixo.length ? [...R.abaixo, ...R.todas.filter(x => !R.abaixo.includes(x))] : R.abaixo;
+  const dev = R.devs[0];
+  el.innerHTML = `<div class="rs">
+    <div class="rs-kpis">${kpis}</div>
+    <div class="rs-card rs-lei"><div>${_dpGauge(R.nota, R.metaFinal)}</div><div style="min-width:0">
+      <div class="rs-cap">${R.ajustada ? 'Leitura ajustada pelo RH' : 'Leitura sugerida'}</div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0">${_dpSeloLeitura(leitura)}${ajuste}</div>
+      <p class="rs-txt">${R.abaixo.length ? `${R.abaixo.length} ${R.abaixo.length === 1 ? 'competência ficou' : 'competências ficaram'} abaixo do esperado.` : 'Todas as competências atingiram o esperado.'}${leitura?.pdi && !R.pdi && R.abaixo.length ? ' Você decide se quer abrir um PDI para trabalhar esses pontos.' : ''}</p>
+      ${R.abaixo.length ? `<div class="rs-pills">${R.abaixo.map(x => `<span>${_bibEsc(x.nome)}</span>`).join('')}</div>` : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${pdiBtn}</div></div></div>
+    <div class="rs-card"><div class="rs-t">${R.verTodas || !R.abaixo.length ? 'Nota × esperado por competência' : 'Onde ficou abaixo do esperado'}</div>
+      <div class="rs-lg"><span><i style="background:#2563EB"></i>Nota</span><span><i style="background:#FBBF77"></i>Abaixo do esperado</span><span><i style="background:#0F172A;width:3px;height:12px"></i>Esperado</span></div>
+      ${lista.map(_dpBarra).join('')}
+      ${R.todas.length > R.abaixo.length && R.abaixo.length ? `<button type="button" class="rs-lk" onclick="_dpRes.verTodas=!_dpRes.verTodas;_dpResRender()">${R.verTodas ? 'Mostrar só as abaixo do esperado' : `Ver todas as ${R.todas.length} competências ›`}</button>` : ''}</div>
+    ${R.evol ? `<div class="rs-card"><div class="rs-t">📈 Evolução da nota final</div>${_dpLinha(R.evol, R.metaFinal)}</div>` : ''}
+    <div class="rs-card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div><div class="rs-t" style="margin:0">💬 Devolutiva ao colaborador</div><div class="rs-sub" style="font-size:12px">Depois da conversa, registre como foi. Fica na Trajetória.</div></div>
+      ${dev ? '<span class="sbadge sbadge-green">Registrada</span>' : '<span class="sbadge sbadge-amber">Pendente</span>'}</div>
+      ${dev ? `<div class="rs-dev"><b>${dev.data ? new Date(dev.data + 'T12:00').toLocaleDateString('pt-BR') : ''}</b>${dev.created_by ? ' · ' + _bibEsc(dev.created_by) : ''}<div>${_bibEsc(dev.descricao || '')}</div></div>` : ''}
+      ${podeAgir && !dev ? `<textarea class="form-input" id="rsDevTxt" rows="3" placeholder="Como foi a conversa, combinados, próximos passos…" style="width:100%;margin-top:12px;resize:vertical"></textarea>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px"><label class="rs-sub" style="font-size:12px">Data <input type="date" class="form-input" id="rsDevData" value="${new Date().toISOString().slice(0, 10)}" style="width:auto;display:inline-block"></label><span style="flex:1"></span><button type="button" class="btn btn-primary btn-sm" onclick="dpResRegistrarDevolutiva(this)">Registrar devolutiva</button></div>` : ''}</div>
+  </div>`;
+}
+async function dpResAjustarLeitura(nome) {
+  const R = _dpRes; if (!R?.resultado) { toast('Calcule o resultado antes de ajustar a leitura.', true); _dpResRender(); return; }
+  const dados = { leitura_rh: nome || null, leitura_rh_por: nome ? (_nomeUsuario || null) : null, leitura_rh_em: nome ? new Date().toISOString() : null };
+  if (!await sbPatch(`/rest/v1/dp_resultados?id=eq.${R.resultado.id}`, dados)) { toast('Erro ao ajustar: ' + sbErrMsg(), true); _dpResRender(); return; }
+  Object.assign(R.resultado, dados);
+  R.ajustada = nome ? (R.regras.find(r => r.nome === nome) || null) : null;
+  toast(nome ? 'Leitura ajustada.' : 'Voltou à leitura sugerida.'); _dpResRender();
+}
+async function dpResCriarPDI(btn) {
+  const R = _dpRes; if (!R || R.pdi) return;
+  const snap = R.part.snapshot || {};
+  if (!snap.matricula) { toast('Colaborador sem matrícula — não foi possível criar o PDI.', true); return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Criando…'; }
+  const payload = { matricula_colaborador: String(snap.matricula), titulo: 'PDI — ' + (_dpCicloAtual?.nome || 'Avaliação'), gatilho: 'Resultado de avaliação',
+    ciclo_id: _dpCicloAtual?.id || null, avaliacao_id: R.aval.id, status: 'ativo', criado_por: _nomeUsuario || null,
+    acoes: R.abaixo.map(x => ({ acao: `Desenvolver ${x.nome} (nota ${_fmt1(x.v)} · esperado ${_fmtN(x.meta)})`, area: x.parte, done: false })) };
+  const res = await sbPost('/rest/v1/pdi_planos', payload);
+  if (!res || !res[0]) { toast('Erro ao criar PDI: ' + sbErrMsg(), true); if (btn) { btn.disabled = false; btn.textContent = '🎯 Criar PDI com essas competências'; } return; }
+  R.pdi = res[0]; if (typeof _trInicializado !== 'undefined') _trInicializado = false;
+  toast(`PDI criado com ${payload.acoes.length} ações. Veja na aba PDI.`); _dpResRender();
+}
+async function dpResRegistrarDevolutiva(btn) {
+  const R = _dpRes; if (!R) return;
+  const txt = (document.getElementById('rsDevTxt')?.value || '').trim(), data = document.getElementById('rsDevData')?.value || new Date().toISOString().slice(0, 10);
+  if (!txt) { toast('Escreva como foi a devolutiva.', true); return; }
+  const snap = R.part.snapshot || {};
+  if (btn) btn.disabled = true;
+  const corpo = { matricula_colaborador: snap.matricula ? String(snap.matricula) : null, data, tipo: 'devolutiva_avaliacao', titulo: 'Devolutiva — ' + (_dpCicloAtual?.nome || 'Avaliação'),
+    descricao: txt, modulo_origem: 'dp', created_by: _nomeUsuario || null, ciclo_id: _dpCicloAtual?.id || null, avaliacao_id: R.aval.id,
+    resultado_valor: R.nota != null ? Math.round(R.nota * 100) / 100 : null, resultado_valor_max: 5 };
+  const post = b => fetch(SB_URL + '/rest/v1/dev_historico', { method: 'POST', headers: { ...HDR, Prefer: 'return=minimal' }, body: JSON.stringify(b) });
+  let r = await post(R.part.colaborador_id ? { ...corpo, colaborador_id: R.part.colaborador_id } : corpo);
+  if (!r.ok && R.part.colaborador_id) r = await post(corpo);
+  if (!r.ok) { toast('Erro ao registrar: ' + ((await r.json().catch(() => ({}))).message || 'desconhecido'), true); if (btn) btn.disabled = false; return; }
+  R.devs = [{ data, descricao: txt, created_by: _nomeUsuario || null }]; if (typeof _trInicializado !== 'undefined') _trInicializado = false;
+  toast('Devolutiva registrada na Trajetória.'); _dpResRender();
+}
+
+// ── Regras de leitura no modelo (construtor por_competencia) ──
+function _dvRegrasHtml(ro) {
+  const regras = _dpRegras(_dpVersaoAtual);
+  const custom = Array.isArray(_dpVersaoAtual?.regras_leitura) && _dpVersaoAtual.regras_leitura.length;
+  const num = (i, k, v) => `<input class="form-input" type="number" min="0" step="${k === 'nota_min' ? '0.1' : '1'}" style="width:62px;padding:4px 6px;text-align:center" value="${v == null ? '' : v}" placeholder="—" ${ro ? 'disabled' : ''} onchange="dvRegraSet(${i},'${k}',this.value)">`;
+  const cores = Object.keys(_DP_COR).map(c => ({ c, n: { green: 'Verde', blue: 'Azul', amber: 'Âmbar', red: 'Vermelho', purple: 'Roxo' }[c] }));
+  return `<section class="pfx-pt fech" id="dvRegras"><div class="pfx-ph" onclick="pfToggleParte(this)"><span class="chev">▾</span><div><b>🧭 Regras de leitura do resultado</b><small>${regras.length} regras${custom ? '' : ' (padrão)'} · testadas de cima para baixo · o RH pode ajustar no resultado</small></div></div>
+    <div class="pfx-bd">${regras.map((r, i) => `<div class="pfx-ln" style="flex-wrap:wrap;gap:10px">
+      <span style="display:flex;gap:6px;align-items:center"><input class="form-input" style="width:46px;padding:4px;text-align:center" value="${_bibEsc(r.icone || '')}" ${ro ? 'disabled' : ''} onchange="dvRegraSet(${i},'icone',this.value)"><input class="form-input" style="width:170px;padding:4px 8px" value="${_bibEsc(r.nome)}" ${ro ? 'disabled' : ''} onchange="dvRegraSet(${i},'nome',this.value)">
+        <select class="form-input" style="width:auto;padding:4px 6px" ${ro ? 'disabled' : ''} onchange="dvRegraSet(${i},'cor',this.value)">${cores.map(o => `<option value="${o.c}" ${r.cor === o.c ? 'selected' : ''}>${o.n}</option>`).join('')}</select></span>
+      <span class="rs-cond">abaixo do esperado: de ${num(i, 'min_abaixo', r.min_abaixo)} até ${num(i, 'max_abaixo', r.max_abaixo)} · nota final mín. ${num(i, 'nota_min', r.nota_min)}</span>
+      <label class="rs-cond"><input type="checkbox" ${r.pdi ? 'checked' : ''} ${ro ? 'disabled' : ''} onchange="dvRegraSet(${i},'pdi',this.checked)"> sugere PDI</label>
+      <span class="pfx-acts">${ro ? '' : `${i > 0 ? _icBtn('up', 'Subir', `dvRegraMover(${i},-1)`) : ''}${_icBtn('trash', 'Remover regra', `dvRegraRemover(${i})`, 'dg')}`}</span></div>`).join('')}
+      ${ro ? '' : `<button type="button" class="pfx-add" onclick="dvRegraAdd()">＋ Adicionar regra</button>`}<div class="rs-sub" style="padding:8px 4px 2px;font-size:12px">Campo em branco = não importa. Ex.: "de 3 até —" = 3 ou mais competências abaixo do esperado.</div></div></section>`;
+}
+async function _dvRegrasSalvar(lista) {
+  if (_dvPfRO()) return;
+  if (!await sbPatch(`/rest/v1/dp_versoes?id=eq.${_dpVersaoAtual.id}`, { regras_leitura: lista })) { toast('Erro ao salvar regras: ' + sbErrMsg(), true); return; }
+  _dpVersaoAtual.regras_leitura = lista;
+  _dvPfRender(); document.getElementById('dvRegras')?.classList.remove('fech');
+}
+function _dvRegrasCopia() { return _dpRegras(_dpVersaoAtual).map(r => ({ ...r })); }
+function dvRegraSet(i, k, v) {
+  const l = _dvRegrasCopia();
+  if (['min_abaixo', 'max_abaixo', 'nota_min'].includes(k)) v = v === '' ? null : Number(String(v).replace(',', '.'));
+  if (k === 'nome' && !String(v).trim()) { toast('A regra precisa de um nome.', true); _dvPfRender(); return; }
+  l[i][k] = v; if (l[i][k] == null) delete l[i][k]; _dvRegrasSalvar(l);
+}
+function dvRegraMover(i, d) { const l = _dvRegrasCopia(), j = i + d; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; _dvRegrasSalvar(l); }
+async function dvRegraRemover(i) { const l = _dvRegrasCopia(); if (l.length <= 1) { toast('Mantenha pelo menos uma regra.', true); return; } if (!await dpConfirmDialog('Remover regra', `Remover a regra "${_bibEsc(l[i].nome)}"?`, 'Remover')) return; l.splice(i, 1); _dvRegrasSalvar(l); }
+function dvRegraAdd() { const l = _dvRegrasCopia(); l.push({ nome: 'Nova regra', icone: '⚪', cor: 'blue', pdi: false }); _dvRegrasSalvar(l); }
+
 function dvPfTogglePeso(blocoId) { _dvPfPesoAberto[blocoId] = !_dvPfPesoAberto[blocoId]; _dvPfRender(); }
 const _dvPfPesoAberto = {};
 function _dvPfRender() {
@@ -4916,6 +5160,7 @@ function _dvPfRender() {
       }).join('') || '<div class="pfx-empty">Nenhuma competência nesta parte.</div>'}
       ${ro ? '' : `<button class="pfx-add" onclick="dvPfAbrirAdicionar('${b.id}')">＋ Adicionar competências</button>`}</div></section>`;
   }).join('') || '<div class="cfg-empty-hint">Nenhuma parte nesta versão.</div>';
+  bodyEl.insertAdjacentHTML('beforeend', _dvRegrasHtml(ro));
   atualizarStatusBarVersao();
 }
 function _dvPfRowsDe(blocoId, id) { return _dpVersaoCrits.filter(c => c.bloco_id === blocoId && (c.competencia_id === id || (!c.competencia_id && c.id === id))); }
@@ -9820,6 +10065,7 @@ function dpAvalFormSetReadonly(readonly, concluida_em) {
       ? ' em ' + new Date(concluida_em).toLocaleDateString('pt-BR')
       : '';
     footer.innerHTML = `<div class="form-aval-readonly-banner">✓ Avaliação concluída${dataStr} — não é possível alterar</div>`;
+    _dpResInjetar().catch(e => console.error('[resultado]', e));
   } else if (_dpModoAjuste) {
     footer.innerHTML = `
       <span style="font-size:11px;color:var(--amber);font-weight:500">⚠ Modo ajuste — salve e feche para recalcular o resultado</span>
