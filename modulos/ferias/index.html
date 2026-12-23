@@ -10911,7 +10911,8 @@ function _gestorColabsComAcordoAndamento(colabsBase) {
       ['aprovado', 'agendado', 'gozado'].includes((l.status || '').toLowerCase())
     );
     lancs.forEach(lanc => {
-      const lancIdx = lanc.id.endsWith('-p2') ? 1 : 0;
+      const _ixRH = _feriasIdxRH(per._feriasRow, lanc.inicio);
+      const lancIdx = _ixRH >= 0 ? _ixRH : (lanc.id.endsWith('-p2') ? 1 : 0);
       const gozosDoLanc = realizacoes.filter(r =>
         (r.lancIdx !== undefined ? Number(r.lancIdx) : 0) === lancIdx
       );
@@ -13387,6 +13388,17 @@ async function _feriasPatchSeIgual(id, lidoEm, patch) {
 }
 // Campos flat legados acompanham periodos[] pelo id do item (id 0 → periodo1, id 1 → periodo2), como na aprovação do RH.
 // O sufixo do lançamento do Gestor ("-p1") é o id do item, não o slot — não usar para escolher o campo flat.
+// Índice do lançamento NA NUMERAÇÃO DO RH (supabaseParaModelo): posição entre os lançamentos efetivos
+// (periodos[] sem excluido/cancelado/solicitado, ou campos flat), ordenados por início.
+// É o número gravado em realizacoes[].lancIdx e aguardando_gozo_idx — Gestor e RH devem usar o mesmo.
+function _feriasIdxRH(row, inicio) {
+  const per = Array.isArray(row?.periodos) && row.periodos.length > 0;
+  const ef = per
+    ? row.periodos.filter(p => p && p.inicio && p.dias && !['excluido', 'cancelado', 'solicitado'].includes(p.status)).map(p => p.inicio)
+    : [row?.periodo1_inicio && Number(row.dias1) > 0 ? row.periodo1_inicio : null, row?.periodo2_inicio && Number(row.dias2) > 0 ? row.periodo2_inicio : null].filter(Boolean);
+  ef.sort((a, b) => String(a).localeCompare(String(b)));
+  return ef.indexOf(inicio);
+}
 const _slotFlatFerias = item => item?.id === 0 ? 'p1' : item?.id === 1 ? 'p2' : null;
 const _MSG_CONFLITO_FERIAS = 'Este registro foi alterado em outra tela depois que você abriu. Recarregue a página e tente novamente.';
 // ─── Fonte única das regras de um período de férias (RH e Gestor) ───
@@ -14515,7 +14527,8 @@ function _renderGsolHistoricoRH(c) {
     }
 
     const itens = lancamentos.map((l, li) => {
-      const lancIdx = l.id.endsWith('-p2') ? 1 : 0;
+      const _idxRH  = _feriasIdxRH(row, l.inicio);
+      const lancIdx = _idxRH >= 0 ? _idxRH : (l.id.endsWith('-p2') ? 1 : 0);
       const isPend  = (row.aguardando_gozo_idx ?? null) === lancIdx;
 
       const gozosDoLanc = Array.isArray(row.realizacoes)
@@ -14583,7 +14596,7 @@ function _renderGsolHistoricoRH(c) {
         <div style="font-size:11px;color:var(--text-ter);margin-bottom:8px;">A solicitação será avaliada pelo RH antes de ser registrada.</div>
         <div style="display:flex;justify-content:flex-end;gap:6px;">
           <button style="padding:5px 12px;font-size:12px;font-family:inherit;cursor:pointer;border:1.5px solid var(--border);border-radius:6px;background:none;color:var(--text);" onclick="grhToggleSolicitarGozo('${per.id}',${lancIdx})">Cancelar</button>
-          <button id="grh-gs-btn-${per.id}-${lancIdx}" style="padding:5px 16px;font-size:12px;font-weight:600;font-family:inherit;cursor:pointer;border:none;border-radius:6px;background:#1570EF;color:#fff;" onclick="grhEnviarSolicitarGozo('${per.id}',${lancIdx},'${c.id}',${lancIdx === 1 ? 1 : 0})">Enviar para RH</button>
+          <button id="grh-gs-btn-${per.id}-${lancIdx}" style="padding:5px 16px;font-size:12px;font-weight:600;font-family:inherit;cursor:pointer;border:none;border-radius:6px;background:#1570EF;color:#fff;" onclick="grhEnviarSolicitarGozo('${per.id}',${lancIdx},'${c.id}',${lancIdx})">Enviar para RH</button>
         </div>
       </div>` : '';
 
