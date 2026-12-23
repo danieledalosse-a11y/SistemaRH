@@ -2877,6 +2877,74 @@ async function _renovarToken() {
   } catch(_) { return false; }
 }
 
+// ── Acordos acompanham o lançamento (23/12/2026) ─────────────────────────────
+// realizacoes[].lancIdx e aguardando_gozo_idx apontam pela POSIÇÃO do lançamento efetivo (ordem de início).
+// Incluir lançamento com data anterior, mudar data ou excluir desloca as posições. Este ponto único
+// intercepta todo PATCH em ferias que mexe em lançamentos e reajusta os índices pela identidade do lançamento.
+// Só reaponta números; nunca apaga acordos. Lançamento removido → acordos dele ficam como estão.
+function _feriasEfetivosId(row) {
+  const per = Array.isArray(row?.periodos) && row.periodos.length > 0;
+  const ef = per
+    ? row.periodos.filter(p => p && p.inicio && p.dias && !['excluido', 'cancelado', 'solicitado'].includes(p.status)).map(p => ({ k: 'id' + p.id, ini: p.inicio }))
+    : [row?.periodo1_inicio && Number(row.dias1) > 0 ? { k: 'id0', ini: row.periodo1_inicio } : null,
+       row?.periodo2_inicio && Number(row.dias2) > 0 ? { k: 'id1', ini: row.periodo2_inicio } : null].filter(Boolean);
+  ef.sort((a, b) => String(a.ini).localeCompare(String(b.ini)));
+  return ef.map(e => e.k);
+}
+function _feriasAjusteIdx(antes, body) {
+  const depois = { ...antes, ...body };
+  const a = _feriasEfetivosId(antes), d = _feriasEfetivosId(depois);
+  const mapa = {}; let muda = false;
+  a.forEach((k, i) => { const j = d.indexOf(k); if (j >= 0) { mapa[i] = j; if (j !== i) muda = true; } });
+  if (!muda) return null;
+  const out = {};
+  const rz = Array.isArray(antes.realizacoes) ? antes.realizacoes : [];
+  if (rz.some(x => mapa[x.lancIdx == null ? 0 : Number(x.lancIdx)] !== undefined && mapa[x.lancIdx == null ? 0 : Number(x.lancIdx)] !== (x.lancIdx == null ? 0 : Number(x.lancIdx)))) {
+    out.realizacoes = rz.map(x => { const li = x.lancIdx == null ? 0 : Number(x.lancIdx); return mapa[li] !== undefined ? { ...x, lancIdx: mapa[li] } : x; });
+  }
+  if (antes.aguardando_gozo_idx != null && mapa[antes.aguardando_gozo_idx] !== undefined && mapa[antes.aguardando_gozo_idx] !== antes.aguardando_gozo_idx) {
+    out.aguardando_gozo_idx = mapa[antes.aguardando_gozo_idx];
+  }
+  return Object.keys(out).length ? out : null;
+}
+(function () {
+  if (window.__feriasIdxFetch) return; window.__feriasIdxFetch = true;
+  const _fetchOrig = window.fetch.bind(window);
+  window.fetch = async function (url, opts) {
+    let ajuste = null, fid = null;
+    try {
+      const u = String(url || ''), m = String(opts?.method || 'GET').toUpperCase();
+      if (m === 'PATCH' && /\/rest\/v1\/ferias\?/.test(u) && typeof opts?.body === 'string') {
+        const body = JSON.parse(opts.body);
+        fid = (u.match(/[?&]id=eq\.(\d+)/) || [])[1];
+        const mexe = body && !('realizacoes' in body) && ['periodos', 'periodo1_inicio', 'periodo2_inicio', 'dias1', 'dias2'].some(c => c in body);
+        if (fid && mexe) {
+          const h = { ...(opts.headers || {}) }; delete h.Prefer; delete h.prefer;
+          const rr = await _fetchOrig(u.split('?')[0] + `?id=eq.${fid}&select=periodos,periodo1_inicio,dias1,periodo2_inicio,dias2,realizacoes,aguardando_gozo_idx`, { method: 'GET', headers: h });
+          const atual = rr.ok ? (await rr.json())[0] : null;
+          if (atual) ajuste = _feriasAjusteIdx(atual, body);
+          if (ajuste) opts = { ...opts, body: JSON.stringify({ ...body, ...ajuste }) };
+        }
+      }
+    } catch (e) { console.warn('[ferias idx]', e); ajuste = null; }
+    const resp = await _fetchOrig(url, opts);
+    if (ajuste && resp.ok) {
+      try {
+        (typeof COLABORADORES !== 'undefined' ? COLABORADORES : []).forEach(c => (c.registros || []).forEach(reg => {
+          if (String(reg._sbId) === String(fid)) {
+            if (ajuste.realizacoes) reg.realizacoes = ajuste.realizacoes;
+            if ('aguardando_gozo_idx' in ajuste) reg._aguardandoGozoIdx = ajuste.aguardando_gozo_idx;
+          }
+        }));
+        (typeof GESTOR_PERIODOS !== 'undefined' ? GESTOR_PERIODOS : []).forEach(p => {
+          if (String(p.id) === String(fid) && p._feriasRow) Object.assign(p._feriasRow, ajuste);
+        });
+      } catch (_) {}
+    }
+    return resp;
+  };
+})();
+
 async function _sbFetch(url, opts) {
   let r = await fetch(url, opts);
   if (!r.ok) {
