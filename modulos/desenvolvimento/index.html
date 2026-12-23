@@ -3340,7 +3340,7 @@ function dpRenderCiclosUnificado(ciclosInput, opts = {}) {
       <div class="ciclo-actions">
         <span class="ciclo-badge ${st}">${DP_CICLO_STATUS_LABEL[st]||st}</span>
         ${showBtnAbrir && st === 'rascunho' && _perfil !== 'diretoria' ? `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();_dpCicloClickFn('${c.id}')">Continuar preparação →</button>` : ''}
-        ${showBtnAbrir && st === 'rascunho' && (_perfil === 'rh' || _perfil === 'admin') ? `<button class="btn btn-secondary btn-sm" title="Excluir ciclo em preparação" aria-label="Excluir ciclo" onclick="event.stopPropagation();dpExcluirCiclo('${c.id}')" onmouseenter="this.style.color='var(--red)'" onmouseleave="this.style.color=''">🗑️</button>` : ''}
+        ${showBtnAbrir && st === 'rascunho' && (_perfil === 'rh' || _perfil === 'admin') ? _icBtn('trash', 'Excluir ciclo em preparação', `dpExcluirCiclo('${c.id}')`, 'dg') : ''}
       </div>
     </div>`;
   }
@@ -3506,7 +3506,12 @@ const _IC = {
   pause: '<circle cx="12" cy="12" r="10"/><line x1="10" y1="15" x2="10" y2="9"/><line x1="14" y1="15" x2="14" y2="9"/>',
   play: '<circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/>',
   trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
-  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  up: '<polyline points="18 15 12 9 6 15"/>',
+  down: '<polyline points="6 9 12 15 18 9"/>',
+  x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  ban: '<circle cx="12" cy="12" r="10"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/>',
+  undo: '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.5"/>'
 };
 function _icBtn(ic, tip, onclick, cls) {
   return `<button type="button" class="ic-b${cls ? ' ' + cls : ''}" data-tip="${_bibEsc(tip)}" aria-label="${_bibEsc(tip)}"${onclick ? ` onclick="event.stopPropagation();${onclick}"` : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${_IC[ic]}</svg></button>`;
@@ -4545,8 +4550,8 @@ async function renderModelos(reload = false) {
       <div class="row-meta" style="align-self:flex-start;margin-top:2px">
         <button class="btn btn-secondary btn-sm" onclick="criarVersaoModelo('${m.id}')">+ Versão</button>
         <div class="row-actions">
-          <button class="icon-btn" title="Editar nome" onclick="abrirEditarModelo('${m.id}')">${EDIT_SVG}</button>
-          ${!versoes.some(v => v.em_uso) ? `<button class="icon-btn" title="Excluir modelo" onclick="excluirModelo('${m.id}')" style="color:var(--red,#D92D20)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>` : ''}
+          ${_icBtn('edit', 'Editar nome', `abrirEditarModelo('${m.id}')`)}
+          ${!versoes.some(v => v.em_uso) ? _icBtn('trash', 'Excluir modelo', `excluirModelo('${m.id}')`, 'dg') : _icBtn('lock', 'Modelo em uso — não pode ser excluído', '', 'lk')}
         </div>
       </div>
     </div>`;
@@ -5038,9 +5043,9 @@ function _dvBuildCritCard(c, readonly, RESP_OPTS, showPeso) {
       </div>
       ${!readonly ? `<div class="dv-crit-actions">
         ${moverHtml}
-        <button class="btn btn-secondary btn-sm" onclick="moverCrit('${c.id}',-1)" title="Subir">↑</button>
-        <button class="btn btn-secondary btn-sm" onclick="moverCrit('${c.id}',1)" title="Descer">↓</button>
-        <button class="btn btn-secondary btn-sm" style="color:var(--red);margin-left:auto" onclick="removerCrit('${c.id}')">Remover</button>
+        <span class="ic-acts" style="margin-left:auto">${_icBtn('up', 'Subir', `moverCrit('${c.id}',-1)`)}
+        ${_icBtn('down', 'Descer', `moverCrit('${c.id}',1)`)}
+        ${_icBtn('trash', 'Remover da versão', `removerCrit('${c.id}')`, 'dg')}</span>
       </div>` : ''}
     </div>
   </div>`;
@@ -6380,9 +6385,9 @@ function dpRenderParticipantes(opts = {}) {
         : '';
 
       const acoes = [];
-      if (!readonly) acoes.push(`<button class="btn btn-secondary btn-sm" onclick="dpRemoverParticipante('${p.id}')" title="Remover participante" style="padding:3px 8px">✕ Remover</button>`);
-      if (podeNP && !np) acoes.push(`<button style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid var(--border);border-radius:6px;background:transparent;cursor:pointer;color:var(--text-ter);font-size:15px;transition:background .15s" title="Marcar como não participante" onclick="dpAbrirModalNaoParticipa('${p.id}')">⊘</button>`);
-      if (podeNP && np)  acoes.push(`<button class="btn btn-secondary btn-sm" style="padding:3px 8px;font-size:11px;color:var(--text-sec)" title="Reverter — colaborador voltará à lista de avaliações" onclick="dpReverterNaoParticipa('${p.id}')">Reverter</button>`);
+      if (!readonly) acoes.push(_icBtn('x', 'Remover participante', `dpRemoverParticipante('${p.id}')`, 'dg'));
+      if (podeNP && !np) acoes.push(_icBtn('ban', 'Marcar como não participante', `dpAbrirModalNaoParticipa('${p.id}')`));
+      if (podeNP && np)  acoes.push(_icBtn('undo', 'Reverter — volta à lista de avaliações', `dpReverterNaoParticipa('${p.id}')`));
 
       return `<div class="dpp-pr" data-busca="${_dpTxt(((snap.nome || '') + ' ' + (snap.matricula || '')).toLowerCase())}" style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid var(--border-light);font-size:13px;${rowBg}${np ? ';opacity:0.7' : ''}">
         <div style="flex:1;min-width:0">
@@ -7894,7 +7899,7 @@ function dpRenderAvaliacoes(opts = {}) {
             ${visualizarBtn}
             ${editarBtn}
             ${(st === 'respondida' && _cicloAberto) ? `<button style="${_ib};border-color:#10B981;color:#10B981" title="Concluir avaliação" onclick="dpConcluirAvaliacaoIndividual('${p.id}')">${svgConcluir}</button>` : ''}
-            ${(_podeMarcarNP && !concluido) ? `<button style="${_ib};color:var(--text-ter)" title="Marcar como não participante" onclick="dpAbrirModalNaoParticipa('${p.id}')">⊘</button>` : ''}
+            ${(_podeMarcarNP && !concluido) ? _icBtn('ban', 'Marcar como não participante', `dpAbrirModalNaoParticipa('${p.id}')`) : ''}
           </div>
         </div>`;
       }).join('')
@@ -7912,7 +7917,7 @@ function dpRenderAvaliacoes(opts = {}) {
           <div style="font-size:11px;color:var(--text-ter);margin-top:2px">${partes.join(' · ')}</div>
           ${p.nao_participa_obs ? `<div style="font-size:11px;color:var(--text-ter);margin-top:1px;font-style:italic">${p.nao_participa_obs}</div>` : ''}
         </div>
-        ${_podeMarcarNP ? `<button class="btn btn-secondary btn-sm" style="font-size:12px" onclick="dpReverterNaoParticipa('${p.id}')">Reverter</button>` : ''}
+        ${_podeMarcarNP ? _icBtn('undo', 'Reverter — volta à lista de avaliações', `dpReverterNaoParticipa('${p.id}')`) : ''}
       </div>`;
     }).join('')}` : '';
 
@@ -11273,10 +11278,10 @@ function pdiRenderDrawerAcoes() {
 
     // Ícones de ação diretos (sem menu oculto)
     const menuBtn = !readonly ? `
-      <div style="display:flex;gap:2px;flex-shrink:0" id="pdi-menu-wrap-${i}">
-        ${!cancelada && !done ? `<button title="Editar ação" onclick="event.stopPropagation();pdiEditarAcao(${i})" style="background:none;border:none;cursor:pointer;color:var(--text-ter);padding:4px;border-radius:5px;line-height:1;transition:color .12s" onmouseenter="this.style.color='var(--text)'" onmouseleave="this.style.color='var(--text-ter)'"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>` : ''}
-        ${!cancelada ? `<button title="${(a.historico||[]).length ? 'Cancelar ação' : 'Excluir'}" onclick="event.stopPropagation();pdiExcluirAcao(${i})" style="background:none;border:none;cursor:pointer;color:var(--text-ter);padding:4px;border-radius:5px;line-height:1;transition:color .12s" onmouseenter="this.style.color='#dc2626'" onmouseleave="this.style.color='var(--text-ter)'"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>`
-          : `<button title="Reativar" onclick="event.stopPropagation();pdiIniciarReativacao(${i})" style="background:none;border:none;cursor:pointer;color:var(--text-ter);padding:4px;border-radius:5px;line-height:1;transition:color .12s" onmouseenter="this.style.color='#16a34a'" onmouseleave="this.style.color='var(--text-ter)'"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.5"/></svg></button>`}
+      <div class="ic-acts" style="flex-shrink:0" id="pdi-menu-wrap-${i}">
+        ${!cancelada && !done ? _icBtn('edit', 'Editar ação', `pdiEditarAcao(${i})`) : ''}
+        ${!cancelada ? _icBtn('trash', (a.historico||[]).length ? 'Cancelar ação' : 'Excluir ação', `pdiExcluirAcao(${i})`, 'dg')
+          : _icBtn('undo', 'Reativar ação', `pdiIniciarReativacao(${i})`)}
       </div>` : '';
 
     // Footer
@@ -12379,8 +12384,8 @@ function trRenderTimelineItens(hist) {
           <span style="font-size:11px;color:var(--text-ter);flex-shrink:0">${mes}</span>
           <span class="status-badge ${meta.cor}" style="flex-shrink:0">${meta.label}</span>
           <div style="flex:1"></div>
-          ${podeEditar  ? `<button onclick="event.stopPropagation();trEditarFeedback(${h.id},'${(h.descricao||'').replace(/'/g,"\\'").replace(/\n/g,'\\n')}')" style="padding:3px;border:none;border-radius:4px;background:transparent;color:var(--text-ter);cursor:pointer;flex-shrink:0;display:flex;align-items:center" title="Editar registro"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>` : ''}
-          ${podeExcluir ? `<button onclick="event.stopPropagation();trExcluirFeedback(${h.id})" style="padding:3px;border:none;border-radius:4px;background:transparent;color:var(--text-ter);cursor:pointer;flex-shrink:0;display:flex;align-items:center" title="Excluir registro"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>` : ''}
+          ${podeEditar  ? _icBtn('edit', 'Editar registro', `trEditarFeedback(${h.id},'${(h.descricao||'').replace(/'/g,"\\'").replace(/\n/g,'\\n').replace(/"/g,'&quot;')}')`) : ''}
+          ${podeExcluir ? _icBtn('trash', 'Excluir registro', `trExcluirFeedback(${h.id})`, 'dg') : ''}
           ${hasExpand ? chevronSvg : ''}
         </div>
         <div class="hist-titulo">${h.titulo || '—'}</div>
