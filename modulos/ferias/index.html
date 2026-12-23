@@ -14136,12 +14136,22 @@ async function gestorEnviarSolicitacao() {
     const _obsBase = `Solicitado por: ${GESTOR_NOME_USUARIO}${_obsGestor ? ' — ' + _obsGestor : ''}`;
     const _agoraSolic = new Date().toISOString();
     // Prepara periodos[] com novo item 'solicitado' (append-only)
+    // Registro antigo (periodos[] vazio): leva os lançamentos dos campos flat para a lista antes do append,
+    // senão eles somem da tela quando periodos[] deixa de estar vazio (caso Larissa, 23/12/2026).
     const _periosGestorAtual = Array.isArray(row.periodos) && row.periodos.length > 0
       ? [...row.periodos]
-      : [];
+      : [
+          ...(row.periodo1_inicio && Number(row.dias1) > 0 ? [{ id: 0, inicio: row.periodo1_inicio, fim: row.periodo1_fim, dias: Number(row.dias1), nota: row.nota1 || null, status: 'aprovado' }] : []),
+          ...(row.periodo2_inicio && Number(row.dias2) > 0 ? [{ id: 1, inicio: row.periodo2_inicio, fim: row.periodo2_fim, dias: Number(row.dias2), nota: row.nota2 || null, status: 'aprovado' }] : []),
+        ];
     // Remove qualquer item solicitado anterior deste período (será substituído)
     const _periosBase = _periosGestorAtual.filter(p => p.status !== 'solicitado');
-    const _newSolId = _periosBase.length > 0 ? Math.max(..._periosBase.map(p => p.id ?? 0)) + 1 : _periosBase.length;
+    // id acompanha o slot flat (0 ↔ periodo1, 1 ↔ periodo2 — ver _slotFlatFerias); 3º em diante = max+1
+    const _slotPrev = slotForcado || (!row.periodo1_inicio ? 'p1' : !row.periodo2_inicio ? 'p2' : null);
+    const _idsUsados = new Set(_periosBase.map(p => p.id));
+    const _newSolId = (_slotPrev === 'p1' && !_idsUsados.has(0)) ? 0
+      : (_slotPrev === 'p2' && !_idsUsados.has(1)) ? 1
+      : (_periosBase.length > 0 ? Math.max(..._periosBase.map(p => p.id ?? 0)) + 1 : 0);
     const _periosComSol = [..._periosBase, { id: _newSolId, inicio, fim, dias: diasVal, nota: null, status: 'solicitado' }];
 
     if (slotForcado === 'p1' || (!slotForcado && !row.periodo1_inicio)) {
