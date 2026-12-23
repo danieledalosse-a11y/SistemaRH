@@ -2945,6 +2945,31 @@ function _feriasAjusteIdx(antes, body) {
   };
 })();
 
+// ── Data no passado (23/12/2026) ─────────────────────────────────────────────
+// Gestor: bloqueia (aviso no campo + conferência no envio). RH: só alerta, permite salvar (ajustes).
+const _DT_GESTOR_IDS = /^(grh-ini-|grh-gs-saida-|grh-gpa-.+-s$|mgAltNovoInicio$|mgInicio$)/;
+const _DT_RH_IDS     = /^(fInicio|dInicio|aprvEditInicio|hedit-ini-.+|hg-saida-.+|.+-saida)$/;
+function _dataPassada(d) { return !!d && String(d).slice(0, 10) < new Date().toISOString().slice(0, 10); }
+function _gestorBloqueiaPassada(d) {
+  if (!_dataPassada(d)) return false;
+  toast('Data no passado. Verifique o dia, mês e ano.', 'erro');
+  return true;
+}
+document.addEventListener('input', _dtPassadaAviso, true);
+document.addEventListener('change', _dtPassadaAviso, true);
+function _dtPassadaAviso(e) {
+  const el = e.target;
+  if (!el || el.type !== 'date' || !el.id) return;
+  const gestor = _DT_GESTOR_IDS.test(el.id);
+  if (!gestor && !_DT_RH_IDS.test(el.id)) return;
+  let msg = el.nextElementSibling && el.nextElementSibling.classList?.contains('dt-passada-msg') ? el.nextElementSibling : null;
+  if (!_dataPassada(el.value)) { if (msg) msg.remove(); el.style.borderColor = ''; return; }
+  if (!msg) { msg = document.createElement('div'); msg.className = 'dt-passada-msg'; el.insertAdjacentElement('afterend', msg); }
+  msg.style.cssText = `font-size:11px;font-weight:600;margin-top:3px;line-height:1.4;color:${gestor ? '#B42318' : '#B45309'};`;
+  msg.textContent = gestor ? '⛔ Data no passado. Verifique o dia, mês e ano.' : '⚠️ Atenção: data no passado (permitido para ajuste do RH).';
+  el.style.borderColor = gestor ? '#D92D20' : '#F59E0B';
+}
+
 async function _sbFetch(url, opts) {
   let r = await fetch(url, opts);
   if (!r.ok) {
@@ -13384,11 +13409,16 @@ function gestorRemarcarSolicitacao(feriasId, colabId) {
 function fecharGestorSolicitacoes() {
   document.getElementById('gsolOverlay').classList.remove('open');
   const dr = document.getElementById('gsolDrawer');
+  // congela a posição atual: ao fechar só esmaece (sem encolher/voar para o centro)
+  dr.style.transform = getComputedStyle(dr).transform;
   dr.classList.remove('open');
-  // reseta posição para o centro ao fechar
-  dr.style.left = '';
-  dr.style.top  = '';
-  dr.style.transform = '';
+  // volta ao centro só depois de invisível (se não foi reaberto nesse meio tempo)
+  setTimeout(() => {
+    if (dr.classList.contains('open')) return;
+    dr.style.transition = 'none';
+    dr.style.left = ''; dr.style.top = ''; dr.style.transform = '';
+    void dr.offsetWidth; dr.style.transition = '';
+  }, 260);
   _gsolColabId = null;
 }
 
@@ -13952,6 +13982,11 @@ async function gestorEnviarAlteracao() {
   erroEl.style.display = 'none';
   if (!novoInicio) {
     erroEl.textContent = 'Informe a nova data de início.';
+    erroEl.style.display = '';
+    return;
+  }
+  if (_dataPassada(novoInicio)) {
+    erroEl.textContent = 'Data no passado. Verifique o dia, mês e ano.';
     erroEl.style.display = '';
     return;
   }
@@ -14862,6 +14897,7 @@ async function grhEnviarSolicitacaoInline(perId, colabId) {
 
   if (!inicio || !diasVal) { showErr('Preencha a data de início e a quantidade de dias.'); return; }
   if (diasVal < 5) { showErr('O mínimo de dias por período é 5.'); return; }
+  if (_dataPassada(inicio)) { showErr('Data no passado. Verifique o dia, mês e ano.'); return; }
 
   const per = GESTOR_PERIODOS.find(p => String(p.id) === String(perId));
   if (!per) { showErr('Período não encontrado.'); return; }
@@ -14959,6 +14995,7 @@ async function grhGozoPendAlterar(perId, lancIdx, saidaAnt, colabId, maxDias, fk
   const dias = parseInt(document.getElementById(`${fk}-d`)?.value) || 0;
   if (!saida) { toast('Informe a data de saída.'); return; }
   if (dias < 1 || dias > maxDias) { toast(`Informe entre 1 e ${maxDias} dias.`); return; }
+  if (_gestorBloqueiaPassada(saida)) return;
   const retorno = addDays(saida, dias - 1);
   try {
     const { feriasId, antigo } = await _grhGozoPendGravar(perId, lancIdx, saidaAnt, (l, ix) => { l[ix] = { ...l[ix], saida, retorno, dias }; return l; });
@@ -15024,6 +15061,7 @@ async function grhEnviarSolicitarGozo(perId, lancIdx, colabId, realLancIdx) {
 
   if (!saida) { showErr('Informe a data de saída.'); return; }
   if (!diasVal || diasVal < 1) { showErr('Informe a quantidade de dias (mínimo 1).'); return; }
+  if (_dataPassada(saida)) { showErr('Data no passado. Verifique o dia, mês e ano.'); return; }
 
   const per = GESTOR_PERIODOS.find(p => String(p.id) === String(perId));
   if (!per) { showErr('Período não encontrado.'); return; }
