@@ -5348,3 +5348,10 @@ const novoPaBtn = (IS_RH && !IS_DIRETORIA && podeAcao('ferias','inserir') && las
 
 ## Pendente (Dani decidir)
 - Filtro topo Empresa/Setor (MultiSelect compartilhado com outras telas): trocar Empresa por Unidade? aplicar novo modelo só na Diretoria?
+
+## Correções 23/12/2026 — caso Larissa (PA 2026 sumiu da tela)
+- **Bug 1 (origem):** a 1ª solicitação do Gestor num PA antigo (`periodos[]` vazio, lançamentos só nos campos flat) criava `periodos` só com o item novo → como a tela usa `periodos[]` quando não vazio, os lançamentos flat sumiam (saldo 30d, "Sem lançamentos", falso "Crítico · Dobra"). **Fix** no envio de solicitação do Gestor (`_periosGestorAtual`): semeia flat → `{id:0,p1}` e `{id:1,p2}` status 'aprovado' antes do append; id do novo item acompanha o slot (p1→0, p2→1, 3º+ → max+1), coerente com `_slotFlatFerias`.
+- **Bug 2:** numeração de acordos divergente. RH liga `realizacoes[].lancIdx` / `aguardando_gozo_idx` pela **posição** do lançamento efetivo ordenado por início (supabaseParaModelo); Gestor usava slot (`-p2`→1, resto→0). **Fix:** helper único `_feriasIdxRH(row, inicio)` (antes de `_slotFlatFerias`) usado no drawer do Gestor (gozos, `grhEnviarSolicitarGozo` grava esse índice) e em `_gestorColabsComAcordoAndamento`. Validado: 1.287 lançamentos, 0 divergência com o RH. **Regra:** qualquer novo ponto que leia/grave lancIdx usa `_feriasIdxRH`.
+- **Dados reparados (com autorização, backup em TEMP/ferias_1771_backup*.json):** ferias id=1771 (Larissa, mat 3) — append `{id:1, 16/04–29/04/2026, 14d, aprovado}` em periodos; 3 realizações lancIdx 1→0. Levantamentos: era o único registro com flat escondido e os únicos 3 acordos escondidos (de 146).
+- **Permissões confirmadas (decisão da Dani):** Gestor NÃO edita/cancela/exclui férias aprovadas, gozadas ou passadas (não há botão). Pode: solicitar, alterar datas e retirar solicitação pendente; e **pedir** alteração/cancelamento de aprovada futura (RH decide) — manter.
+- **Pendente:** RLS de `ferias` (`anon_all` + `authenticated_write` inclui gestor) — banco aceita gravação de gestor; tratar na auditoria de segurança.
