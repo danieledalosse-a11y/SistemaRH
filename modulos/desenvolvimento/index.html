@@ -802,6 +802,9 @@
   .dv-preview-escala-label { font-size: 11px; color: var(--text-ter); margin-bottom: 4px; }
   .dv-preview-escala-opts { display: flex; flex-direction: column; gap: 8px; }
   .dv-preview-escala-opt { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-sec); }
+  .dv-prev-op.on { border-color: var(--accent) !important; background: #EFF6FF !important; color: #1D4ED8; font-weight: 600; }
+  .dv-prev-sim { background:#EFF6FF; border:1px solid #BFDBFE; color:#1D4ED8; border-radius:10px; padding:9px 14px; font-size:12.5px; margin-bottom:12px; }
+  .dv-preview-form .aval-card-nome { white-space: normal; overflow: visible; line-height: 1.35; }
   .dv-preview-escala-opt input[type=radio] { accent-color: var(--accent); pointer-events: none; width: 15px; height: 15px; }
   .dv-preview-num { width: 100%; border: 1.5px solid var(--border); border-radius: 7px; padding: 8px 12px; font-size: 13px; color: var(--text-sec); background: var(--surface); pointer-events: none; outline: none; font-family: inherit; }
   .dv-preview-textarea { width: 100%; border: 1.5px solid var(--border); border-radius: 7px; padding: 9px 12px; font-size: 13px; color: var(--text-sec); background: var(--surface); pointer-events: none; outline: none; resize: none; font-family: inherit; }
@@ -1275,7 +1278,7 @@
   }
   .aval-card-nome {
     font-size: 13px; font-weight: 600; color: var(--text);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    white-space: normal; overflow-wrap: anywhere; line-height: 1.35;
   }
   .aval-card-desc { font-size: 12px; color: var(--text-sec); line-height: 1.4; }
   .aval-card-ref { font-size: 11px; color: var(--text-ter); font-style: italic; margin-top: 3px; }
@@ -5602,14 +5605,14 @@ function dvRenderPreview() {
       if (tipo === 'binario') {
         inputHtml = `<div class="aval-row">
           <div class="aval-bin-btns-wrap">
-            <button type="button" class="aval-btn-bin aval-btn-bin--sim" style="pointer-events:none">
+            <button type="button" class="aval-btn-bin aval-btn-bin--sim" onclick="dvPrevBin(this)">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Sim
             </button>
-            <button type="button" class="aval-btn-bin aval-btn-bin--nao" style="pointer-events:none">
+            <button type="button" class="aval-btn-bin aval-btn-bin--nao" onclick="dvPrevBin(this)">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>Não
             </button>
           </div>
-          <textarea class="aval-obs-input" placeholder="Observação…" rows="1" style="pointer-events:none"></textarea>
+          <textarea class="aval-obs-input" placeholder="Observação…" rows="1"></textarea>
         </div>`;
       } else if (tipo === 'escala') {
         if (!escala) {
@@ -5619,7 +5622,7 @@ function dvRenderPreview() {
         } else {
           inputHtml = `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">` +
             opcoes.map(op =>
-              `<label style="display:flex;align-items:center;gap:6px;cursor:default;font-size:13px;padding:7px 12px;border:1.5px solid var(--border);border-radius:8px;background:var(--bg)">
+              `<label class="dv-prev-op" onclick="dvPrevOp(this)" style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;padding:7px 12px;border:1.5px solid var(--border);border-radius:8px;background:var(--bg)">
                 <input type="radio" style="display:none"> ${op.label ?? op.rotulo ?? ''}${op.valor_numerico != null ? ` <span style="font-size:11px;opacity:0.75">(${op.valor_numerico})</span>` : ''}
               </label>`).join('') +
           `</div>`;
@@ -5678,19 +5681,17 @@ function dvRenderPreview() {
     <span style="font-size:12px;color:var(--text-ter);flex-shrink:0">0 de ${totalCrits} critérios</span>
   </div>`;
 
-  // Simulated footer — mirrors the real form footer (disabled)
-  const footerHtml = `<div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:10px">
-    <button style="padding:7px 14px;font-size:12px;border:1px solid var(--border);border-radius:7px;background:transparent;color:var(--text-ter);cursor:default;font-family:inherit;pointer-events:none">Limpar avaliação</button>
-    <button style="padding:7px 20px;font-size:12px;border:none;border-radius:7px;background:var(--accent);color:#fff;opacity:0.5;cursor:default;font-family:inherit;pointer-events:none">Salvar</button>
-  </div>`;
-
-  el.innerHTML = `<div class="dv-preview-form">${_dvResumoPrevia()}${headerHtml}${sections}${footerHtml}</div>`;
+  const simHtml = `<div class="dv-prev-sim">🧪 <b>Simulação:</b> pode clicar e preencher para ver como o gestor responde — nada é salvo.</div>`;
+  el.innerHTML = `<div class="dv-preview-form">${simHtml}${_dvResumoPrevia()}${headerHtml}${sections}</div>`;
+  el.querySelectorAll('.dv-preview-escala-opt input, .dv-preview-num, .dv-preview-textarea, .dv-preview-form input, .dv-preview-form textarea').forEach(x => { x.style.pointerEvents = 'auto'; x.removeAttribute('disabled'); });
 }
 
+function dvPrevOp(l) { l.parentElement.querySelectorAll('.dv-prev-op').forEach(x => x.classList.toggle('on', x === l)); }
+function dvPrevBin(b) { const on = !b.classList.contains('active'); b.parentElement.querySelectorAll('.aval-btn-bin').forEach(x => x.classList.remove('active')); if (on) b.classList.add('active'); }
 function _dvBuildCritCard(c, readonly, RESP_OPTS, showPeso) {
   const crit      = _dpCriterios.find(x => x.id === c.criterio_id);
   const nome      = crit ? crit.nome : `(id: ${c.criterio_id})`;
-  const needEscala = ['binario','escala'].includes(c.tipo_resposta);
+  const needEscala = c.tipo_resposta === 'escala';
   const noCalc    = ['conceito','texto'].includes(c.tipo_resposta);
   const isNumerico = ['numerico','numerico_com_meta'].includes(c.tipo_resposta);
   const isBinario  = c.tipo_resposta === 'binario';
@@ -5872,7 +5873,7 @@ function atualizarStatusBarVersao() {
   valBar.style.display = 'flex';
 
   // contagens
-  const semEscala = (_dpVersaoCrits||[]).filter(c => ['binario','escala'].includes(c.tipo_resposta) && !c.escala_id).length;
+  const semEscala = (_dpVersaoCrits||[]).filter(c => c.tipo_resposta === 'escala' && !c.escala_id).length;
   let valHtml = `<span class="dv-val-count">${totalCrits} critério(s)</span>`;
   if (totalSec > 0) valHtml += `<span style="color:var(--border)">·</span><span class="dv-val-count">${totalSec} seção(ões)</span>`;
   if (semEscala > 0) valHtml += `<span style="color:var(--border)">·</span><span class="dv-val-alert">⚠ ${semEscala} sem escala</span>`;
