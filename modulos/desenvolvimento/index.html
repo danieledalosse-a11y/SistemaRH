@@ -888,6 +888,14 @@
   .cfg-card-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--border); }
   .cfg-card-title { font-size: 16px; font-weight: 700; color: var(--text); }
   /* ── Biblioteca em famílias ── */
+  .bib-blk { margin-bottom:22px; }
+  .bib-bh { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+  .bib-bh b { font-size:14.5px; color:var(--text); } .bib-bh span { font-size:12.5px; color:var(--text-sec); }
+  .bib-area { border:1px solid var(--border); border-radius:14px; padding:14px 16px; margin-bottom:10px; background:var(--surface,#fff); }
+  .bib-ah { display:flex; align-items:center; gap:12px; } .bib-area .bib-fgrid { margin-top:12px; }
+  .bib-ah .ic { width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+  .bib-ah b { font-size:14.5px; display:block; color:var(--text); } .bib-ah span { font-size:12px; color:var(--text-sec); }
+  .bib-vaz { display:inline-block; margin-top:8px; font-size:11px; font-weight:600; color:#B54708; background:#FFFAEB; border-radius:99px; padding:2px 8px; }
   .bib-fgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; }
   .bib-fc { border:1px solid var(--border); border-radius:14px; padding:16px; cursor:pointer; background:var(--surface,#fff); transition:border-color .15s, box-shadow .15s; text-align:left; font-family:inherit; }
   .bib-fc:hover { border-color:#2E6BE6; box-shadow:0 6px 16px rgba(46,107,230,.12); }
@@ -1727,9 +1735,7 @@
             <button class="filter-chip" onclick="setBibFiltroTipo(this,'comportamental')">Comportamentais</button>
             <button class="filter-chip" onclick="setBibFiltroTipo(this,'tecnico')">Técnicas</button>
           </div>
-          <select id="bibFiltroArea" class="form-input" style="width:auto;min-width:130px;padding:6px 10px;font-size:13px" onchange="renderBiblioteca()">
-            <option value="">Todas as áreas</option>
-          </select>
+          <div id="bibAreaPills" class="mdl-pills"></div>
         </div>
         <button class="btn btn-primary" onclick="abrirModalCompetencia(null)">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -3573,18 +3579,12 @@ async function renderBiblioteca() {
   if (!el) return;
 
   const q = (document.getElementById('bibSearchInput')?.value || '').toLowerCase();
-  const areaFiltro = document.getElementById('bibFiltroArea')?.value || '';
+  const areaFiltro = _bibArea;
 
-  // popular filtro de área
-  const areas = [...new Set(_dpCriterios.filter(c => c.na_biblioteca && c.area).map(c => c.area)
-    .concat((_dpCompetencias || []).flatMap(k => k.areas || [])))].sort();
-  const sel = document.getElementById('bibFiltroArea');
-  if (sel) {
-    const cur = sel.value;
-    sel.innerHTML = `<option value="">Todas as áreas</option>` +
-      areas.map(a => `<option value="${a}" ${a===cur?'selected':''}>${a}</option>`).join('');
-    if (cur) sel.value = cur;
-  }
+  // filtro de área em pílulas (lista parametrizável em dp_areas)
+  const pills = document.getElementById('bibAreaPills');
+  if (pills) pills.innerHTML = [{ nome: '', icone: '', rot: 'Todas as áreas' }].concat(_dpAreas || []).map(a =>
+    `<button type="button" class="bib-tab${a.nome === _bibArea ? ' active' : ''}" onclick="bibFiltrarArea('${_bibEsc(a.nome)}')">${a.rot || ((a.icone ? a.icone + ' ' : '') + _bibEsc(a.nome))}</button>`).join('');
 
   let lista = _dpCriterios.filter(c => c.na_biblioteca);
   // atualiza sidebar
@@ -3622,13 +3622,16 @@ async function renderBiblioteca() {
 
 /* ─── Biblioteca em famílias → competências → perguntas ─── */
 let _dpCriteriosVinculados = new Set();
+let _dpAreas = [], _bibArea = '';
+function bibFiltrarArea(a) { _bibArea = a; _bibFam = null; renderBiblioteca(); }
 let _dpFamilias = null, _dpCompetencias = null, _bibFam = null, _bibCompNova = null, _bibAbertas = new Set();
 async function loadDpFamilias(force) {
   if (_dpFamilias && !force) return;
   try {
     _dpFamilias = await sbGet('/rest/v1/dp_familias?ativo=eq.true&order=ordem.asc,nome.asc') || [];
     _dpCompetencias = await sbGet('/rest/v1/dp_competencias?order=ordem.asc,nome.asc') || [];
-  } catch (_) { _dpFamilias = []; _dpCompetencias = []; }
+    _dpAreas = await sbGet('/rest/v1/dp_areas?ativo=eq.true&order=ordem.asc,nome.asc').catch(() => []) || [];
+  } catch (_) { _dpFamilias = _dpFamilias || []; _dpCompetencias = _dpCompetencias || []; }
 }
 const _IC = {
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
@@ -3742,15 +3745,28 @@ function _bibHtml(lista, busca, area) {
   const card = f => {
     const ks = comps.filter(k => k.familia_id === f.id && k.ativo);
     const nq = ks.reduce((t, k) => t + (porComp[k.id] || []).length, 0);
+    const vaz = ks.filter(k => !(porComp[k.id] || []).length).length;
     return `<button class="bib-fc" onclick="bibIrFamilia('${f.id}')"><div class="ic" style="background:${f.cor || 'var(--bg)'}">${f.icone || '📁'}</div>
       <b>${_bibEsc(f.nome)}</b><div class="n">${ks.length} ${ks.length === 1 ? 'competência' : 'competências'} · ${nq} ${nq === 1 ? 'pergunta' : 'perguntas'}</div>
-      <div class="pv">${_bibEsc(ks.slice(0, 4).map(k => k.nome).join(', '))}${ks.length > 4 ? '…' : ''}</div></button>`;
+      <div class="pv">${_bibEsc(ks.slice(0, 4).map(k => k.nome).join(', '))}${ks.length > 4 ? '…' : ''}</div>${vaz ? `<span class="bib-vaz">${vaz} sem perguntas</span>` : ''}</button>`;
   };
   const outros = soltos.length ? `<button class="bib-fc outros" onclick="bibIrFamilia('__outros')"><div class="ic" style="background:var(--bg)">📋</div>
       <b>Outros critérios</b><div class="n">${soltos.length} ${soltos.length === 1 ? 'critério' : 'critérios'} sem competência</div>
       <div class="pv">Inclui os critérios da avaliação do CD</div></button>` : '';
   const vis = fams.filter(f => comps.some(k => k.familia_id === f.id && k.ativo));
-  return (vis.length || outros) ? `<div class="bib-fgrid">${vis.map(card).join('')}${outros}</div>` : '<div class="empty-state"><p>Nenhuma família com esses filtros.</p></div>';
+  // Comuns (família sem área) + um painel por área (dp_areas)
+  const comuns = vis.filter(f => !f.area);
+  const areasVis = (_dpAreas || []).filter(a => !area || a.nome === area);
+  const nomesAreas = new Set((_dpAreas || []).map(a => a.nome));
+  const semArea = vis.filter(f => f.area && !nomesAreas.has(f.area));
+  let h = comuns.length ? `<div class="bib-blk"><div class="bib-bh"><b>🌐 Comuns a todas as áreas</b><span>Comportamentais — valem para qualquer função</span></div><div class="bib-fgrid">${comuns.map(card).join('')}</div></div>` : '';
+  if (areasVis.length || semArea.length) h += `<div class="bib-blk"><div class="bib-bh"><b>🏢 Por área</b><span>Técnicas da área — e comportamentais próprias, se a área tiver</span></div>${areasVis.map(a => {
+      const fs_ = vis.filter(f => f.area === a.nome);
+      const nk = fs_.reduce((t, f) => t + comps.filter(k => k.familia_id === f.id && k.ativo).length, 0);
+      return `<div class="bib-area"><div class="bib-ah"><div class="ic" style="background:${a.cor || 'var(--bg)'}">${a.icone || '🏢'}</div><div><b>${_bibEsc(a.nome)}</b><span>${fs_.length ? `${fs_.length} ${fs_.length === 1 ? 'família' : 'famílias'} · ${nk} ${nk === 1 ? 'competência' : 'competências'}` : 'Nenhuma competência ainda'}</span></div></div>${fs_.length ? `<div class="bib-fgrid">${fs_.map(card).join('')}</div>` : ''}</div>`;
+    }).join('')}${semArea.length ? `<div class="bib-fgrid">${semArea.map(card).join('')}</div>` : ''}</div>`;
+  if (outros) h += `<div class="bib-blk"><div class="bib-bh"><b>📋 Critérios sem competência</b><span>Seguem funcionando normalmente nas avaliações</span></div><div class="bib-fgrid">${outros}</div></div>`;
+  return h || '<div class="empty-state"><p>Nenhuma família com esses filtros.</p></div>';
 }
 
 /* ─── Perfis de competências (dp_perfis + dp_perfil_itens) ─── */
