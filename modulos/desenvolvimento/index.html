@@ -6511,6 +6511,8 @@ async function validarVersao() {
   } catch(e) { return { valido: false, erros: [{ mensagem: e.message }] }; }
 }
 
+// Resposta de dp_validar_versao: o banco devolve { valida, erros } (aceita também "valido")
+function _dpValidaOk(d) { return !!d && !d.erro && !d.message && (d.valida === true || d.valido === true || (Array.isArray(d.erros) && !d.erros.length)); }
 async function verificarEPublicar() {
   if (!_dpVersaoAtual) return;
   const btn = document.getElementById('btnDvVerificarPublicar');
@@ -6522,7 +6524,7 @@ async function verificarEPublicar() {
       method: 'POST', headers: HDR, body: JSON.stringify({ p_versao_id: _dpVersaoAtual.id })
     });
     const data = await r.json();
-    if (data.valido) {
+    if (_dpValidaOk(data)) {
       el.innerHTML = `<div class="validacao-result validacao-ok" style="display:flex;align-items:center;gap:10px">
         <span>✓ Versão válida.</span>
         <button class="btn btn-primary btn-sm" onclick="confirmarPublicacao()">Publicar agora</button>
@@ -6563,7 +6565,7 @@ async function publicarVersaoDirecto(versaoId) {
       method: 'POST', headers: HDR, body: JSON.stringify({ p_versao_id: versaoId })
     });
     const data = await r.json();
-    if (!data.valido) {
+    if (!_dpValidaOk(data)) {
       const erros = (data.erros||[]).map(e=>e.mensagem||JSON.stringify(e)).join('; ');
       toast(`Versão inválida: ${erros}`, true); return;
     }
