@@ -1593,6 +1593,8 @@
 .rs-tabs{display:flex;gap:8px;margin:0 0 14px}
 .rs{display:flex;flex-direction:column;gap:14px}.rs-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .rs-kpi{display:flex;align-items:center;gap:14px}.rs-sub{font-size:11px;color:var(--text-ter)}
+.rs-teias { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:18px; margin-top:6px; }
+.rs-teia { min-width:0; text-align:center; } .rs-teia-t { font-size:13px; font-weight:700; color:var(--text); margin-bottom:4px; }
 .rs-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;box-shadow:var(--shadow-sm)}
 .rs-lei{display:grid;grid-template-columns:160px 1fr;gap:18px;align-items:center}
 .rs-cap{font-size:11px;font-weight:600;color:var(--text-ter);text-transform:uppercase;letter-spacing:.05em}
@@ -5176,6 +5178,28 @@ function _dpBarra(x) {
     <div class="rs-bt">${x.v != null ? `<i class="rs-bf${neg ? ' neg' : ''}" style="width:${x.v / 5 * 100}%"><b>Nota ${_fmt1(x.v)}</b></i>` : '<span class="rs-sem">sem resposta</span>'}${x.meta != null ? `<i class="rs-bm" style="left:${x.meta / 5 * 100}%"><em>Esperado ${_fmtN(x.meta)}</em></i>` : ''}</div>
     <span class="rs-bd${neg ? ' neg' : ''}">${d == null ? '' : (d >= 0 ? '+' : '') + _fmt1(d)}</span></div>`;
 }
+/* Gráfico de teia (radar): uma parte, eixos = competências; área azul = nota, tracejado = esperado */
+function _dpTeia(comps, cor) {
+  const n = comps.length; if (n < 3) return '';
+  const W = 460, H = 330, cx = 230, cy = 160, R = 100;
+  const pt = (i, v) => { const a = -Math.PI / 2 + 2 * Math.PI * i / n; return [cx + Math.cos(a) * R * v / 5, cy + Math.sin(a) * R * v / 5]; };
+  const poly = f => comps.map((x, i) => pt(i, f(x)).map(z => z.toFixed(1)).join(',')).join(' ');
+  const grade = [1, 2, 3, 4, 5].map(v => `<polygon points="${comps.map((_, i) => pt(i, v).map(z => z.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="#E2E8F0"/>`).join('')
+    + comps.map((_, i) => { const [x, y] = pt(i, 5); return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#EEF2F6"/>`; }).join('');
+  const temMeta = comps.some(x => x.meta != null);
+  const meta = temMeta ? `<polygon points="${poly(x => x.meta ?? 0)}" fill="none" stroke="#0F172A" stroke-width="1.5" stroke-dasharray="5 4"/>` : '';
+  const nota = `<polygon points="${poly(x => x.v ?? 0)}" fill="${cor}" fill-opacity=".18" stroke="${cor}" stroke-width="2.5"/>`
+    + comps.map((x, i) => { const [a, b] = pt(i, x.v ?? 0); const neg = x.meta != null && x.v != null && x.v < x.meta; return `<circle cx="${a.toFixed(1)}" cy="${b.toFixed(1)}" r="4" fill="${neg ? '#F79009' : cor}" stroke="#fff" stroke-width="1.5"><title>${_bibEsc(x.nome)}: nota ${x.v != null ? _fmt1(x.v) : '—'}${x.meta != null ? ' · esperado ' + _fmt1(x.meta) : ''}</title></circle>`; }).join('');
+  const rot = comps.map((x, i) => {
+    const a = -Math.PI / 2 + 2 * Math.PI * i / n, lx = cx + Math.cos(a) * (R + 16), ly = cy + Math.sin(a) * (R + 16);
+    const anc = Math.abs(Math.cos(a)) < .25 ? 'middle' : (Math.cos(a) > 0 ? 'start' : 'end');
+    const dy = Math.sin(a) < -.5 ? -14 : (Math.sin(a) > .5 ? 6 : -4);
+    const nm = x.nome.length > 18 ? x.nome.slice(0, 17) + '…' : x.nome, neg = x.meta != null && x.v != null && x.v < x.meta;
+    return `<text x="${lx.toFixed(1)}" y="${(ly + dy).toFixed(1)}" text-anchor="${anc}" font-size="11" font-weight="600" fill="#0F172A"><title>${_bibEsc(x.nome)}</title>${_bibEsc(nm)}</text>
+      <text x="${lx.toFixed(1)}" y="${(ly + dy + 13).toFixed(1)}" text-anchor="${anc}" font-size="10.5" fill="${neg ? '#B54708' : '#64748B'}">Nota ${x.v != null ? _fmt1(x.v) : '—'}${x.meta != null ? ' · Esperado ' + _fmt1(x.meta) : ''}</text>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:480px;overflow:visible" role="img" aria-label="Gráfico de teia">${grade}${meta}${nota}${rot}</svg>`;
+}
 function _dpLinha(pts, meta) {
   const W = 340, X = i => 40 + i * ((W - 80) / Math.max(1, pts.length - 1)), Y = v => 170 - v / 5 * 140;
   return `<svg viewBox="0 0 ${W} 205" width="100%">${[0, 1, 2, 3, 4, 5].map(v => `<line x1="30" x2="${W - 10}" y1="${Y(v)}" y2="${Y(v)}" stroke="#F1F5F9"/>`).join('')}
@@ -5204,6 +5228,7 @@ function _dpResRender() {
       <p class="rs-txt">${R.abaixo.length ? `${R.abaixo.length} ${R.abaixo.length === 1 ? 'competência ficou' : 'competências ficaram'} abaixo do esperado.` : 'Todas as competências atingiram o esperado.'}${leitura?.pdi && !R.pdi && R.abaixo.length ? ' Você decide se quer abrir um PDI para trabalhar esses pontos.' : ''}</p>
       ${R.abaixo.length ? `<div class="rs-pills">${R.abaixo.map(x => `<span>${_bibEsc(x.nome)}</span>`).join('')}</div>` : ''}
       <div style="display:flex;gap:8px;flex-wrap:wrap">${pdiBtn}</div></div></div>
+    ${(() => { const cs = ['#7C3AED', '#039855', '#2563EB', '#DC6803']; const g = R.partes.map((p, i) => ({ p, svg: _dpTeia(p.comps || [], cs[i % 4]) })).filter(x => x.svg); return g.length ? `<div class="rs-card"><div class="rs-t">🕸️ Visão geral por competência</div><div class="rs-lg"><span><i style="background:#2563EB;opacity:.5"></i>Nota</span><span><i style="background:none;border-top:2px dashed #0F172A;height:0;width:14px"></i>Esperado</span><span><i style="background:#F79009;border-radius:50%"></i>Abaixo do esperado</span></div><div class="rs-teias">${g.map(x => `<div class="rs-teia"><div class="rs-teia-t">${_bibEsc(x.p.nome || '')} · nota ${_fmt1(x.p.nota)}</div>${x.svg}</div>`).join('')}</div></div>` : ''; })()}
     <div class="rs-card"><div class="rs-t">${R.verTodas || !R.abaixo.length ? 'Nota × esperado por competência' : 'Onde ficou abaixo do esperado'}</div>
       <div class="rs-lg"><span><i style="background:#2563EB"></i>Nota</span><span><i style="background:#FBBF77"></i>Abaixo do esperado</span><span><i style="background:#0F172A;width:3px;height:12px"></i>Esperado</span></div>
       ${lista.map(_dpBarra).join('')}
