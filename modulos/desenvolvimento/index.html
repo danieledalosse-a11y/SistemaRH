@@ -898,6 +898,12 @@
   .bib-col { background:var(--bg); border-radius:12px; padding:12px; min-width:0; }
   .bib-colh { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
   .bib-colh b { font-size:13.5px; color:var(--text); } .bib-colh small { color:var(--text-sec); font-size:12px; font-weight:500; margin-left:6px; }
+  .bib-colb { display:flex; gap:6px; flex-wrap:wrap; }
+  .bib-addc.sec { border-color:var(--border); color:var(--text-sec); }
+  .bcp-l { max-height:340px; overflow:auto; margin-top:10px; border:1px solid var(--border); border-radius:10px; padding:4px 10px; }
+  .bcp-g { font-size:11px; font-weight:700; color:var(--text-ter); text-transform:uppercase; letter-spacing:.04em; padding:10px 0 4px; }
+  .bcp-i { display:flex; gap:10px; align-items:flex-start; padding:7px 0; cursor:pointer; border-top:1px solid var(--border-light); }
+  .bcp-i b { display:block; font-size:13px; } .bcp-i small { font-size:12px; color:var(--text-sec); } .bcp-i.dis { opacity:.55; cursor:default; }
   .bib-addc { border:1px dashed #93C5FD; background:var(--surface,#fff); color:var(--accent); font:600 12px inherit; font-family:inherit; border-radius:8px; padding:5px 10px; cursor:pointer; }
   .bib-colv { border:1.5px dashed var(--border); border-radius:10px; padding:16px; text-align:center; color:var(--text-sec); font-size:12.5px; line-height:1.7; background:var(--surface,#fff); }
   .bib-colv button { border:0; background:none; color:var(--accent); font:600 12.5px inherit; font-family:inherit; cursor:pointer; }
@@ -3639,6 +3645,45 @@ async function renderBiblioteca() {
 /* ─── Biblioteca em famílias → competências → perguntas ─── */
 let _dpCriteriosVinculados = new Set();
 let _dpAreas = [], _bibArea = '', _bibAreasAbertas = new Set();
+/* família interna da caixinha área × tipo (cria se faltar) */
+async function _bibFamAreaTipo(area, tipo) {
+  let f = (_dpFamilias || []).find(x => x.area === area && x.tipo === tipo);
+  if (f) return f;
+  const nf = await sbPost('/rest/v1/dp_familias', { nome: (tipo === 'tecnico' ? 'Técnicas do ' : 'Comportamentais do ') + area, icone: tipo === 'tecnico' ? '🛠️' : '🧠', area, tipo, ativo: true, ordem: 999 });
+  f = nf && nf[0];
+  if (!f) { toast('Erro ao preparar a área: ' + sbErrMsg(), true); return null; }
+  (_dpFamilias || (_dpFamilias = [])).push(f);
+  return f;
+}
+const _bibAreaDe = k => ((_dpFamilias || []).find(f => f.id === k.familia_id) || {}).area || null;
+/* Copiar competências de outra área: cópia independente (competência + perguntas ativas) */
+function bibCopiarArea(area, tipo) {
+  const ja = new Set((_dpCompetencias || []).filter(k => _bibAreaDe(k) === area && k.tipo === tipo).map(k => (k.nome || '').trim().toLowerCase()));
+  const nPerg = id => (_dpCriterios || []).filter(c => c.competencia_id === id && c.ativo).length;
+  const grupos = (_dpAreas || []).filter(a => a.nome !== area).map(a => ({ a, ks: (_dpCompetencias || []).filter(k => k.ativo && _bibAreaDe(k) === a.nome && nPerg(k.id)).sort((x, y) => (x.tipo === tipo ? 0 : 1) - (y.tipo === tipo ? 0 : 1) || x.nome.localeCompare(y.nome)) })).filter(g => g.ks.length);
+  if (!grupos.length) { toast('Ainda não há competências com perguntas em outras áreas.', true); return; }
+  const lista = grupos.map(g => `<div class="bcp-g">${g.a.icone || ''} ${_bibEsc(g.a.nome)}</div>` + g.ks.map(k => { const tem = ja.has((k.nome || '').trim().toLowerCase());
+    return `<label class="bcp-i${tem ? ' dis' : ''}" data-q="${_bibEsc((k.nome || '').toLowerCase())}"><input type="checkbox" value="${k.id}" ${tem ? 'disabled' : ''}><span><b>${_bibEsc(k.nome)}</b><small>${k.tipo === 'tecnico' ? 'Técnica' : 'Comportamental'} · ${nPerg(k.id)} ${nPerg(k.id) === 1 ? 'pergunta' : 'perguntas'}${tem ? ' · já existe aqui' : ''}</small></span></label>`; }).join('')).join('');
+  _cfgJanela('Copiar de outra área', `As escolhidas entram em <b>${_bibEsc(area)} · ${tipo === 'tecnico' ? 'Técnicas' : 'Comportamentais'}</b> como cópia independente, com as perguntas. A original não muda.`,
+    `<input type="text" class="form-input" placeholder="🔍 Buscar competência…" style="margin-top:12px" oninput="const q=this.value.toLowerCase();this.parentElement.querySelectorAll('.bcp-i').forEach(l=>l.style.display=l.dataset.q.includes(q)?'':'none')"><div class="bcp-l">${lista}</div>`,
+    async ov => {
+      const ids = [...ov.querySelectorAll('.bcp-l input:checked')].map(i => i.value);
+      if (!ids.length) { toast('Marque ao menos uma competência.', true); return false; }
+      const f = await _bibFamAreaTipo(area, tipo); if (!f) return false;
+      let n = 0;
+      for (const id of ids) {
+        const k = (_dpCompetencias || []).find(x => x.id === id); if (!k) continue;
+        const nk = await sbPost('/rest/v1/dp_competencias', { nome: k.nome, descricao: k.descricao || null, tipo, familia_id: f.id, areas: [area], ativo: true, ordem: k.ordem || 0 });
+        const novo = nk && nk[0]; if (!novo) { toast('Erro ao copiar "' + k.nome + '": ' + sbErrMsg(), true); break; }
+        const qs = (_dpCriterios || []).filter(c => c.competencia_id === id && c.ativo);
+        if (qs.length && !await sbPost('/rest/v1/dp_criterios', qs.map(c => ({ nome: c.nome, tipo, area: c.area || null, descricao: c.descricao || null, referencia: c.referencia || null, ativo: true, na_biblioteca: true, competencia_id: novo.id })))) { toast('Erro ao copiar as perguntas de "' + k.nome + '": ' + sbErrMsg(), true); break; }
+        n++;
+      }
+      if (n) toast(n === 1 ? 'Competência copiada.' : n + ' competências copiadas.');
+      _bibAreasAbertas.add(area);
+      await Promise.all([loadDpCriterios(true), loadDpFamilias(true)]); renderBiblioteca();
+    });
+}
 async function bibNovaCompArea(area, tipo) {
   const rot = tipo === 'tecnico' ? 'Técnica' : 'Comportamental';
   _cfgJanela('Nova competência', `${_bibEsc(area)} · ${rot}. Depois é só adicionar as perguntas dentro dela.`,
@@ -3646,11 +3691,7 @@ async function bibNovaCompArea(area, tipo) {
     async ov => {
       const nome = ov.querySelector('#bnNome').value.trim();
       if (!nome) { toast('Informe o nome.', true); return false; }
-      let f = (_dpFamilias || []).find(x => x.area === area && x.tipo === tipo);
-      if (!f) {
-        const nf = await sbPost('/rest/v1/dp_familias', { nome: (tipo === 'tecnico' ? 'Técnicas do ' : 'Comportamentais do ') + area, icone: tipo === 'tecnico' ? '🛠️' : '🧠', area, tipo, ativo: true, ordem: 999 });
-        f = nf && nf[0]; if (!f) { toast('Erro ao preparar a área: ' + sbErrMsg(), true); return false; }
-      }
+      const f = await _bibFamAreaTipo(area, tipo); if (!f) return false;
       const ok = await sbPost('/rest/v1/dp_competencias', { nome, tipo, familia_id: f.id, areas: [area], ativo: true, ordem: 0 });
       if (!ok) { toast('Erro ao criar: ' + sbErrMsg(), true); return false; }
       toast('Competência criada. Agora adicione as perguntas.'); _bibAreasAbertas.add(area);
@@ -3695,17 +3736,19 @@ async function bibExcluirPergunta(id) {
 }
 function bibEditarCompetencia(id) {
   const k = (_dpCompetencias || []).find(x => x.id === id); if (!k) return;
-  const fams = (_dpFamilias || []).map(f => `<option value="${f.id}" ${f.id === k.familia_id ? 'selected' : ''}>${f.icone || ''} ${_bibEsc(f.nome)}</option>`).join('');
-  _cfgJanela('Editar competência', 'As perguntas ligadas continuam as mesmas; muda só como a competência aparece na biblioteca.',
+  const areaAt = _bibAreaDe(k);
+  const optAreas = (areaAt ? '' : '<option value="">— escolha a área —</option>') + (_dpAreas || []).map(a => `<option value="${_bibEsc(a.nome)}" ${a.nome === areaAt ? 'selected' : ''}>${a.icone || ''} ${_bibEsc(a.nome)}</option>`).join('');
+  _cfgJanela('Editar competência', 'As perguntas ligadas continuam as mesmas. Trocar a área ou o tipo move a competência para a caixinha certa.',
     `<label class="l">Nome</label><input type="text" class="form-input" id="bkNome" value="${_bibEsc(k.nome)}">
-     <label class="l">Família</label><select class="form-input" id="bkFam">${fams}</select>
-     <label class="l">Tipo</label><select class="form-input" id="bkTipo"><option value="comportamental" ${k.tipo === 'comportamental' ? 'selected' : ''}>Comportamental</option><option value="tecnico" ${k.tipo === 'tecnico' ? 'selected' : ''}>Técnica</option></select>
-     <label class="l">Áreas</label><input type="text" class="form-input" id="bkAreas" value="${_bibEsc((k.areas || []).join(', '))}" placeholder="Ex.: Comercial, CD"><div class="hint">Separe por vírgula. Em branco = todas as áreas.</div>`,
+     <label class="l">Área</label><select class="form-input" id="bkArea">${optAreas}</select>
+     <label class="l">Tipo</label><select class="form-input" id="bkTipo"><option value="comportamental" ${k.tipo === 'comportamental' ? 'selected' : ''}>Comportamental</option><option value="tecnico" ${k.tipo === 'tecnico' ? 'selected' : ''}>Técnica</option></select>`,
     async ov => {
       const nome = ov.querySelector('#bkNome').value.trim();
       if (!nome) { toast('Informe o nome.', true); return false; }
-      const areas = ov.querySelector('#bkAreas').value.split(',').map(x => x.trim()).filter(Boolean);
-      const ok = await sbPatch(`/rest/v1/dp_competencias?id=eq.${id}`, { nome, familia_id: ov.querySelector('#bkFam').value, tipo: ov.querySelector('#bkTipo').value, areas, atualizado_em: new Date().toISOString() });
+      const area = ov.querySelector('#bkArea').value, tipo = ov.querySelector('#bkTipo').value;
+      if (!area) { toast('Escolha a área.', true); return false; }
+      const f = await _bibFamAreaTipo(area, tipo); if (!f) return false;
+      const ok = await sbPatch(`/rest/v1/dp_competencias?id=eq.${id}`, { nome, familia_id: f.id, tipo, areas: [area], atualizado_em: new Date().toISOString() });
       if (!ok) { toast('Erro ao salvar: ' + sbErrMsg(), true); return false; }
       toast('Competência salva.'); await loadDpFamilias(true); renderBiblioteca();
     });
@@ -3797,7 +3840,7 @@ function _bibHtml(lista, busca, area) {
     const nq = ks.reduce((t, k) => t + (porComp[k.id] || []).length, 0);
     const ab = area === a.nome || _bibAreasAbertas.has(a.nome);
     const cols = tipos.map(([t, rot]) => { const kt = ks.filter(k => k.tipo === t);
-      return `<div class="bib-col"><div class="bib-colh"><b>${rot}<small>${kt.length}</small></b><button type="button" class="bib-addc" onclick="bibNovaCompArea('${_bibEsc(a.nome)}','${t}')">＋ Nova competência</button></div>
+      return `<div class="bib-col"><div class="bib-colh"><b>${rot}<small>${kt.length}</small></b><span class="bib-colb"><button type="button" class="bib-addc sec" onclick="bibCopiarArea('${_bibEsc(a.nome)}','${t}')">⧉ Copiar de outra área</button><button type="button" class="bib-addc" onclick="bibNovaCompArea('${_bibEsc(a.nome)}','${t}')">＋ Nova competência</button></span></div>
         ${kt.length ? `<div class="bib-ls">${kt.map(compHtml).join('')}</div>` : `<div class="bib-colv">Ainda não há competências ${t === 'tecnico' ? 'técnicas' : 'comportamentais'} em ${_bibEsc(a.nome)}.<br><button type="button" onclick="bibNovaCompArea('${_bibEsc(a.nome)}','${t}')">＋ Criar a primeira</button></div>`}</div>`; }).join('');
     return { vazia: !ks.length, html: `<div class="bib-area clic${ab ? ' open' : ''}"><div class="bib-ah" onclick="bibToggleArea('${_bibEsc(a.nome)}')"><div class="ic" style="background:${a.cor || 'var(--bg)'}">${a.icone || '🏢'}</div><div><b>${_bibEsc(a.nome)}</b><span>${ks.length ? `${ks.length} ${ks.length === 1 ? 'competência' : 'competências'} · ${nq} ${nq === 1 ? 'pergunta' : 'perguntas'}` : 'Clique para começar'}</span></div><span class="bib-chev">▾</span></div>${ab ? `<div class="bib-ab${tipos.length === 1 ? ' um' : ''}">${cols}</div>` : ''}</div>` };
   };
