@@ -3299,3 +3299,12 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Alerta/badge "sem escala" e campo de escala no builder só para `tipo_resposta === 'escala'` (binário não usa escala).
 - Hash CD (`qh_cd.sql`) inalterado após tudo: 12b7beb3c91150d443a7deebf473c2de.
 - Pendente: gráfico de teia (radar) NÃO implementado — oferecido para a aba Resultado; Dani renomear "Sistemas (Fronter e Cria)" em Minha Biblioteca.
+
+## 28/12/2026 (noite) — Biblioteca em caixinhas por área (migration 180)
+- Conceito: **Área → Comportamentais | Técnicas → Competência → Perguntas**. "Família" e "Comuns" saíram da tela (família virou detalhe interno: uma por área × tipo).
+- **Migration 180** (aplicada, backup `$TEMP/bk_biblioteca_180.json`): `dp_familias.tipo`; 12 famílias "Comportamentais do X"/"Técnicas do X" (area+tipo); 8 comportamentais com perguntas → Comportamentais do Comercial (areas Comercial); 8 competências vazias de mesmo nome dos critérios do CD → Comportamentais do CD + criadas Comunicação e Responsabilidade do CD; os 10 `dp_criterios` do CD ligados (`competencia_id`) à competência do CD de mesmo nome; famílias antigas sem área → ativo=false.
+- **Segurança CD**: formulário/cálculo usam `dp_versao_criterios.competencia_id` (snapshot, continua null no CD) — nunca `dp_criterios.competencia_id`. Hash `qh_cd.sql` igual (12b7beb3…, r=2340) antes/depois. Não marcar nada na versão do CD.
+- Mesmo nome em áreas diferentes é permitido (Comunicação do CD ≠ do Comercial) — evita pergunta do CD entrar em Vendas.
+- **UI** `_bibHtml` nível 1: `caixa(a)` por `_dpAreas` (fechada; `bibToggleArea`; abre com pílula), colunas `.bib-col` por tipo (respeita filtro Comportamentais/Técnicas), reaproveita `compHtml`; áreas vazias em `.bib-mini` "Áreas ainda sem competências"; famílias legado sem área e critérios soltos ainda aparecem como fallback.
+- `bibNovaCompArea(area, tipo)`: cria competência na família área×tipo (cria a família se faltar). Primeira tela de criação de competência do sistema.
+- Pendente: "Copiar de outra área" (não feito); gráfico de teia; editar competência ainda mostra select "Família".
