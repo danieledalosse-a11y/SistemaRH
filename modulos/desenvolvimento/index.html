@@ -892,7 +892,9 @@
   .bib-bh { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
   .bib-bh b { font-size:14.5px; color:var(--text); } .bib-bh span { font-size:12.5px; color:var(--text-sec); }
   .bib-area { border:1px solid var(--border); border-radius:14px; padding:14px 16px; margin-bottom:10px; background:var(--surface,#fff); }
-  .bib-ah { display:flex; align-items:center; gap:12px; } .bib-area .bib-fgrid { margin-top:12px; }
+  .bib-ah { display:flex; align-items:center; gap:12px; }
+  .bib-area.clic .bib-ah { cursor:pointer; } .bib-area.clic:hover { border-color:#CBD5E1; }
+  .bib-chev { margin-left:auto; color:var(--text-ter); font-size:12px; transition:transform .15s; } .bib-area.open .bib-chev { transform:rotate(180deg); } .bib-area .bib-fgrid { margin-top:12px; }
   .bib-ah .ic { width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
   .bib-ah b { font-size:14.5px; display:block; color:var(--text); } .bib-ah span { font-size:12px; color:var(--text-sec); }
   .bib-vaz { display:inline-block; margin-top:8px; font-size:11px; font-weight:600; color:#B54708; background:#FFFAEB; border-radius:99px; padding:2px 8px; }
@@ -3622,7 +3624,8 @@ async function renderBiblioteca() {
 
 /* ─── Biblioteca em famílias → competências → perguntas ─── */
 let _dpCriteriosVinculados = new Set();
-let _dpAreas = [], _bibArea = '';
+let _dpAreas = [], _bibArea = '', _bibAreasAbertas = new Set();
+function bibToggleArea(n) { _bibAreasAbertas.has(n) ? _bibAreasAbertas.delete(n) : _bibAreasAbertas.add(n); renderBiblioteca(); }
 function bibFiltrarArea(a) { _bibArea = a; _bibFam = null; renderBiblioteca(); }
 let _dpFamilias = null, _dpCompetencias = null, _bibFam = null, _bibCompNova = null, _bibAbertas = new Set();
 async function loadDpFamilias(force) {
@@ -3763,7 +3766,8 @@ function _bibHtml(lista, busca, area) {
   if (areasVis.length || semArea.length) h += `<div class="bib-blk"><div class="bib-bh"><b>🏢 Por área</b><span>Técnicas da área — e comportamentais próprias, se a área tiver</span></div>${areasVis.map(a => {
       const fs_ = vis.filter(f => f.area === a.nome);
       const nk = fs_.reduce((t, f) => t + comps.filter(k => k.familia_id === f.id && k.ativo).length, 0);
-      return `<div class="bib-area"><div class="bib-ah"><div class="ic" style="background:${a.cor || 'var(--bg)'}">${a.icone || '🏢'}</div><div><b>${_bibEsc(a.nome)}</b><span>${fs_.length ? `${fs_.length} ${fs_.length === 1 ? 'família' : 'famílias'} · ${nk} ${nk === 1 ? 'competência' : 'competências'}` : 'Nenhuma competência ainda'}</span></div></div>${fs_.length ? `<div class="bib-fgrid">${fs_.map(card).join('')}</div>` : ''}</div>`;
+      const ab = fs_.length && (area === a.nome || _bibAreasAbertas.has(a.nome));
+      return `<div class="bib-area${fs_.length ? ' clic' : ''}${ab ? ' open' : ''}"><div class="bib-ah"${fs_.length ? ` onclick="bibToggleArea('${_bibEsc(a.nome)}')"` : ''}><div class="ic" style="background:${a.cor || 'var(--bg)'}">${a.icone || '🏢'}</div><div><b>${_bibEsc(a.nome)}</b><span>${fs_.length ? `${fs_.length} ${fs_.length === 1 ? 'família' : 'famílias'} · ${nk} ${nk === 1 ? 'competência' : 'competências'}` : 'Nenhuma competência ainda'}</span></div>${fs_.length ? '<span class="bib-chev">▾</span>' : ''}</div>${ab ? `<div class="bib-fgrid">${fs_.map(card).join('')}</div>` : ''}</div>`;
     }).join('')}${semArea.length ? `<div class="bib-fgrid">${semArea.map(card).join('')}</div>` : ''}</div>`;
   if (outros) h += `<div class="bib-blk"><div class="bib-bh"><b>📋 Critérios sem competência</b><span>Seguem funcionando normalmente nas avaliações</span></div><div class="bib-fgrid">${outros}</div></div>`;
   return h || '<div class="empty-state"><p>Nenhuma família com esses filtros.</p></div>';
