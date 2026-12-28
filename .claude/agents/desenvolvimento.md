@@ -3329,3 +3329,14 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - `dpResRelatorio()` (síncrono): nova aba, 2 folhas A4 (`break-after:page`), CSS literal, barra "Imprimir / Salvar PDF" some no print.
   - Folha 1: filete gradiente, iniciais, nome/cargo/setor/unidade, REVEST + ciclo + concluída em; chip da leitura (cores literais `corL`); cartões `kpi()` (Nota final hero + uma por parte: barra, marca do esperado, diferença ±); "Em destaque" (▲ top 3 acima do esperado / ● todas abaixo); teias.
   - Folha 2: "Conversa de feedback · conduzida pelo gestor" — 4 blocos em branco (pontos fortes, desenvolver, ações O quê/Como/Até quando ×5, comentários) + assinaturas. Sempre em branco (não puxa devolutiva registrada) — decisão da Dani: não engessar o feedback.
+
+## 28/12/2026 — Motivo da nota (observação) em todas as avaliações (migration 181)
+- **Premissa da Dani**: toda avaliação deve permitir registrar o motivo da nota e manter o histórico no perfil do colaborador.
+- Migration 181: `dp_versoes.exigir_motivo boolean default false` (nenhuma versão existente muda; CD = false).
+- Form (`dpRenderFormAvaliacao`): perguntas escala/numérico/numerico_com_meta recebem `_dpMotHtml(vc, resp)` → link "💬 Anotar motivo" + `textarea#obs_${vc.id}` (classe `.aval-mot-ta`, NÃO `.aval-obs-input` do binário). A coleta já genérica (`obs_${id}` → `dp_respostas.observacao`). Binário do CD intocado.
+- `_dpExigirMotivo` (carregado em `_dpCarregarVersaoForm` select `exigir_motivo` → `_dpExibirForm`). `_dpMotObrig(vc,v)` = exige && v < vc.meta. `dpAvalRadioChange` chama `_dpMotAtualizar` (abre/âmbar). `_dpMotivosFaltando()` impede status 'respondida' em `_dpStatusPelasRespostas`; toast de aviso ao salvar.
+- Config: `_dvRegrasHtml` (só builder por competência `_dvPfRender`) ganhou `#dvMotivo` com switch `.dv-sw` → `dvExigirMotivo(el)` (PATCH dp_versoes).
+- Resultado: `_dpResCarregar` lê `observacao, snapshot_opcao_label`; comps ganham `notas[]` {q, lab, v, obs}; `_dpBarra` mostra botão `.rs-ob` 💬 que alterna `.rs-notas` (hidden).
+- Trajetória: após o bloco do snapshot de bônus (CD), fallback para avaliações sem `_trSnapshotFullMap`: busca `dp_respostas` com observacao + `dp_versao_criterios` (nome da competência ou snapshot) → `_trSnapshotCriteriosMap`. CD segue pelo caminho antigo.
+- Visibilidade: RH/gestor/diretoria; não vai ao relatório de devolutiva nem ao Meu RH (decisão da Dani).
+- Pendente: Dani testar em ciclo real (campo, obrigatoriedade, 💬, Trajetória).
