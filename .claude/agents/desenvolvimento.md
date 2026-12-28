@@ -3308,3 +3308,10 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - **UI** `_bibHtml` nível 1: `caixa(a)` por `_dpAreas` (fechada; `bibToggleArea`; abre com pílula), colunas `.bib-col` por tipo (respeita filtro Comportamentais/Técnicas), reaproveita `compHtml`; áreas vazias em `.bib-mini` "Áreas ainda sem competências"; famílias legado sem área e critérios soltos ainda aparecem como fallback.
 - `bibNovaCompArea(area, tipo)`: cria competência na família área×tipo (cria a família se faltar). Primeira tela de criação de competência do sistema.
 - Pendente: "Copiar de outra área" (não feito); gráfico de teia; editar competência ainda mostra select "Família".
+
+## 28/12/2026 — Copiar de outra área + editar por Área/Tipo
+- `_bibFamAreaTipo(area, tipo)`: fonte única da família interna da caixinha (cria se faltar). Usada por `bibNovaCompArea`, `bibCopiarArea` e `bibEditarCompetencia`. `_bibAreaDe(k)` = área da competência via família.
+- `bibCopiarArea(area, tipo)`: janela com competências de outras áreas que têm perguntas (mesmo tipo primeiro, busca `.bcp-i`, nome já existente na caixinha = desabilitado "já existe aqui"). Cópia independente: novo dp_competencias (tipo da coluna, areas [area]) + POST em lote das perguntas ativas (nome, descricao, referencia, area, na_biblioteca, competencia_id novo). Não toca versões/perfis.
+- Editar competência: campos Nome · Área (select de dp_areas) · Tipo; salva familia_id = `_bibFamAreaTipo`, areas=[area]. Campos "Família" e "Áreas" texto removidos.
+- Botões da coluna: `.bib-colb` (⧉ Copiar `.bib-addc.sec` + ＋ Nova competência). CD hash inalterado.
+- Pendente: Dani testar cópia real (ex.: Marketing); gráfico de teia.
