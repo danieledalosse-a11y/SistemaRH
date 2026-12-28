@@ -1609,6 +1609,13 @@
 .rs-tabs{display:flex;gap:8px;margin:0 0 14px}
 .rs{display:flex;flex-direction:column;gap:14px}.rs-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .rs-kpi{display:flex;align-items:center;gap:14px}.rs-sub{font-size:11px;color:var(--text-ter)}
+.dv-modo { border:1px solid var(--border); background:var(--surface,#fff); color:var(--text-sec); border-radius:99px; padding:6px 14px; font:600 12.5px inherit; font-family:inherit; cursor:pointer; } .dv-modo.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+.sd-f { display:flex; flex-direction:column; gap:14px; } .sd-g2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; } @media (max-width:640px){ .sd-g2 { grid-template-columns:1fr; } }
+.sd-opc { font-weight:400; color:var(--text-ter); } .sd-hint { font-size:12px; color:var(--text-sec); margin-top:5px; } .sd-ro { background:var(--bg); color:var(--text-sec); }
+.sd-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; } .sd-chip { border:1px solid var(--border); background:var(--surface,#fff); color:var(--text-sec); border-radius:99px; padding:5px 12px; font:12px inherit; font-family:inherit; cursor:pointer; } .sd-chip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+.sd-info { font-size:12.5px; color:var(--text-sec); background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:9px 12px; }
+.sd-lem { display:flex; align-items:center; justify-content:space-between; gap:10px; background:#FFFCF5; border:1px solid #FEDF89; color:#93370D; border-radius:10px; padding:10px 14px; font-size:13px; margin:0 0 12px; } .sd-lem-b { border:0; background:none; color:#B54708; font-weight:700; cursor:pointer; font-family:inherit; white-space:nowrap; }
+.sd-lem-l { background:var(--surface,#fff); border:1px solid var(--border); border-radius:10px; padding:10px 14px; font-size:12.5px; color:var(--text-sec); margin:-4px 0 12px; line-height:1.7; }
 .dv-sw { position:relative; display:inline-block; width:38px; height:22px; flex-shrink:0; } .dv-sw input { opacity:0; width:0; height:0; } .dv-sw span { position:absolute; inset:0; background:#D0D5DD; border-radius:99px; cursor:pointer; transition:.15s; } .dv-sw span:after { content:''; position:absolute; left:3px; top:3px; width:16px; height:16px; border-radius:50%; background:#fff; transition:.15s; } .dv-sw input:checked + span { background:var(--accent); } .dv-sw input:checked + span:after { transform:translateX(16px); } .dv-sw input:disabled + span { opacity:.5; cursor:default; }
 .rs-ob { border:0; background:#EFF6FF; border-radius:8px; width:28px; height:28px; cursor:pointer; font-size:13px; margin-left:6px; flex-shrink:0; }
 .rs-notas { margin:2px 0 10px; background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:10px 12px; font-size:12.5px; color:var(--text-sec); line-height:1.5; } .rs-notas div { padding:3px 0; } .rs-notas b { color:var(--text); }
@@ -1726,6 +1733,7 @@
         <div style="font-size:13px;color:var(--text-sec)">Gerencie os ciclos de avaliação de desempenho.</div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-secondary" data-rh-only onclick="dpAbrirSobDemanda()">🎯 Avaliar um colaborador</button>
         <button class="btn btn-secondary" data-rh-only onclick="dpAbrirModalCicloIndividual()">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
           Avaliação individual
@@ -1900,9 +1908,11 @@
     <div class="toolbar">
       <div style="flex:1">
         <div style="font-size:15px;font-weight:600;margin-bottom:2px">Minha Equipe — Avaliações</div>
-        <div style="font-size:13px;color:var(--text-sec)">Ciclos disponibilizados pelo RH para sua equipe.</div>
+        <div style="font-size:13px;color:var(--text-sec)">Ciclos disponibilizados pelo RH e avaliações que você iniciou.</div>
       </div>
+      <button class="btn btn-primary" onclick="dpAbrirSobDemanda()">🎯 Avaliar um colaborador</button>
     </div>
+    <div id="gdpSdLembrete"></div>
     <div class="content-area">
       <div class="list-col">
         <div id="gestorDpBody"><div class="loader"><div class="spinner"></div></div></div>
@@ -5411,7 +5421,9 @@ function _dvRegrasHtml(ro) {
   const num = (i, k, v) => `<input class="form-input" type="number" min="0" step="${k === 'nota_min' ? '0.1' : '1'}" style="width:62px;padding:4px 6px;text-align:center" value="${v == null ? '' : v}" placeholder="—" ${ro ? 'disabled' : ''} onchange="dvRegraSet(${i},'${k}',this.value)">`;
   const cores = Object.keys(_DP_COR).map(c => ({ c, n: { green: 'Verde', blue: 'Azul', amber: 'Âmbar', red: 'Vermelho', purple: 'Roxo' }[c] }));
   const motivo = `<section class="pfx-pt" id="dvMotivo"><div class="pfx-ph" style="cursor:default"><div style="flex:1"><b>💬 Exigir motivo quando a nota ficar abaixo do esperado</b><small>O gestor só conclui a avaliação depois de explicar as notas abaixo da meta.</small></div><label class="dv-sw"><input type="checkbox" ${_dpVersaoAtual?.exigir_motivo ? 'checked' : ''} ${ro ? 'disabled' : ''} onchange="dvExigirMotivo(this)"><span></span></label></div></section>`;
-  return motivo + `<section class="pfx-pt fech" id="dvRegras"><div class="pfx-ph" onclick="pfToggleParte(this)"><span class="chev">▾</span><div><b>🧭 Regras de leitura do resultado</b><small>${regras.length} regras${custom ? '' : ' (padrão)'} · testadas de cima para baixo · o RH pode ajustar no resultado</small></div></div>
+  const _modo = ((_dpModelos || []).find(x => x.id === _dpVersaoAtual?.modelo_id) || {}).modo || 'periodico';
+  const modoHtml = `<section class="pfx-pt" id="dvModo"><div class="pfx-ph" style="cursor:default;flex-wrap:wrap;gap:10px"><div style="flex:1;min-width:220px"><b>⚙️ Como este modelo é aplicado</b><small>Vale para os próximos usos. Pode mudar quando quiser.</small></div><div style="display:flex;gap:6px"><button type="button" class="dv-modo${_modo === 'periodico' ? ' on' : ''}" data-m="periodico" onclick="dvModoModelo('periodico')" title="Ciclo para a equipe toda, com período">🔁 Periódico</button><button type="button" class="dv-modo${_modo === 'sob_demanda' ? ' on' : ''}" data-m="sob_demanda" onclick="dvModoModelo('sob_demanda')" title="Uma pessoa por vez, quando o gestor ou o RH iniciar">🎯 Sob demanda</button></div></div></section>`;
+  return modoHtml + motivo + `<section class="pfx-pt fech" id="dvRegras"><div class="pfx-ph" onclick="pfToggleParte(this)"><span class="chev">▾</span><div><b>🧭 Regras de leitura do resultado</b><small>${regras.length} regras${custom ? '' : ' (padrão)'} · testadas de cima para baixo · o RH pode ajustar no resultado</small></div></div>
     <div class="pfx-bd">${regras.map((r, i) => `<div class="pfx-ln" style="flex-wrap:wrap;gap:10px">
       <span style="display:flex;gap:6px;align-items:center"><input class="form-input" style="width:46px;padding:4px;text-align:center" value="${_bibEsc(r.icone || '')}" ${ro ? 'disabled' : ''} onchange="dvRegraSet(${i},'icone',this.value)"><input class="form-input" style="width:170px;padding:4px 8px" value="${_bibEsc(r.nome)}" ${ro ? 'disabled' : ''} onchange="dvRegraSet(${i},'nome',this.value)">
         <select class="form-input" style="width:auto;padding:4px 6px" ${ro ? 'disabled' : ''} onchange="dvRegraSet(${i},'cor',this.value)">${cores.map(o => `<option value="${o.c}" ${r.cor === o.c ? 'selected' : ''}>${o.n}</option>`).join('')}</select></span>
@@ -7580,24 +7592,127 @@ function _dpPartFiltrar() {
 
 let _dpGravandoParticipantes = false;
 // Grava todos de uma vez (tudo ou nada). O ciclo é fixado no início: fechar a tela não interrompe a gravação.
+/* ══ Avaliação SOB DEMANDA — uma pessoa por vez, iniciada pelo gestor ou pelo RH (modelo com modo = 'sob_demanda') ══
+   Reaproveita o ciclo: cria um ciclo de 1 participante já liberado (RPC dp_iniciar_sob_demanda) e abre o formulário de sempre. */
+const _DP_SD_MOTIVOS = ['Possível promoção Júnior → Pleno', 'Possível promoção Pleno → Sênior', 'Acompanhamento de desempenho'];
+function _dpMeuUid() { try { const t = getSession()?.access_token; return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || null; } catch { return null; } }
+function _dpSnapColab(c) {
+  return { nome: c.nome || '', matricula: c.matricula || '', empresa: c.empresa_atuacao || '', empresa_registro_nome: c.empresa_registro || '',
+    setor: c.setor || '', cargo: c.cargo || '', unidade: c.unidade || '', em_experiencia: !!c.em_experiencia,
+    data_fim_experiencia: c.data_fim_experiencia || null, data_admissao: c.data_admissao || '' };
+}
+function _dpMesesDeCasa(adm) { if (!adm) return null; const a = new Date(adm + 'T00:00:00'), h = new Date(); let m = (h.getFullYear() - a.getFullYear()) * 12 + (h.getMonth() - a.getMonth()); if (h.getDate() < a.getDate()) m--; return Math.max(0, m); }
+function _dpTxtCasa(m) { if (m == null) return ''; if (m < 1) return 'menos de 1 mês de casa'; if (m < 12) return `${m} ${m === 1 ? 'mês' : 'meses'} de casa`; const a = Math.floor(m / 12), r = m % 12; return `${a} ${a === 1 ? 'ano' : 'anos'}${r ? ' e ' + r + (r === 1 ? ' mês' : ' meses') : ''} de casa`; }
+function _dpVersoesSobDemanda() {
+  const out = [];
+  (_dpModelos || []).filter(m => m.modo === 'sob_demanda' && m.ativo !== false).forEach(m => (_dpVersoes[m.id] || []).filter(v => v.em_uso).forEach(v => out.push({ id: v.id, nome: m.nome })));
+  return out;
+}
+// Colaboradores que já tiveram avaliação sob demanda (para o lembrete e a lista)
+async function _dpSdJaAvaliados() {
+  const cs = await sbGet('/rest/v1/dp_ciclos?sob_demanda=eq.true&status=neq.cancelado&select=id') || [];
+  if (!cs.length) return new Set();
+  const ps = await sbGet(`/rest/v1/dp_ciclo_participantes?ciclo_id=in.(${cs.map(c => c.id).join(',')})&select=colaborador_id`) || [];
+  return new Set(ps.map(p => p.colaborador_id));
+}
+let _dpSdCtx = null;
+async function dpAbrirSobDemanda() {
+  if (!_dpModelos.length) await loadDpModelos();
+  const vers = _dpVersoesSobDemanda();
+  if (!vers.length) { toast('Nenhum modelo "sob demanda" publicado. No modelo, escolha "Sob demanda" em "Como este modelo é aplicado".', true); return; }
+  if (!_colaboradores.length) await loadColaboradores();
+  const ehRH = _perfil === 'rh' || _perfil === 'admin';
+  const [equipe, ja, us, gp] = await Promise.all([
+    ehRH ? Promise.resolve(null) : sbRpc('auth_gestor_equipe_ids'),
+    _dpSdJaAvaliados(),
+    ehRH ? sbRpc('fn_get_usuarios_perfil').catch(() => null) : Promise.resolve(null),
+    ehRH ? sbGet('/rest/v1/param_gestor?ativo=eq.true&select=apelido,nome,colaborador_id').catch(() => null) : Promise.resolve(null)
+  ]);
+  const eqSet = equipe ? new Set(equipe.map(x => typeof x === 'object' ? Object.values(x)[0] : x)) : null;
+  const colabs = _colaboradores.filter(c => !c.data_demissao && (!eqSet || eqSet.has(c.id))).sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
+  const gestores = (us || []).filter(u => u.perfil === 'gestor' && u.ativo !== false).sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
+  _dpSdCtx = { colabs, ja, gestores, gp: gp || [], ehRH, motivo: '' };
+  const optC = colabs.map(c => { const m = _dpMesesDeCasa(c.data_admissao); return `<option value="${c.id}">${_bibEsc(c.nome)} · ${_bibEsc(c.cargo || '')}${m != null ? ' · ' + _dpTxtCasa(m) : ''}${ja.has(c.id) ? '' : ' · nunca avaliado'}</option>`; }).join('');
+  const corpo = `<div class="sd-f">
+    <div class="sd-g2"><div><label class="form-label">Modelo *</label><select class="form-input" id="sdVersao">${vers.length > 1 ? '<option value="">— Selecione —</option>' : ''}${vers.map(v => `<option value="${v.id}">${_bibEsc(v.nome)}</option>`).join('')}</select></div>
+    <div><label class="form-label">Colaborador *</label><select class="form-input" id="sdColab" onchange="dpSdColabMudou()"><option value="">— Selecione —</option>${optC}</select><div class="sd-hint" id="sdColabInfo"></div></div></div>
+    <div><label class="form-label">Motivo <span class="sd-opc">(opcional)</span></label><input class="form-input" id="sdMotivo" placeholder="Ex.: está se destacando nas vendas">
+      <div class="sd-chips">${_DP_SD_MOTIVOS.map(m => `<button type="button" class="sd-chip" onclick="dpSdMotivo(this)">${m}</button>`).join('')}</div></div>
+    <div class="sd-g2"><div><label class="form-label">Quem avalia *</label>${ehRH ? `<select class="form-input" id="sdAvaliador"><option value="">— Selecione o gestor —</option>${gestores.map(u => `<option value="${u.user_id}">${_bibEsc(u.nome)}</option>`).join('')}</select>` : `<div class="form-input sd-ro">Você (${_bibEsc(_nomeUsuario)})</div>`}</div>
+    <div><label class="form-label">Concluir até <span class="sd-opc">(opcional)</span></label><input class="form-input" type="date" id="sdPrazo"></div></div>
+    <div class="sd-info">🗓️ Sem período fixo: avalia o desempenho até hoje. O RH e o gestor acompanham juntos.</div></div>`;
+  dpAbrirPainel({ titulo: '🎯 Avaliar um colaborador', sub: 'Avaliação pontual — quando fizer sentido para a evolução da pessoa.', corpo,
+    rodape: `<button class="btn btn-secondary" onclick="dpFecharPainel()">Cancelar</button><button class="btn btn-primary" id="sdBtn" onclick="dpSdIniciar()">Começar avaliação →</button>` });
+}
+function dpSdMotivo(b) {
+  const on = !b.classList.contains('on');
+  document.querySelectorAll('.sd-chip').forEach(x => x.classList.toggle('on', on && x === b));
+  const el = document.getElementById('sdMotivo'); if (on) el.value = b.textContent; else if (el.value === b.textContent) el.value = '';
+}
+function dpSdColabMudou() {
+  const id = Number(document.getElementById('sdColab').value), c = (_dpSdCtx?.colabs || []).find(x => x.id === id);
+  const info = document.getElementById('sdColabInfo'); if (!info) return;
+  if (!c) { info.textContent = ''; return; }
+  const m = _dpMesesDeCasa(c.data_admissao);
+  info.textContent = [c.data_admissao ? 'Admissão ' + formatDate(c.data_admissao) : '', _dpTxtCasa(m), _dpSdCtx.ja.has(c.id) ? 'já teve avaliação' : 'nunca avaliado'].filter(Boolean).join(' · ');
+  // RH: sugere o gestor da equipe do colaborador
+  const sel = document.getElementById('sdAvaliador');
+  if (sel && !sel.value && c.gestor) {
+    const g = _dpSdCtx.gp.find(p => (p.apelido || '').toLowerCase() === c.gestor.toLowerCase());
+    const u = g && _dpSdCtx.gestores.find(x => x.colaborador_id === g.colaborador_id);
+    if (u) sel.value = u.user_id;
+  }
+}
+let _dpSdSalvando = false;
+async function dpSdIniciar() {
+  if (_dpSdSalvando) return;
+  const versaoId = document.getElementById('sdVersao').value, colabId = Number(document.getElementById('sdColab').value);
+  const avaliador = _dpSdCtx.ehRH ? document.getElementById('sdAvaliador').value : _dpMeuUid();
+  if (!versaoId) { toast('Escolha o modelo.', true); return; }
+  if (!colabId) { toast('Escolha o colaborador.', true); return; }
+  if (!avaliador) { toast('Escolha quem avalia.', true); return; }
+  const c = _dpSdCtx.colabs.find(x => x.id === colabId), modelo = _dpVersoesSobDemanda().find(v => v.id === versaoId)?.nome || 'Avaliação';
+  const motivo = document.getElementById('sdMotivo').value.trim(), prazo = document.getElementById('sdPrazo').value || null;
+  const btn = document.getElementById('sdBtn'); _dpSdSalvando = true; btn.disabled = true; btn.textContent = 'Criando…';
+  try {
+    const id = await sbRpc('dp_iniciar_sob_demanda', { p_versao_id: versaoId, p_colaborador_id: colabId, p_avaliador_id: avaliador,
+      p_nome: `🎯 ${c.nome} · ${modelo}`, p_motivo: motivo, p_prazo: prazo, p_snapshot: _dpSnapColab(c) });
+    if (!id) { toast('Não foi possível iniciar: ' + sbErrMsg(), true); return; }
+    dpRegistrarEvento('ciclo_aberto', 'dp_ciclos', id, { nome: `${c.nome} · ${modelo}`, sob_demanda: true, motivo: motivo || null });
+    dpFecharPainel();
+    toast('Avaliação criada. Já pode começar.');
+    if (_perfil === 'gestor') { await gestorDpLoadCiclos(); gestorDpAbrirDrawer(id); }
+    else { await renderCiclos(); dpAbrirDrawerCiclo(id); }
+  } finally { _dpSdSalvando = false; if (btn) { btn.disabled = false; btn.textContent = 'Começar avaliação →'; } }
+}
+// Lembrete gentil (só informação): equipe com 6+ meses de casa nunca avaliada em modelo sob demanda
+async function dpSdLembrete(elId) {
+  const el = document.getElementById(elId); if (!el) return;
+  el.innerHTML = '';
+  try {
+    if (!_dpModelos.length) await loadDpModelos();
+    if (!_dpVersoesSobDemanda().length) return;
+    if (!_colaboradores.length) await loadColaboradores();
+    const [equipe, ja] = await Promise.all([_perfil === 'gestor' ? sbRpc('auth_gestor_equipe_ids') : Promise.resolve(null), _dpSdJaAvaliados()]);
+    if (_perfil === 'gestor' && !equipe) return;
+    const eqSet = equipe ? new Set(equipe.map(x => typeof x === 'object' ? Object.values(x)[0] : x)) : null;
+    const lista = _colaboradores.filter(c => !c.data_demissao && (!eqSet || eqSet.has(c.id)) && !ja.has(c.id) && (_dpMesesDeCasa(c.data_admissao) ?? 0) >= 6);
+    if (!lista.length || !eqSet) return;   // RH: lembrete fica para quando houver escopo por área (evita listar a empresa toda)
+    el.innerHTML = `<div class="sd-lem"><span>💡 ${lista.length} ${lista.length === 1 ? 'pessoa da sua equipe tem' : 'pessoas da sua equipe têm'} 6 meses ou mais de casa e ainda não ${lista.length === 1 ? 'foi avaliada' : 'foram avaliadas'}. É só um lembrete — você decide.</span><button type="button" class="sd-lem-b" onclick="this.parentElement.nextElementSibling.hidden=!this.parentElement.nextElementSibling.hidden">ver quem</button></div><div class="sd-lem-l" hidden>${lista.map(c => `<div><b>${_bibEsc(c.nome)}</b> · ${_bibEsc(c.cargo || '')} · ${_dpTxtCasa(_dpMesesDeCasa(c.data_admissao))}</div>`).join('')}</div>`;
+  } catch (_) {}
+}
+// Modelo: como é aplicado (periódico × sob demanda)
+async function dvModoModelo(modo) {
+  const mid = _dpVersaoAtual?.modelo_id, m = (_dpModelos || []).find(x => x.id === mid); if (!mid) return;
+  if (!await sbPatch(`/rest/v1/dp_modelos?id=eq.${mid}`, { modo })) { toast('Erro ao salvar: ' + sbErrMsg(), true); return; }
+  if (m) m.modo = modo;
+  document.querySelectorAll('#dvModo .dv-modo').forEach(b => b.classList.toggle('on', b.dataset.m === modo));
+  toast(modo === 'sob_demanda' ? 'Modelo sob demanda: gestor e RH iniciam quando fizer sentido.' : 'Modelo periódico: aplicado por ciclo da equipe.');
+}
 async function dpAdicionarColaboradores(colabs, opts = {}) {
   if (_dpGravandoParticipantes || !_dpCicloAtual || !colabs.length) return false;
   const cicloId = _dpCicloAtual.id;
-  const linhas = colabs.map(c => {
-    const snap = {
-      nome:          c.nome          || '',
-      matricula:     c.matricula     || '',
-      empresa:             c.empresa_atuacao || '',
-      empresa_registro_nome: c.empresa_registro || '',
-      setor:         c.setor         || '',
-      cargo:         c.cargo         || '',
-      unidade:       c.unidade       || '',
-      em_experiencia:      !!c.em_experiencia,
-      data_fim_experiencia: c.data_fim_experiencia || null,
-      data_admissao:       c.data_admissao || ''
-    };
-    return { ciclo_id: cicloId, colaborador_id: c.id, snapshot: snap };
-  });
+  const linhas = colabs.map(c => ({ ciclo_id: cicloId, colaborador_id: c.id, snapshot: _dpSnapColab(c) }));
   _dpGravandoParticipantes = true;
   const body = document.getElementById('dpParticipantesBody');
   if (body) body.innerHTML = `<div class="loader"><div class="spinner"></div></div><div style="text-align:center;font-size:12px;color:var(--text-sec)">Gravando ${linhas.length} participante(s)… aguarde.</div>`;
@@ -11058,7 +11173,7 @@ async function gestorDpLoadCiclos() {
     // Queries separadas para evitar INNER JOIN implícito (versao_id NOT NULL)
     // que faz o PostgREST zerar resultados ao cruzar RLS de dp_ciclos + dp_versoes
     const ciclos = await sbGet('/rest/v1/dp_ciclos?status=in.(aberto,em_andamento)&order=criado_em.desc&select=*') || [];
-    if (!ciclos.length) { dpRenderCiclosUnificado([], { containerId:'gestorDpBody', sidebarId:'gestorDpSidebarStats', onClickCiclo: id => gestorDpAbrirDrawer(id) }); return; }
+    if (!ciclos.length) { dpSdLembrete('gdpSdLembrete'); dpRenderCiclosUnificado([], { containerId:'gestorDpBody', sidebarId:'gestorDpSidebarStats', onClickCiclo: id => gestorDpAbrirDrawer(id) }); return; }
 
     const versaoIds = [...new Set(ciclos.map(c => c.versao_id).filter(Boolean))];
     const cicloIds  = ciclos.map(c => c.id);
@@ -11081,6 +11196,7 @@ async function gestorDpLoadCiclos() {
       dp_ciclo_participantes: partMap[c.id] || []
     }));
     _gdpCiclosCarregados = enriquecidos;
+    dpSdLembrete('gdpSdLembrete');
     dpRenderCiclosUnificado(enriquecidos, {
       containerId:     'gestorDpBody',
       sidebarId:       'gestorDpSidebarStats',
