@@ -3349,3 +3349,7 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 ## 28/12/2026 — Alerta "recomendado" como padrão
 - Estados do motivo: `_dpMotEstado(meta, v, exige)` → 'req' (modelo exige + abaixo), 'rec' (abaixo, sem exigência — alerta âmbar suave "recomendado… ajuda muito na conversa de feedback", não bloqueia), '' (normal). Rótulo único `_dpMotRot(meta, est)`; usado no formulário, em `_dpMotAtualizar` e na prévia (`dvPrevOp`).
 - **Decisão da Dani**: padrão = só alerta. `exigir_motivo` = false em todas as versões (Vendas foi ligado e desligado a pedido). A chave continua disponível no modelo.
+
+## 28/12/2026 — Fix "Verificar e publicar" (Pendências vazio)
+- RPC `dp_validar_versao` devolve `{ erros: [], valida: true }`; o front lia `data.valido` → sempre "Pendências:" sem itens. Helper `_dpValidaOk(d)` (aceita `valida`/`valido`/erros vazio; falso se `erro`/`message`) usado em `verificarEPublicar` e `publicarVersaoDirecto`. Regras de validação inalteradas.
+- Modelo Vendas (63d2823a…) validado no banco: válido. Próximo passo da Dani: publicar, criar ciclo TESTE com 1 colaborador, testar fluxo completo; depois pedir limpeza dos dados de teste (ciclo/avaliação/observações) — só com aprovação.
