@@ -5839,10 +5839,10 @@ function dvRenderPreview() {
         } else {
           inputHtml = `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">` +
             opcoes.map(op =>
-              `<label class="dv-prev-op" onclick="dvPrevOp(this)" style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;padding:7px 12px;border:1.5px solid var(--border);border-radius:8px;background:var(--bg)">
-                <input type="radio" style="display:none"> ${op.label ?? op.rotulo ?? ''}${op.valor_numerico != null ? ` <span style="font-size:11px;opacity:0.75">(${op.valor_numerico})</span>` : ''}
+              `<label class="dv-prev-op" data-v="${op.valor_numerico ?? ''}" data-meta="${c.meta ?? ''}" onclick="dvPrevOp(this)" style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;padding:7px 12px;border:1.5px solid var(--border);border-radius:8px;background:var(--bg)">
+                ${op.label ?? op.rotulo ?? ''}${op.valor_numerico != null ? ` <span style="font-size:11px;opacity:0.75">(${op.valor_numerico})</span>` : ''}
               </label>`).join('') +
-          `</div>`;
+          `</div>` + _dvPrevMotHtml();
         }
       } else if (tipo === 'numerico' || tipo === 'numerico_com_meta') {
         const ph = (tipo === 'numerico_com_meta' && c.nota_min != null) ? `${c.nota_min} – ${c.nota_max}` : 'Valor numérico';
@@ -5903,7 +5903,19 @@ function dvRenderPreview() {
   el.querySelectorAll('.dv-preview-escala-opt input, .dv-preview-num, .dv-preview-textarea, .dv-preview-form input, .dv-preview-form textarea').forEach(x => { x.style.pointerEvents = 'auto'; x.removeAttribute('disabled'); });
 }
 
-function dvPrevOp(l) { l.parentElement.querySelectorAll('.dv-prev-op').forEach(x => x.classList.toggle('on', x === l)); }
+/* Prévia: clicar de novo desmarca; motivo simula a regra "exigir motivo abaixo do esperado" do modelo */
+function dvPrevOp(l) {
+  const on = !l.classList.contains('on');
+  l.parentElement.querySelectorAll('.dv-prev-op').forEach(x => x.classList.toggle('on', on && x === l));
+  const m = l.parentElement.nextElementSibling; if (!m || !m.classList.contains('aval-mot')) return;
+  const v = parseFloat(l.dataset.v), meta = parseFloat(l.dataset.meta);
+  const ob = on && !!_dpVersaoAtual?.exigir_motivo && !isNaN(v) && !isNaN(meta) && v < meta;
+  m.classList.toggle('req', ob); if (ob) m.classList.add('open');
+  const lb = m.querySelector('.aval-mot-lb'); if (lb) lb.innerHTML = ob ? `💬 Motivo da nota · <b>obrigatório: nota abaixo do esperado (${_fmtN(meta)})</b>` : '💬 Motivo da nota <span>· só o RH, o gestor e a diretoria veem</span>';
+}
+function _dvPrevMotHtml() {
+  return `<div class="aval-mot"><button type="button" class="aval-mot-lk" onclick="this.parentElement.classList.add('open');this.parentElement.querySelector('textarea').focus()">💬 Anotar motivo</button><div class="aval-mot-box"><div class="aval-mot-lb">💬 Motivo da nota <span>· só o RH, o gestor e a diretoria veem</span></div><textarea class="aval-mot-ta" rows="2" placeholder="O que levou a essa nota? Ajuda a lembrar na conversa de feedback."></textarea></div></div>`;
+}
 function dvPrevBin(b) { const on = !b.classList.contains('active'); b.parentElement.querySelectorAll('.aval-btn-bin').forEach(x => x.classList.remove('active')); if (on) b.classList.add('active'); }
 function _dvBuildCritCard(c, readonly, RESP_OPTS, showPeso) {
   const crit      = _dpCriterios.find(x => x.id === c.criterio_id);
