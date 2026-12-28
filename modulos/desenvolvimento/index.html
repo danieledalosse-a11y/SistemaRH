@@ -1355,6 +1355,7 @@
   .aval-mot-ta { width:100%; border:1px solid var(--border); border-radius:8px; padding:8px 10px; font:13px inherit; font-family:inherit; resize:vertical; min-height:52px; background:var(--surface,#fff); }
   .aval-mot-ta:focus { outline:none; border-color:var(--accent); }
   .aval-mot.req .aval-mot-ta { border-color:#F79009; background:#FFFCF5; } .aval-mot.req .aval-mot-lb { color:#B54708; }
+  .aval-mot.rec .aval-mot-ta { border-color:#FEC84B; background:#FFFDF7; } .aval-mot.rec .aval-mot-lb { color:#B54708; } .aval-mot.rec .aval-mot-lb b { font-weight:600; }
   .aval-obs-input {
     flex-shrink: 0; width: 200px; padding: 5px 8px;
     border: 1px solid var(--border-light); border-radius: 7px;
@@ -5908,10 +5909,9 @@ function dvPrevOp(l) {
   const on = !l.classList.contains('on');
   l.parentElement.querySelectorAll('.dv-prev-op').forEach(x => x.classList.toggle('on', on && x === l));
   const m = l.parentElement.nextElementSibling; if (!m || !m.classList.contains('aval-mot')) return;
-  const v = parseFloat(l.dataset.v), meta = parseFloat(l.dataset.meta);
-  const ob = on && !!_dpVersaoAtual?.exigir_motivo && !isNaN(v) && !isNaN(meta) && v < meta;
-  m.classList.toggle('req', ob); if (ob) m.classList.add('open');
-  const lb = m.querySelector('.aval-mot-lb'); if (lb) lb.innerHTML = ob ? `💬 Motivo da nota · <b>obrigatório: nota abaixo do esperado (${_fmtN(meta)})</b>` : '💬 Motivo da nota <span>· só o RH, o gestor e a diretoria veem</span>';
+  const est = on ? _dpMotEstado(l.dataset.meta, l.dataset.v, !!_dpVersaoAtual?.exigir_motivo) : '';
+  m.classList.toggle('req', est === 'req'); m.classList.toggle('rec', est === 'rec'); if (est) m.classList.add('open');
+  const lb = m.querySelector('.aval-mot-lb'); if (lb) lb.innerHTML = _dpMotRot(l.dataset.meta, est);
 }
 function _dvPrevMotHtml() {
   return `<div class="aval-mot"><button type="button" class="aval-mot-lk" onclick="this.parentElement.classList.add('open');this.parentElement.querySelector('textarea').focus()">💬 Anotar motivo</button><div class="aval-mot-box"><div class="aval-mot-lb">💬 Motivo da nota <span>· só o RH, o gestor e a diretoria veem</span></div><textarea class="aval-mot-ta" rows="2" placeholder="O que levou a essa nota? Ajuda a lembrar na conversa de feedback."></textarea></div></div>`;
@@ -9357,22 +9357,24 @@ function _dpValorResp(vc) {
   const r = _dpRespostasAtual.find(x => x.versao_criterio_id === vc.id);
   return r ? (r.snapshot_opcao_valor_num ?? r.valor_numerico_livre ?? null) : null;
 }
-function _dpMotObrig(vc, v) { return _dpExigirMotivo && vc.meta != null && v != null && Number(v) < Number(vc.meta); }
+function _dpMotAbaixo(meta, v) { return meta != null && meta !== '' && v != null && v !== '' && !isNaN(v) && Number(v) < Number(meta); }
+function _dpMotObrig(vc, v) { return _dpExigirMotivo && _dpMotAbaixo(vc.meta, v); }
+function _dpMotEstado(meta, v, exige) { return _dpMotAbaixo(meta, v) ? (exige ? 'req' : 'rec') : ''; }
+function _dpMotRot(meta, est) { return est === 'req' ? `💬 Motivo da nota · <b>obrigatório: nota abaixo do esperado (${_fmtN(meta)})</b>` : est === 'rec' ? `💬 Motivo da nota · <b>recomendado: nota abaixo do esperado (${_fmtN(meta)})</b> — explicar ajuda muito na conversa de feedback` : '💬 Motivo da nota <span>· só o RH, o gestor e a diretoria veem</span>'; }
 function _dpMotHtml(vc, resp) {
   const obs = resp ? (resp.observacao || '') : '';
-  const v = resp ? (resp.snapshot_opcao_valor_num ?? resp.valor_numerico_livre ?? null) : null, ob = _dpMotObrig(vc, v);
-  return `<div class="aval-mot${obs || ob ? ' open' : ''}${ob ? ' req' : ''}" id="mot_${vc.id}">
+  const v = resp ? (resp.snapshot_opcao_valor_num ?? resp.valor_numerico_livre ?? null) : null, est = _dpMotEstado(vc.meta, v, _dpExigirMotivo);
+  return `<div class="aval-mot${obs || est ? ' open' : ''}${est ? ' ' + est : ''}" id="mot_${vc.id}">
     <button type="button" class="aval-mot-lk" onclick="dpMotAbrir('${vc.id}')">💬 Anotar motivo</button>
-    <div class="aval-mot-box"><div class="aval-mot-lb" id="motlb_${vc.id}">${_dpMotRotulo(vc, ob)}</div>
+    <div class="aval-mot-box"><div class="aval-mot-lb" id="motlb_${vc.id}">${_dpMotRot(vc.meta, est)}</div>
     <textarea id="obs_${vc.id}" class="aval-mot-ta" rows="2" placeholder="O que levou a essa nota? Ajuda a lembrar na conversa de feedback.">${_bibEsc(obs)}</textarea></div></div>`;
 }
-function _dpMotRotulo(vc, ob) { return ob ? `💬 Motivo da nota · <b>obrigatório: nota abaixo do esperado (${_fmtN(vc.meta)})</b>` : '💬 Motivo da nota <span>· só o RH, o gestor e a diretoria veem</span>'; }
 function dpMotAbrir(id) { const m = document.getElementById('mot_' + id); if (!m) return; m.classList.add('open'); m.querySelector('textarea')?.focus(); }
 function _dpMotAtualizar(id) {
   const vc = _dpVersaoCritsParaForm.find(x => x.id === id), m = document.getElementById('mot_' + id); if (!vc || !m) return;
-  const ob = _dpMotObrig(vc, _dpValorResp(vc));
-  m.classList.toggle('req', ob); if (ob) m.classList.add('open');
-  const lb = document.getElementById('motlb_' + id); if (lb) lb.innerHTML = _dpMotRotulo(vc, ob);
+  const est = _dpMotEstado(vc.meta, _dpValorResp(vc), _dpExigirMotivo);
+  m.classList.toggle('req', est === 'req'); m.classList.toggle('rec', est === 'rec'); if (est) m.classList.add('open');
+  const lb = document.getElementById('motlb_' + id); if (lb) lb.innerHTML = _dpMotRot(vc.meta, est);
 }
 // perguntas abaixo do esperado ainda sem motivo (só quando o modelo exige)
 function _dpMotivosFaltando() {
