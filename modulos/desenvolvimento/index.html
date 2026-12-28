@@ -1348,6 +1348,13 @@
   }
   .aval-btn-bin--sim.active { background: var(--green); color: #fff; border-color: var(--green); }
   .aval-btn-bin--nao.active { background: var(--red);   color: #fff; border-color: var(--red); }
+  .aval-mot { flex-basis:100%; width:100%; margin-top:8px; }
+  .aval-mot-lk { background:none; border:0; padding:0; color:var(--accent); font:600 12.5px inherit; font-family:inherit; cursor:pointer; }
+  .aval-mot-box { display:none; } .aval-mot.open .aval-mot-box { display:block; } .aval-mot.open .aval-mot-lk { display:none; }
+  .aval-mot-lb { font-size:11.5px; color:var(--text-sec); margin-bottom:4px; } .aval-mot-lb span { color:var(--text-ter); }
+  .aval-mot-ta { width:100%; border:1px solid var(--border); border-radius:8px; padding:8px 10px; font:13px inherit; font-family:inherit; resize:vertical; min-height:52px; background:var(--surface,#fff); }
+  .aval-mot-ta:focus { outline:none; border-color:var(--accent); }
+  .aval-mot.req .aval-mot-ta { border-color:#F79009; background:#FFFCF5; } .aval-mot.req .aval-mot-lb { color:#B54708; }
   .aval-obs-input {
     flex-shrink: 0; width: 200px; padding: 5px 8px;
     border: 1px solid var(--border-light); border-radius: 7px;
@@ -1593,6 +1600,9 @@
 .rs-tabs{display:flex;gap:8px;margin:0 0 14px}
 .rs{display:flex;flex-direction:column;gap:14px}.rs-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .rs-kpi{display:flex;align-items:center;gap:14px}.rs-sub{font-size:11px;color:var(--text-ter)}
+.dv-sw { position:relative; display:inline-block; width:38px; height:22px; flex-shrink:0; } .dv-sw input { opacity:0; width:0; height:0; } .dv-sw span { position:absolute; inset:0; background:#D0D5DD; border-radius:99px; cursor:pointer; transition:.15s; } .dv-sw span:after { content:''; position:absolute; left:3px; top:3px; width:16px; height:16px; border-radius:50%; background:#fff; transition:.15s; } .dv-sw input:checked + span { background:var(--accent); } .dv-sw input:checked + span:after { transform:translateX(16px); } .dv-sw input:disabled + span { opacity:.5; cursor:default; }
+.rs-ob { border:0; background:#EFF6FF; border-radius:8px; width:28px; height:28px; cursor:pointer; font-size:13px; margin-left:6px; flex-shrink:0; }
+.rs-notas { margin:2px 0 10px; background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:10px 12px; font-size:12.5px; color:var(--text-sec); line-height:1.5; } .rs-notas div { padding:3px 0; } .rs-notas b { color:var(--text); }
 .rs-tz { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:18px 0 2px; padding-top:16px; border-top:1px solid var(--border-light); }
 .rs-tz > b { font-size:14.5px; margin-right:4px; } .rs-tp { background:#EFF6FF; color:#1D4ED8; border-radius:99px; padding:3px 10px; font-size:12.5px; } .rs-tp.g { background:#F1F5F9; color:#475569; }
 .rs-tab { color:#B54708; font-size:12.5px; font-weight:500; } .rs-tok { color:#027A48; font-size:12.5px; font-weight:500; }
@@ -5117,19 +5127,20 @@ async function _dpResCarregar(aval, versao) {
   const [crits, blocos, resps, resArr, pdis, devs] = await Promise.all([
     sbGet(`/rest/v1/dp_versao_criterios?versao_id=eq.${versao.id}&select=id,bloco_id,competencia_id,meta,peso,criterio_nome_snapshot,contribui_calculo&order=ordem.asc`),
     sbGet(`/rest/v1/dp_versao_blocos?versao_id=eq.${versao.id}&select=id,nome,peso,ordem&order=ordem.asc`),
-    sbGet(`/rest/v1/dp_respostas?avaliacao_id=eq.${aval.id}&select=versao_criterio_id,snapshot_opcao_valor_num,valor_numerico_livre`),
+    sbGet(`/rest/v1/dp_respostas?avaliacao_id=eq.${aval.id}&select=versao_criterio_id,snapshot_opcao_valor_num,valor_numerico_livre,snapshot_opcao_label,observacao`),
     sbGet(`/rest/v1/dp_resultados?avaliacao_id=eq.${aval.id}&select=*`),
     sbGet(`/rest/v1/pdi_planos?avaliacao_id=eq.${aval.id}&select=id,status`),
     sbGet(`/rest/v1/dev_historico?avaliacao_id=eq.${aval.id}&tipo=eq.devolutiva_avaliacao&select=id,data,descricao,created_by&order=data.desc`),
   ]);
   if (!_dpCompetencias) await loadDpFamilias();
-  const val = {}; (resps || []).forEach(r => { const v = r.snapshot_opcao_valor_num ?? r.valor_numerico_livre; if (v != null) val[r.versao_criterio_id] = Number(v); });
+  const val = {}, obsMap = {}; (resps || []).forEach(r => { const v = r.snapshot_opcao_valor_num ?? r.valor_numerico_livre; if (v != null) val[r.versao_criterio_id] = Number(v); if ((r.observacao || '').trim()) obsMap[r.versao_criterio_id] = { obs: r.observacao.trim(), lab: r.snapshot_opcao_label, v }; });
   const partes = (blocos || []).map(b => {
     const mapa = {}, ordem = [];
     (crits || []).filter(c => c.bloco_id === b.id && c.contribui_calculo !== false).forEach(c => {
       const k = c.competencia_id || c.id;
       if (!mapa[k]) { mapa[k] = { nome: c.competencia_id ? (((_dpCompetencias || []).find(x => x.id === c.competencia_id) || {}).nome || c.criterio_nome_snapshot || 'Competência') : (c.criterio_nome_snapshot || 'Critério'), meta: c.meta == null ? null : Number(c.meta), peso: Number(c.peso) || 1, vs: [], parte: b.nome }; ordem.push(mapa[k]); }
       if (val[c.id] != null) mapa[k].vs.push(val[c.id]);
+      if (obsMap[c.id]) (mapa[k].notas || (mapa[k].notas = [])).push({ q: c.criterio_nome_snapshot || '', ...obsMap[c.id] });
     });
     const comps = ordem.map(x => ({ ...x, v: x.vs.length ? x.vs.reduce((a, y) => a + y, 0) / x.vs.length : null }));
     const cv = comps.filter(x => x.v != null), sp = cv.reduce((t, x) => t + x.peso, 0);
@@ -5178,7 +5189,7 @@ function _dpBarra(x) {
   const neg = x.meta != null && x.v != null && x.v < x.meta, d = x.meta != null && x.v != null ? x.v - x.meta : null;
   return `<div class="rs-br"><div class="rs-bn">${_bibEsc(x.nome)}<small>${_bibEsc(x.parte)}</small></div>
     <div class="rs-bt">${x.v != null ? `<i class="rs-bf${neg ? ' neg' : ''}" style="width:${x.v / 5 * 100}%"><b>Nota ${_fmt1(x.v)}</b></i>` : '<span class="rs-sem">sem resposta</span>'}${x.meta != null ? `<i class="rs-bm" style="left:${x.meta / 5 * 100}%"><em>Esperado ${_fmtN(x.meta)}</em></i>` : ''}</div>
-    <span class="rs-bd${neg ? ' neg' : ''}">${d == null ? '' : (d >= 0 ? '+' : '') + _fmt1(d)}</span></div>`;
+    <span class="rs-bd${neg ? ' neg' : ''}">${d == null ? '' : (d >= 0 ? '+' : '') + _fmt1(d)}</span>${x.notas ? `<button type="button" class="rs-ob" title="Ver os motivos anotados pelo gestor" onclick="const n=this.closest('.rs-br').nextElementSibling;n.hidden=!n.hidden">💬</button>` : ''}</div>${x.notas ? `<div class="rs-notas" hidden>${x.notas.map(n => `<div><b>${_bibEsc(n.q)}</b>${n.lab ? ` — ${_bibEsc(n.lab)}${n.v != null ? ' (' + _fmtN(n.v) + ')' : ''}` : ''}: ${_bibEsc(n.obs)}</div>`).join('')}</div>` : ''}`;
 }
 /* Gráfico de teia (radar): eixos = competências; área = nota (etiqueta em cada ponto), tracejado = esperado */
 function _dpTeia(comps, cor, W = 620, H = 430) {
@@ -5375,12 +5386,18 @@ async function dpResRegistrarDevolutiva(btn) {
 }
 
 // ── Regras de leitura no modelo (construtor por_competencia) ──
+async function dvExigirMotivo(el) {
+  if (!_dpVersaoAtual) return;
+  if (!await sbPatch(`/rest/v1/dp_versoes?id=eq.${_dpVersaoAtual.id}`, { exigir_motivo: el.checked })) { el.checked = !el.checked; toast('Erro ao salvar: ' + sbErrMsg(), true); return; }
+  _dpVersaoAtual.exigir_motivo = el.checked; toast(el.checked ? 'Motivo passa a ser obrigatório nas notas abaixo do esperado.' : 'Motivo deixa de ser obrigatório.');
+}
 function _dvRegrasHtml(ro) {
   const regras = _dpRegras(_dpVersaoAtual);
   const custom = Array.isArray(_dpVersaoAtual?.regras_leitura) && _dpVersaoAtual.regras_leitura.length;
   const num = (i, k, v) => `<input class="form-input" type="number" min="0" step="${k === 'nota_min' ? '0.1' : '1'}" style="width:62px;padding:4px 6px;text-align:center" value="${v == null ? '' : v}" placeholder="—" ${ro ? 'disabled' : ''} onchange="dvRegraSet(${i},'${k}',this.value)">`;
   const cores = Object.keys(_DP_COR).map(c => ({ c, n: { green: 'Verde', blue: 'Azul', amber: 'Âmbar', red: 'Vermelho', purple: 'Roxo' }[c] }));
-  return `<section class="pfx-pt fech" id="dvRegras"><div class="pfx-ph" onclick="pfToggleParte(this)"><span class="chev">▾</span><div><b>🧭 Regras de leitura do resultado</b><small>${regras.length} regras${custom ? '' : ' (padrão)'} · testadas de cima para baixo · o RH pode ajustar no resultado</small></div></div>
+  const motivo = `<section class="pfx-pt" id="dvMotivo"><div class="pfx-ph" style="cursor:default"><div style="flex:1"><b>💬 Exigir motivo quando a nota ficar abaixo do esperado</b><small>O gestor só conclui a avaliação depois de explicar as notas abaixo da meta.</small></div><label class="dv-sw"><input type="checkbox" ${_dpVersaoAtual?.exigir_motivo ? 'checked' : ''} ${ro ? 'disabled' : ''} onchange="dvExigirMotivo(this)"><span></span></label></div></section>`;
+  return motivo + `<section class="pfx-pt fech" id="dvRegras"><div class="pfx-ph" onclick="pfToggleParte(this)"><span class="chev">▾</span><div><b>🧭 Regras de leitura do resultado</b><small>${regras.length} regras${custom ? '' : ' (padrão)'} · testadas de cima para baixo · o RH pode ajustar no resultado</small></div></div>
     <div class="pfx-bd">${regras.map((r, i) => `<div class="pfx-ln" style="flex-wrap:wrap;gap:10px">
       <span style="display:flex;gap:6px;align-items:center"><input class="form-input" style="width:46px;padding:4px;text-align:center" value="${_bibEsc(r.icone || '')}" ${ro ? 'disabled' : ''} onchange="dvRegraSet(${i},'icone',this.value)"><input class="form-input" style="width:170px;padding:4px 8px" value="${_bibEsc(r.nome)}" ${ro ? 'disabled' : ''} onchange="dvRegraSet(${i},'nome',this.value)">
         <select class="form-input" style="width:auto;padding:4px 6px" ${ro ? 'disabled' : ''} onchange="dvRegraSet(${i},'cor',this.value)">${cores.map(o => `<option value="${o.c}" ${r.cor === o.c ? 'selected' : ''}>${o.n}</option>`).join('')}</select></span>
@@ -9086,13 +9103,14 @@ function _dpCarregarVersaoForm(versaoId) {
       criterioIds.length ? _dpGetEstrito(`/rest/v1/dp_criterios?id=in.(${criterioIds.join(',')})&select=id,nome,descricao,referencia,tipo`) : Promise.resolve([]),
       escalaIds.length   ? _dpGetEstrito(`/rest/v1/dp_escalas?id=in.(${escalaIds.join(',')})&select=id,nome`) : Promise.resolve([]),
       escalaIds.length   ? _dpGetEstrito(`/rest/v1/dp_escala_opcoes?escala_id=in.(${escalaIds.join(',')})&select=*&order=ordem.asc`) : Promise.resolve([]),
-      _dpGetEstrito(`/rest/v1/dp_versoes?id=eq.${versaoId}&select=modelo_id`)
+      _dpGetEstrito(`/rest/v1/dp_versoes?id=eq.${versaoId}&select=modelo_id,exigir_motivo`)
     ]);
     const criterioMap = Object.fromEntries((criteriosData||[]).map(c => [c.id, c]));
     const escalaMap   = Object.fromEntries((escalasData||[]).map(e => [e.id, { ...e, dp_escala_opcoes: (opcoesData||[]).filter(o => o.escala_id === e.id) }]));
     return {
       versaoCrits: (vc||[]).map(c => ({ ...c, dp_criterios: criterioMap[c.criterio_id] || null, dp_escalas: c.escala_id ? (escalaMap[c.escala_id] || null) : null })),
-      modeloId: versaoData?.[0]?.modelo_id
+      modeloId: versaoData?.[0]?.modelo_id,
+      exigirMotivo: !!versaoData?.[0]?.exigir_motivo
     };
   })();
   _dpFormCache[versaoId] = p;
@@ -9130,6 +9148,7 @@ function _dpExibirForm(d, navList) {
   _dpFormNavIdx          = navList.indexOf(part.id);
   _dpAvaliacaoAtual      = aval;
   _dpVersaoCritsParaForm = d.versaoCrits;
+  _dpExigirMotivo        = !!d.exigirMotivo;
   _dpRespostasAtual      = d.respostas;
   _dpHistoricoCriterios  = {};   // histórico é carregado em background — não bloqueia a abertura
   _dpHistResultado       = null;
@@ -9318,11 +9337,41 @@ function _dpAtualizarNavBtns() {
 function _dpRespPreenchida(r) {
   return r.resposta_texto != null || r.escala_opcao_id != null || r.valor_numerico_livre != null || !!(r.observacao || '').trim();
 }
+/* Motivo da nota (observação) nas perguntas de escala/numéricas — grava em dp_respostas.observacao (mesmo campo do CD) */
+let _dpExigirMotivo = false;
+function _dpValorResp(vc) {
+  const ck = document.querySelector(`input[name="resp_${vc.id}"]:checked`);
+  if (ck) { const op = ((vc.dp_escalas || {}).dp_escala_opcoes || []).find(o => o.id === ck.value); return op && op.valor_numerico != null ? Number(op.valor_numerico) : null; }
+  const r = _dpRespostasAtual.find(x => x.versao_criterio_id === vc.id);
+  return r ? (r.snapshot_opcao_valor_num ?? r.valor_numerico_livre ?? null) : null;
+}
+function _dpMotObrig(vc, v) { return _dpExigirMotivo && vc.meta != null && v != null && Number(v) < Number(vc.meta); }
+function _dpMotHtml(vc, resp) {
+  const obs = resp ? (resp.observacao || '') : '';
+  const v = resp ? (resp.snapshot_opcao_valor_num ?? resp.valor_numerico_livre ?? null) : null, ob = _dpMotObrig(vc, v);
+  return `<div class="aval-mot${obs || ob ? ' open' : ''}${ob ? ' req' : ''}" id="mot_${vc.id}">
+    <button type="button" class="aval-mot-lk" onclick="dpMotAbrir('${vc.id}')">💬 Anotar motivo</button>
+    <div class="aval-mot-box"><div class="aval-mot-lb" id="motlb_${vc.id}">${_dpMotRotulo(vc, ob)}</div>
+    <textarea id="obs_${vc.id}" class="aval-mot-ta" rows="2" placeholder="O que levou a essa nota? Ajuda a lembrar na conversa de feedback.">${_bibEsc(obs)}</textarea></div></div>`;
+}
+function _dpMotRotulo(vc, ob) { return ob ? `💬 Motivo da nota · <b>obrigatório: nota abaixo do esperado (${_fmtN(vc.meta)})</b>` : '💬 Motivo da nota <span>· só o RH, o gestor e a diretoria veem</span>'; }
+function dpMotAbrir(id) { const m = document.getElementById('mot_' + id); if (!m) return; m.classList.add('open'); m.querySelector('textarea')?.focus(); }
+function _dpMotAtualizar(id) {
+  const vc = _dpVersaoCritsParaForm.find(x => x.id === id), m = document.getElementById('mot_' + id); if (!vc || !m) return;
+  const ob = _dpMotObrig(vc, _dpValorResp(vc));
+  m.classList.toggle('req', ob); if (ob) m.classList.add('open');
+  const lb = document.getElementById('motlb_' + id); if (lb) lb.innerHTML = _dpMotRotulo(vc, ob);
+}
+// perguntas abaixo do esperado ainda sem motivo (só quando o modelo exige)
+function _dpMotivosFaltando() {
+  if (!_dpExigirMotivo) return [];
+  return _dpVersaoCritsParaForm.filter(vc => { const r = _dpRespostasAtual.find(x => x.versao_criterio_id === vc.id); const v = r ? (r.snapshot_opcao_valor_num ?? r.valor_numerico_livre ?? null) : null; return _dpMotObrig(vc, v) && !((r && r.observacao) || '').trim(); });
+}
 // Status pelo que está gravado: nada preenchido → nao_iniciada; tudo respondido → respondida; senão em_andamento
 function _dpStatusPelasRespostas() {
   const totalCrits  = _dpVersaoCritsParaForm.length;
   const respondidos = _dpRespostasAtual.filter(r => r.resposta_texto != null || r.escala_opcao_id != null || r.valor_numerico_livre != null).length;
-  if (totalCrits > 0 && respondidos >= totalCrits) return 'respondida';
+  if (totalCrits > 0 && respondidos >= totalCrits && !_dpMotivosFaltando().length) return 'respondida';
   return _dpRespostasAtual.some(_dpRespPreenchida) ? 'em_andamento' : 'nao_iniciada';
 }
 
@@ -9599,6 +9648,7 @@ function dpRenderFormAvaliacao() {
     }
 
     // Histórico: placeholder vazio — preenchido em background por _dpAtualizarChipsHistorico()
+    if (tipo === 'escala' || tipo === 'numerico' || tipo === 'numerico_com_meta') inputHtml += _dpMotHtml(vc, resp);
     const _comp     = !!vc.competencia_id;
     const hasInfo   = !_comp && !!(crit.descricao || crit.referencia);
     const infoBtn   = hasInfo ? `<div class="aval-info-wrap">
@@ -9720,6 +9770,7 @@ function dpAvalRadioClick(input) {
 }
 
 function dpAvalRadioChange(input) {
+  _dpMotAtualizar(String(input.name || '').replace(/^resp_/, ''));
   // Atualiza estilo visual dos labels de radio
   const name = input.name;
   document.querySelectorAll(`input[name="${name}"]`).forEach(r => {
@@ -9840,7 +9891,8 @@ async function salvarAvaliacao(status) {
     Object.assign(_dpAvaliacaoAtual, patchAval);
     const avalIdx = _dpAvaliacoes.findIndex(a => a.id === avalId);
     if (avalIdx >= 0) Object.assign(_dpAvaliacoes[avalIdx], patchAval);
-    toast(statusEfetivo === 'concluida' ? 'Avaliação concluída.' : 'Avaliação salva.');
+    const _falta = _dpMotivosFaltando().length;
+    toast(statusEfetivo === 'concluida' ? 'Avaliação concluída.' : (_falta ? `Avaliação salva. Falta explicar o motivo de ${_falta} ${_falta === 1 ? 'nota abaixo' : 'notas abaixo'} do esperado para poder concluir.` : 'Avaliação salva.'), !!_falta && statusEfetivo !== 'concluida');
     // ── 6. Registro de evento (fire-and-forget) ─
     if (statusEfetivo === 'concluida') {
       const partSnap = (_dpParticipantes.find(p => p.id === _dpAvaliacaoAtual.participante_id) || {}).snapshot || {};
@@ -11713,6 +11765,20 @@ async function trAbrirPerfil(matricula, nome, colaboradorId) {
         _trSnapshotFullMap[row.avaliacao_id] = snap;
         const comObs = snap.filter(c => c.observacao && c.observacao.trim() !== '');
         if (comObs.length) _trSnapshotCriteriosMap[row.avaliacao_id] = comObs;
+      }
+    } catch(_) {}
+    // Demais avaliações (sem snapshot de bônus — ex.: por competência): observações direto das respostas
+    try {
+      const semSnap = avalIds.filter(id => !_trSnapshotFullMap[id]);
+      if (semSnap.length) {
+        const rs = await sbGet(`/rest/v1/dp_respostas?avaliacao_id=in.(${semSnap.join(',')})&observacao=not.is.null&select=avaliacao_id,versao_criterio_id,observacao`) || [];
+        const vcIds = [...new Set(rs.filter(r => (r.observacao || '').trim()).map(r => r.versao_criterio_id))];
+        if (vcIds.length) {
+          const vcs = await sbGet(`/rest/v1/dp_versao_criterios?id=in.(${vcIds.join(',')})&select=id,criterio_nome_snapshot,competencia_id`) || [];
+          if (!_dpCompetencias && vcs.some(v => v.competencia_id)) await loadDpFamilias();
+          const nomeVc = Object.fromEntries(vcs.map(v => [v.id, v.competencia_id ? (((_dpCompetencias || []).find(k => k.id === v.competencia_id) || {}).nome || v.criterio_nome_snapshot) : v.criterio_nome_snapshot]));
+          rs.filter(r => (r.observacao || '').trim()).forEach(r => (_trSnapshotCriteriosMap[r.avaliacao_id] || (_trSnapshotCriteriosMap[r.avaliacao_id] = [])).push({ nome: nomeVc[r.versao_criterio_id] || '—', observacao: r.observacao.trim() }));
+        }
       }
     } catch(_) {}
   }
