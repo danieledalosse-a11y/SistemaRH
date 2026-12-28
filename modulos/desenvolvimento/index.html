@@ -5249,53 +5249,91 @@ function _dpResRender() {
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px"><label class="rs-sub" style="font-size:12px">Data <input type="date" class="form-input" id="rsDevData" value="${new Date().toISOString().slice(0, 10)}" style="width:auto;display:inline-block"></label><span style="flex:1"></span><button type="button" class="btn btn-primary btn-sm" onclick="dpResRegistrarDevolutiva(this)">Registrar devolutiva</button></div>` : ''}</div>
   </div>`;
 }
-/* Relatório de devolutiva (A4) — só leitura, abre em nova aba pronto para imprimir/salvar PDF */
-async function dpResRelatorio() {
+/* Teia do relatório (traço fino, nota abaixo do nome, âmbar se abaixo do esperado) */
+function _dpTeiaRel(comps, W = 400, H = 310) {
+  const n = comps.length; if (n < 3) return '';
+  const cx = W / 2, cy = H / 2 + 2, R = Math.min(W, H) * 0.29, f = z => z.toFixed(1);
+  const ang = i => -Math.PI / 2 + 2 * Math.PI * i / n, pt = (i, v) => [cx + Math.cos(ang(i)) * R * v / 5, cy + Math.sin(ang(i)) * R * v / 5];
+  const P = g => comps.map((x, i) => pt(i, g(x)).map(f).join(',')).join(' ');
+  const neg = x => x.meta != null && x.v != null && x.v < x.meta;
+  let h = [1, 2, 3, 4, 5].map(v => `<polygon points="${comps.map((_, i) => pt(i, v).map(f).join(',')).join(' ')}" fill="${v === 5 ? '#F8FAFF' : 'none'}" stroke="#E3E8F2" stroke-width=".9"/>`).join('')
+    + comps.map((_, i) => { const [x, y] = pt(i, 5); return `<line x1="${cx}" y1="${cy}" x2="${f(x)}" y2="${f(y)}" stroke="#EDF1F7"/>`; }).join('');
+  if (comps.some(x => x.meta != null)) h += `<polygon points="${P(x => x.meta ?? 0)}" fill="none" stroke="#94A3B8" stroke-width="1.3" stroke-dasharray="4 3"/>`;
+  h += `<polygon points="${P(x => x.v ?? 0)}" fill="#2B4EAE" fill-opacity=".16" stroke="#1E3A8A" stroke-width="2" stroke-linejoin="round"/>`;
+  comps.forEach((x, i) => {
+    const [a, b] = pt(i, x.v ?? 0), ng = neg(x);
+    h += `<circle cx="${f(a)}" cy="${f(b)}" r="${ng ? 4.2 : 3.4}" fill="${ng ? '#D97706' : '#1E3A8A'}" stroke="#fff" stroke-width="1.5"/>`;
+    const co = Math.cos(ang(i)), si = Math.sin(ang(i)), lx = cx + co * (R + 16), ly = cy + si * (R + 14);
+    const anc = Math.abs(co) < .2 ? 'middle' : (co > 0 ? 'start' : 'end'), dy = si < -.6 ? -14 : (si > .6 ? 10 : -2);
+    const l1 = [], l2 = []; String(x.nome || '').split(' ').forEach(w => ((l1.join(' ') + ' ' + w).length <= 15 && !l2.length ? l1 : l2).push(w));
+    h += `<text x="${f(lx)}" y="${f(ly + dy)}" text-anchor="${anc}" font-size="9.5" fill="#475467">${_bibEsc(l1.join(' '))}${l2.length ? `<tspan x="${f(lx)}" dy="10.5">${_bibEsc(l2.join(' '))}</tspan>` : ''}<tspan x="${f(lx)}" dy="12" font-size="10.5" font-weight="700" fill="${ng ? '#B45309' : '#1E3A8A'}">${x.v != null ? _fmt1(x.v) : '—'}</tspan></text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="overflow:visible">${h}</svg>`;
+}
+/* Relatório de devolutiva (A4, 2 folhas) — só leitura; folha 2 é a conversa conduzida pelo gestor */
+function dpResRelatorio() {
   const R = _dpRes; if (!R) return;
   const w = window.open('', '_blank'); if (!w) { toast('Permita pop-ups para abrir o relatório.', true); return; }
-  w.document.write('<p style="font-family:sans-serif;padding:30px">Gerando relatório…</p>');
-  let acoes = null;
-  if (R.pdi) { const p = await sbGet(`/rest/v1/pdi_planos?id=eq.${R.pdi.id}&select=acoes`).catch(() => null); acoes = p && p[0] && p[0].acoes; }
-  const e = _bibEsc, sn = R.part.snapshot || {}, ci = _dpCicloAtual || {}, leitura = R.ajustada || R.sugerida, dev = R.devs[0];
-  const dt = d => d ? new Date(String(d).length <= 10 ? d + 'T12:00' : d).toLocaleDateString('pt-BR') : '—';
-  const cs = ['#7C3AED', '#039855', '#2563EB', '#DC6803'], ic = ['🧠', '🛠️', '🧩', '📌'];
-  const todas = R.todas.filter(x => x.v != null);
-  const fortes = todas.filter(x => x.meta == null || x.v >= x.meta).sort((a, b) => (b.v - (b.meta ?? 0)) - (a.v - (a.meta ?? 0))).slice(0, 3);
-  const teias = R.partes.map((p, i) => ({ p, i, svg: _dpTeia(p.comps || [], cs[i % 4], 520, 380) })).filter(x => x.svg);
-  const _cor = { green: ['#ECFDF3', '#027A48'], blue: ['#EFF6FF', '#1D4ED8'], amber: ['#FFFAEB', '#B54708'], red: ['#FEF3F2', '#B42318'], purple: ['#F4F3FF', '#5925DC'], gray: ['#F2F4F7', '#344054'] }[leitura?.cor] || ['#EFF6FF', '#1D4ED8'];
-  const selo = leitura ? `<span class="selo" style="background:${_cor[0]};color:${_cor[1]}">${e((leitura.icone || '') + ' ' + leitura.nome)}</span>` : '';
-  const linhasPdi = (acoes && acoes.length ? acoes.map(a => `☑ ${e(a.acao || '')}`) : R.abaixo.map(x => `☐ Desenvolver <b>${e(x.nome)}</b> — ação: ______________________ · prazo: ____/____`)).join('<br>') || 'Sem competências abaixo do esperado.';
-  const css = `*{box-sizing:border-box}body{margin:0;font-family:Inter,'Segoe UI',Arial,sans-serif;background:#EEF1F5;color:#0F172A;font-size:13px}
-  .bar{position:sticky;top:0;background:#0F172A;color:#fff;padding:10px 20px;display:flex;justify-content:space-between;align-items:center;gap:10px}.bar button{background:#2563EB;color:#fff;border:0;border-radius:8px;padding:8px 16px;font-weight:600;cursor:pointer}
-  .a4{background:#fff;max-width:820px;margin:20px auto;border-radius:6px;box-shadow:0 10px 30px rgba(16,24,40,.12);overflow:hidden}
-  .rh{background:linear-gradient(135deg,#0F172A,#1E3A8A);color:#fff;padding:24px 32px;display:flex;justify-content:space-between;gap:20px;align-items:flex-end;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .rh small{color:#BFDBFE;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;font-weight:600}.rh h1{margin:6px 0 2px;font-size:23px}.rh p{margin:0;color:#CBD5E1;font-size:12px}
-  .rid{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid #E2E8F0}.rid div{padding:11px 16px;border-right:1px solid #EEF2F6}.rid div:last-child{border:0}.rid small{display:block;font-size:10px;color:#64748B;text-transform:uppercase;letter-spacing:.05em}.rid b{font-size:12.5px}
-  .rs{padding:20px 32px 4px}.sec{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#2563EB;margin:0 0 12px;display:flex;align-items:center;gap:8px}.sec:after{content:"";flex:1;height:1px;background:#E2E8F0}
-  .top{display:grid;grid-template-columns:160px 1fr;gap:18px;align-items:center}.selo{display:inline-block;font-weight:700;border-radius:99px;padding:5px 12px;font-size:12.5px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:10px}.kp div{background:#F8FAFC;border-radius:10px;padding:9px 12px}.kp small{font-size:10.5px;color:#64748B}.kp b{display:block;font-size:17px}
-  .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.tc{text-align:center}.box{border:1px solid #E2E8F0;border-radius:12px;padding:12px 16px}.box h4{margin:0 0 6px;font-size:13px}.box li{margin:5px 0;font-size:12px;color:#334155}.box li b{color:#0F172A}
-  .g1{border-left:4px solid #12B76A}.g2{border-left:4px solid #F79009}.lines{border:1px solid #E2E8F0;border-radius:12px;padding:11px 15px;font-size:12px;color:#334155;line-height:1.75;min-height:70px;background:#FCFCFD;white-space:pre-line}
-  .ass{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin:34px 0 18px}.ass div{border-top:1px solid #94A3B8;padding-top:6px;font-size:11px;color:#475569;text-align:center}
-  .foot{background:#F8FAFC;color:#64748B;font-size:10px;padding:9px 32px;display:flex;justify-content:space-between}
-  @media print{body{background:#fff}.bar{display:none}.a4{box-shadow:none;margin:0;max-width:none;border-radius:0}.rs{break-inside:avoid}@page{size:A4;margin:10mm}}`;
+  const e = _bibEsc, sn = R.part.snapshot || {}, ci = _dpCicloAtual || {}, leitura = R.ajustada || R.sugerida;
+  const dt = d => d ? new Date(String(d).length <= 10 ? d + 'T12:00' : d).toLocaleDateString('pt-BR') : '';
+  const sg = d => (d > 0 ? '+' : d < 0 ? '−' : '±') + _fmt1(Math.abs(d));
+  const ic = ['🧠', '🛠️', '🧩', '📌'];
+  const ini = String(sn.nome || '?').trim().split(/\s+/).filter(Boolean); const iniciais = ((ini[0] || '?')[0] + (ini.length > 1 ? ini[ini.length - 1][0] : '')).toUpperCase();
+  const corL = { green: ['#ECFDF3', '#067647', '#ABEFC6'], blue: ['#EFF6FF', '#1D4ED8', '#BFDBFE'], amber: ['#FFFAEB', '#B54708', '#FEDF89'], red: ['#FEF3F2', '#B42318', '#FECDCA'], purple: ['#F4F3FF', '#5925DC', '#D9D6FE'] }[leitura?.cor] || ['#EFF6FF', '#1D4ED8', '#BFDBFE'];
+  const kpi = (rot, v, m, hero) => { const d = v != null && m != null ? v - m : null;
+    return `<div class="k${hero ? ' hero' : ''}"><div class="kl">${rot}</div><div class="kv">${_fmt1(v)}<span>/5</span></div><div class="kb"><i style="width:${(v || 0) / 5 * 100}%"></i>${m != null ? `<em style="left:${m / 5 * 100}%"></em>` : ''}</div><div class="kf"><span>${m != null ? 'esperado ' + _fmt1(m) : ''}</span>${d != null ? `<span class="d ${d < 0 ? 'neg' : d > 0 ? 'pos' : ''}">${sg(d)}</span>` : ''}</div></div>`; };
+  const comMeta = R.todas.filter(x => x.v != null && x.meta != null);
+  const acima = comMeta.filter(x => x.v > x.meta).sort((a, b) => (b.v - b.meta) - (a.v - a.meta)).slice(0, 3);
+  const abaixo = R.abaixo;
+  const li = (x, cls) => `<li><b>${e(x.nome)}</b><span class="d ${cls}">${_fmt1(x.v)} · ${sg(x.v - x.meta)}</span></li>`;
+  const teias = R.partes.map((p, i) => ({ p, i, svg: _dpTeiaRel(p.comps || []) })).filter(x => x.svg);
+  const ln = n => '<div class="ln"></div>'.repeat(n);
+  const css = `*{box-sizing:border-box}body{margin:0;font-family:Inter,'Segoe UI',Arial,sans-serif;background:#EEF1F6;color:#101828;font-size:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .bar{position:sticky;top:0;z-index:5;background:#101828;color:#fff;padding:10px 20px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px}.bar button{background:#2E4FB8;color:#fff;border:0;border-radius:8px;padding:8px 16px;font-weight:600;cursor:pointer;font-family:inherit}
+  .a4{background:#fff;max-width:794px;margin:16px auto 30px;box-shadow:0 6px 28px rgba(16,24,40,.08);position:relative;overflow:hidden}.a4:before{content:"";position:absolute;left:0;top:0;right:0;height:5px;background:linear-gradient(90deg,#1E3A8A,#3B82F6)}
+  .pad{padding:38px 46px 30px}.hd{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
+  .av{width:46px;height:46px;border-radius:50%;background:#EEF2FF;color:#1E3A8A;display:grid;place-items:center;font-weight:700;font-size:15px;flex-shrink:0}.who{display:flex;gap:14px;align-items:center}
+  .eyebrow{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:#3B5BDB;font-weight:700}h1{font-size:21px;font-weight:700;letter-spacing:-.01em;margin:3px 0 2px}.meta{color:#667085;font-size:11.2px}
+  .logo{text-align:right}.logo b{font-size:11px;letter-spacing:.22em;color:#1E3A8A}.logo div{font-size:10px;color:#98A2B3;margin-top:4px}
+  .chip{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:4px 11px;font-size:11px;font-weight:600;margin-top:12px;border:1px solid}
+  .st{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:#98A2B3;font-weight:700;margin:26px 0 12px;display:flex;align-items:center;gap:10px}.st:after{content:"";flex:1;height:1px;background:#EEF1F6}
+  .ks{display:grid;grid-template-columns:1.25fr repeat(auto-fit,minmax(150px,1fr));gap:12px}.k{border:1px solid #E4E7EC;border-radius:14px;padding:14px 16px}.k.hero{background:linear-gradient(160deg,#1E3A8A,#2E4FB8);border:0;color:#fff}
+  .kl{font-size:10.5px;color:#667085;font-weight:600}.hero .kl{color:#C7D2FE}.kv{font-size:28px;font-weight:700;letter-spacing:-.02em;margin:4px 0 8px}.kv span{font-size:12px;font-weight:500;color:#98A2B3;margin-left:3px}.hero .kv{font-size:36px}.hero .kv span{color:#A5B4FC}
+  .kb{position:relative;height:6px;background:#EEF1F6;border-radius:99px}.kb i{position:absolute;left:0;top:0;bottom:0;background:#2E4FB8;border-radius:99px}.kb em{position:absolute;top:-4px;width:2px;height:14px;background:#101828;border-radius:2px}
+  .hero .kb{background:rgba(255,255,255,.18)}.hero .kb i{background:#fff}.hero .kb em{background:#FCD34D}.kf{display:flex;justify-content:space-between;margin-top:8px;font-size:10.5px;color:#667085}.hero .kf{color:#C7D2FE}
+  .d{font-weight:700;border-radius:99px;padding:1px 7px;font-size:10.5px;background:#F2F4F7;color:#475467;white-space:nowrap}.d.pos{background:#ECFDF3;color:#067647}.d.neg{background:#FFF4E5;color:#B45309}.hero .d{background:rgba(255,255,255,.16);color:#fff}
+  .hl{display:grid;grid-template-columns:1fr 1fr;gap:12px}.hb{border-radius:14px;padding:14px 16px}.hb.f{background:#F6FEF9;border:1px solid #D1FADF}.hb.a{background:#FFFAF2;border:1px solid #FEDF89}
+  .hb h4{margin:0 0 8px;font-size:11.5px}.hb.f h4{color:#067647}.hb.a h4{color:#B45309}.hb ul{margin:0;padding:0;list-style:none}.hb li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid rgba(16,24,40,.05);font-size:11.5px;color:#344054}.hb li:first-child{border:0}.hb li b{font-weight:600}.hb .vz{font-size:11.5px;color:#667085}
+  .tw{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}.tp{border:1px solid #E4E7EC;border-radius:14px;padding:12px 10px 6px}.tph{display:flex;justify-content:space-between;align-items:center;padding:0 6px}.tph b{font-size:12px}.tph span{font-size:11px;color:#1E3A8A;background:#EEF2FF;border-radius:99px;padding:2px 9px;font-weight:700}
+  .lg{display:flex;gap:16px;justify-content:center;color:#667085;font-size:10px;margin-top:10px}.lg i{display:inline-block;width:14px;vertical-align:middle;margin-right:5px}
+  .ft{display:flex;justify-content:space-between;color:#98A2B3;font-size:9.5px;padding:12px 46px;border-top:1px solid #F2F4F7}
+  .blk{border:1px solid #E4E7EC;border-radius:14px;padding:14px 16px;margin-top:12px}.blk h4{margin:0 0 4px;font-size:12px;display:flex;align-items:center;gap:8px}.blk h4 span{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:11px;background:#EEF2FF;color:#1E3A8A}
+  .ln{border-bottom:1px solid #E4E7EC;height:27px}table{width:100%;border-collapse:collapse;margin-top:6px;font-size:11px}th{background:#F8FAFC;border:1px solid #E4E7EC;padding:6px 8px;color:#667085;text-align:left;font-weight:600}td{border:1px solid #E4E7EC;height:32px}
+  .ass{display:grid;grid-template-columns:1fr 1fr;gap:56px;margin-top:44px}.ass div{border-top:1px solid #98A2B3;padding-top:6px;text-align:center;color:#667085;font-size:10.5px}
+  @media print{body{background:#fff}.bar{display:none}.a4{box-shadow:none;margin:0;max-width:none;break-after:page}.a4:last-child{break-after:auto}@page{size:A4;margin:8mm}}`;
+  const rod = p => `<div class="ft"><span>Confidencial · Revest · Desenvolvimento &amp; Performance</span><span>${p} / 2</span></div>`;
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Devolutiva — ${e(sn.nome || '')}</title><style>${css}</style></head><body>
-  <div class="bar"><span>📄 Relatório para devolutiva · confira e imprima ou salve em PDF</span><button onclick="window.print()">Imprimir / Salvar PDF</button></div>
-  <div class="a4"><div class="rh"><div><small>Relatório de devolutiva · Avaliação de desempenho</small><h1>${e(sn.nome || 'Colaborador')}</h1><p>${[sn.cargo, sn.setor, sn.unidade].filter(Boolean).map(e).join(' · ')}</p></div>
-    <div style="text-align:right"><small>Ciclo</small><div style="font-weight:700;margin-top:4px">${e(ci.nome || '')}</div><p>Emitido por: ${e(_nomeUsuario || '')} · ${new Date().toLocaleDateString('pt-BR')}</p></div></div>
-  <div class="rid"><div><small>Modelo</small><b>${e(R.versao?.nome || ci.modelo_nome || '—')}</b></div><div><small>Período</small><b>${ci.periodo_inicio ? dt(ci.periodo_inicio) + ' a ' + dt(ci.periodo_fim) : '—'}</b></div><div><small>Concluída em</small><b>${dt(R.aval.concluida_em)}</b></div><div><small>Matrícula</small><b>${e(sn.matricula || '—')}</b></div></div>
-  <div class="rs"><div class="sec">1. Resultado geral</div><div class="top"><div class="tc">${_dpGauge(R.nota, R.metaFinal)}</div><div>${selo}
-    <p style="font-size:12.5px;color:#334155;margin:10px 0 0;line-height:1.6">${R.abaixo.length ? `<b>${R.abaixo.length} ${R.abaixo.length === 1 ? 'competência ficou' : 'competências ficaram'}</b> abaixo do esperado e ${R.abaixo.length === 1 ? 'é o foco' : 'são o foco'} do plano de desenvolvimento.` : 'Todas as competências atingiram o esperado.'}</p>
-    <div class="kp">${R.partes.map((p, i) => `<div><small>${ic[i % 4]} ${e(p.nome || '')}</small><b style="color:${cs[i % 4]}">${_fmt1(p.nota)}</b></div>`).join('')}${R.todas.some(x => x.meta != null) ? `<div><small>🎯 Abaixo do esperado</small><b style="color:#DC6803">${R.abaixo.length} de ${R.todas.filter(x => x.meta != null).length}</b></div>` : ''}</div></div></div></div>
-  ${teias.length ? `<div class="rs"><div class="sec">2. Visão por competência</div><div class="${teias.length > 1 ? 'two' : ''}">${teias.map(x => `<div class="tc"><b style="font-size:12.5px">${ic[x.i % 4]} ${e(x.p.nome || '')} · ${_fmt1(x.p.nota)}</b>${x.svg}</div>`).join('')}</div></div>` : ''}
-  <div class="rs"><div class="sec">3. Destaques e pontos de desenvolvimento</div><div class="two">
-    <div class="box g1"><h4>⭐ Pontos fortes</h4><ul style="margin:0;padding-left:18px">${fortes.map(x => `<li><b>${e(x.nome)}</b> — nota ${_fmt1(x.v)}${x.meta != null ? ' (esperado ' + _fmt1(x.meta) + ')' : ''}</li>`).join('') || '<li>—</li>'}</ul></div>
-    <div class="box g2"><h4>🎯 A desenvolver</h4><ul style="margin:0;padding-left:18px">${R.abaixo.map(x => `<li><b>${e(x.nome)}</b> — nota ${_fmt1(x.v)} (esperado ${_fmt1(x.meta)})</li>`).join('') || '<li>Nenhuma competência abaixo do esperado.</li>'}</ul></div></div></div>
-  <div class="rs"><div class="sec">4. Plano de desenvolvimento (PDI)</div><div class="lines" style="white-space:normal">${linhasPdi}</div></div>
-  <div class="rs"><div class="sec">5. Devolutiva do gestor</div><div class="lines">${dev ? e(dev.descricao || '') : ''}</div>
-    <div class="sec" style="margin-top:16px">6. Comentários do colaborador</div><div class="lines"></div>
-    <div class="ass"><div>Colaborador(a) · data</div><div>Gestor(a) · data</div></div></div>
-  <div class="foot"><span>Revest · Desenvolvimento &amp; Performance</span><span>Documento confidencial</span></div></div></body></html>`;
+  <div class="bar"><span>📄 Relatório para devolutiva</span><button onclick="window.print()">Imprimir / Salvar PDF</button></div>
+  <div class="a4"><div class="pad">
+    <div class="hd"><div class="who"><div class="av">${e(iniciais)}</div><div><div class="eyebrow">Devolutiva de desempenho</div><h1>${e(sn.nome || 'Colaborador')}</h1><div class="meta">${[sn.cargo, sn.setor, sn.unidade].filter(Boolean).map(e).join(' · ')}</div></div></div>
+      <div class="logo"><b>REVEST</b><div>${e(ci.nome || '')}</div>${R.aval.concluida_em ? `<div>Concluída em ${dt(R.aval.concluida_em)}</div>` : ''}</div></div>
+    ${leitura ? `<span class="chip" style="background:${corL[0]};color:${corL[1]};border-color:${corL[2]}">● ${e(leitura.nome)}</span>` : ''}
+    <div class="st">Resultado</div>
+    <div class="ks">${kpi('Nota final', R.nota, R.metaFinal, true)}${R.partes.map((p, i) => kpi(ic[i % 4] + ' ' + e(p.nome || ''), p.nota, p.meta)).join('')}</div>
+    ${comMeta.length ? `<div class="st">Em destaque</div><div class="hl">
+      <div class="hb f"><h4>▲ Acima do esperado</h4>${acima.length ? `<ul>${acima.map(x => li(x, 'pos')).join('')}</ul>` : '<div class="vz">Nenhuma competência acima do esperado.</div>'}</div>
+      <div class="hb a"><h4>● Abaixo do esperado</h4>${abaixo.length ? `<ul>${abaixo.map(x => li(x, 'neg')).join('')}</ul>` : '<div class="vz">Todas atingiram o esperado.</div>'}</div></div>` : ''}
+    ${teias.length ? `<div class="st">Visão por competência</div><div class="tw">${teias.map(x => `<div class="tp"><div class="tph"><b>${ic[x.i % 4]} ${e(x.p.nome || '')}</b><span>${_fmt1(x.p.nota)}</span></div>${x.svg}</div>`).join('')}</div>
+      <div class="lg"><span><i style="border-top:2px solid #1E3A8A"></i>Nota</span><span><i style="border-top:1.3px dashed #94A3B8"></i>Esperado</span><span><i style="width:8px;height:8px;border-radius:50%;background:#D97706"></i>Abaixo do esperado</span></div>` : ''}
+  </div>${rod(1)}</div>
+  <div class="a4"><div class="pad">
+    <div class="hd"><div><div class="eyebrow">Conversa de feedback · conduzida pelo gestor</div><h1 style="font-size:18px">${e(sn.nome || 'Colaborador')}</h1><div class="meta">Data da conversa: ____/____/________</div></div><div class="logo"><b>REVEST</b></div></div>
+    <div class="blk"><h4><span>1</span>Pontos fortes reconhecidos</h4>${ln(4)}</div>
+    <div class="blk"><h4><span>2</span>O que vamos desenvolver</h4>${ln(4)}</div>
+    <div class="blk"><h4><span>3</span>Ações combinadas</h4><table><tr><th style="width:38%">O quê</th><th>Como</th><th style="width:18%">Até quando</th></tr>${'<tr><td></td><td></td><td></td></tr>'.repeat(5)}</table></div>
+    <div class="blk"><h4><span>4</span>Comentários do colaborador</h4>${ln(3)}</div>
+    <div class="ass"><div>Colaborador(a)</div><div>Gestor(a)</div></div>
+  </div>${rod(2)}</div></body></html>`;
   w.document.open(); w.document.write(html); w.document.close();
 }
 async function dpResAjustarLeitura(nome) {
