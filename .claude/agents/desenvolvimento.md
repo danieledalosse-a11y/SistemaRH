@@ -3322,3 +3322,10 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Aba Resultado: cartão "🕸️ Visão geral por competência" (uma teia por parte, empilhadas) entre a leitura e as barras; botão "📄 Relatório para devolutiva".
 - `dpResRelatorio()`: abre nova aba (window.open + document.write) com A4 autocontido (CSS literal, sem var() — `_DP_COR` usa var, por isso cores locais `_cor`), barra "Imprimir / Salvar PDF" (some no print, `@page A4`). Seções: cabeçalho (snapshot nome/cargo/setor/unidade, ciclo, emitido por `_nomeUsuario`), faixa (modelo `R.versao.nome`, período do ciclo, concluída em, matrícula), 1 Resultado geral (gauge, selo leitura, KPIs por parte), 2 teias (520×380), 3 pontos fortes (top 3 ≥ meta) / a desenvolver (R.abaixo), 4 PDI (ações de pdi_planos.acoes se existir, senão linhas a preencher), 5 devolutiva (R.devs[0]), 6 comentários colaborador, assinaturas. Só leitura.
 - Limitações: sem nome do avaliador (não carregado); conferir se `R.versao.nome` existe. CD não afetado (só por_competencia). Dani ainda não testou com avaliação real.
+
+## 28/12/2026 — Relatório de devolutiva v2 (premium, aprovado)
+- Substitui a v1 (removidos: faixa modelo/matrícula, gauge, PDI pré-montado, frases prontas, seção "Detalhe por competência").
+- `_dpTeiaRel(comps, W=400, H=310)`: teia exclusiva do relatório (navy `#1E3A8A`, esperado cinza tracejado, nota abaixo do nome, âmbar se abaixo). A teia da aba Resultado (`_dpTeia`) é separada.
+- `dpResRelatorio()` (síncrono): nova aba, 2 folhas A4 (`break-after:page`), CSS literal, barra "Imprimir / Salvar PDF" some no print.
+  - Folha 1: filete gradiente, iniciais, nome/cargo/setor/unidade, REVEST + ciclo + concluída em; chip da leitura (cores literais `corL`); cartões `kpi()` (Nota final hero + uma por parte: barra, marca do esperado, diferença ±); "Em destaque" (▲ top 3 acima do esperado / ● todas abaixo); teias.
+  - Folha 2: "Conversa de feedback · conduzida pelo gestor" — 4 blocos em branco (pontos fortes, desenvolver, ações O quê/Como/Até quando ×5, comentários) + assinaturas. Sempre em branco (não puxa devolutiva registrada) — decisão da Dani: não engessar o feedback.
