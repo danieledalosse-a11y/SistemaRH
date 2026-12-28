@@ -1247,6 +1247,10 @@
   }
   .aval-card:last-child { border-bottom: none; }
   .aval-card--escala { flex-wrap: wrap; padding: 12px 16px; }
+  .aval-comp-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 14px 16px 6px; background: var(--bg); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border-light); }
+  .aval-comp-head b { font-size: 14px; color: var(--text); }
+  .aval-comp-head span { font-size: 12px; color: var(--text-sec); }
+  .aval-card--comp .aval-card-nome { font-weight: 500; }
   .aval-card--escala .aval-nome-info { flex: 1 1 0; min-width: 0; }
   .aval-card--escala .aval-card-nome { white-space: normal; overflow: visible; line-height: 1.4; }
   .aval-card--escala > div[style*="flex-wrap:wrap"] { flex-basis: 100%; margin-top: 2px !important; padding-left: 32px; }
@@ -5540,6 +5544,7 @@ function dvTogglePrevia() {
 function dvRenderPreview() {
   const el = document.getElementById('dvPreviewScroll');
   if (!el) return;
+  if (!_dpCompetencias && _dpVersaoCrits.some(v => v.competencia_id)) { _dpCompetencias = []; loadDpFamilias().then(dvRenderPreview).catch(() => {}); }
   if (!_dpVersaoCrits.length) {
     el.innerHTML = '<div class="dv-preview-empty">Nenhum critério configurado nesta versão.</div>';
     return;
@@ -5562,9 +5567,9 @@ function dvRenderPreview() {
   let globalIdx = 0;
 
   const sections = secoes.map(sec => {
-    const crits = sec.crits.map(c => {
+    const crits = sec.crits.map((c, _ci) => {
       const crit   = _dpCriterios.find(x => x.id === c.criterio_id);
-      const nome   = crit ? crit.nome : `(critério ${c.criterio_id})`;
+      const nome   = c.competencia_id ? _bibEsc(_dpTxtPergunta(c, crit)) : (crit ? crit.nome : `(critério ${c.criterio_id})`);
       const tipo   = c.tipo_resposta || 'binario';
       const escala = c.escala_id ? _dpEscalas.find(e => e.id === c.escala_id) : null;
       const opcoes = c.escala_id ? (_dpEscalaOpcoes[c.escala_id] || []).slice().sort((a,b)=>(a.ordem||0)-(b.ordem||0)) : [];
@@ -5617,14 +5622,14 @@ function dvRenderPreview() {
         inputHtml = `<input type="text" style="display:block;margin-top:10px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;width:140px;background:var(--surface);pointer-events:none;font-family:inherit" placeholder="Conceito">`;
       }
 
-      const hasInfo = !!(crit && (crit.descricao || crit.referencia));
+      const hasInfo = !c.competencia_id && !!(crit && (crit.descricao || crit.referencia));
       const infoBtn = hasInfo
         ? `<div class="aval-info-wrap"><button type="button" class="aval-info-btn" style="pointer-events:none" title="Ver descrição">i</button></div>` : '';
 
       // History chip — static placeholder (no real data in preview)
       const histHtml = `<span class="aval-hist-chip"><span style="color:var(--text-ter);font-size:11px;font-style:italic">1ª avaliação</span></span>`;
 
-      return `<div class="aval-card${tipo === 'escala' ? ' aval-card--escala' : ''}">
+      return `${_dpCompHeader(sec.crits, _ci)}<div class="aval-card${tipo === 'escala' ? ' aval-card--escala' : ''}${c.competencia_id ? ' aval-card--comp' : ''}">
         <div class="aval-card-num">${num}${c.obrigatorio ? '<span style="color:var(--red)">*</span>' : ''}</div>
         <div class="aval-nome-info">
           <div class="aval-card-nome" title="${nome.replace(/"/g, '&quot;')}">${nome}</div>
@@ -9273,9 +9278,20 @@ function _dpIconeCriterio(nome) {
   return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1" ry="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="11" y2="16"/></svg>';
 }
 
+/* Modelo por competência: pergunta mostra o próprio texto e as perguntas ficam agrupadas sob a competência */
+function _dpTxtPergunta(vc, crit) { return vc.criterio_nome_snapshot || (crit && (crit.descricao || crit.nome)) || '—'; }
+function _dpCompHeader(lista, i) {
+  const vc = lista[i]; if (!vc || !vc.competencia_id) return '';
+  if (i > 0 && lista[i - 1].competencia_id === vc.competencia_id) return '';
+  const n = lista.filter(x => x.competencia_id === vc.competencia_id).length;
+  const crit = vc.dp_criterios || (_dpCriterios || []).find(x => x.id === vc.criterio_id) || {};
+  const nome = ((_dpCompetencias || []).find(k => k.id === vc.competencia_id) || {}).nome || crit.nome || 'Competência';
+  return `<div class="aval-comp-head"><b>${_bibEsc(nome)}</b><span>${vc.meta != null ? 'meta ' + String(vc.meta).replace('.', ',') + ' · ' : ''}${n} ${n === 1 ? 'pergunta' : 'perguntas · vale a média'}</span></div>`;
+}
 function dpRenderFormAvaliacao() {
   const el = document.getElementById('formAvalBody');
   if (!el) return;
+  if (!_dpCompetencias && _dpVersaoCritsParaForm.some(v => v.competencia_id)) { _dpCompetencias = []; loadDpFamilias().then(() => { if (document.getElementById('formAvalBody') === el && !_dpFormTemAlteracoes()) dpRenderFormAvaliacao(); }).catch(() => {}); }
   if (!_dpVersaoCritsParaForm.length) {
     el.innerHTML = `<div style="text-align:center;padding:32px;color:var(--text-ter);font-size:13px">Nenhum critério configurado nesta versão.</div>`;
     return;
@@ -9359,7 +9375,8 @@ function dpRenderFormAvaliacao() {
     }
 
     // Histórico: placeholder vazio — preenchido em background por _dpAtualizarChipsHistorico()
-    const hasInfo   = !!(crit.descricao || crit.referencia);
+    const _comp     = !!vc.competencia_id;
+    const hasInfo   = !_comp && !!(crit.descricao || crit.referencia);
     const infoBtn   = hasInfo ? `<div class="aval-info-wrap">
       <button type="button" class="aval-info-btn" onclick="dpToggleInfo('${vc.id}')" title="Ver descrição">i</button>
     </div>` : '';
@@ -9368,10 +9385,10 @@ function dpRenderFormAvaliacao() {
       ${crit.referencia ? `<div class="aval-card-ref">Esperado: ${crit.referencia}</div>` : ''}
     </div>` : '';
 
-    return `<div class="aval-card${tipo === 'escala' ? ' aval-card--escala' : ''}">
+    return `${_dpCompHeader(_dpVersaoCritsParaForm, idx)}<div class="aval-card${tipo === 'escala' ? ' aval-card--escala' : ''}${_comp ? ' aval-card--comp' : ''}">
       <div class="aval-card-num">${num}${vc.obrigatorio?'<span style="color:var(--red)">*</span>':''}</div>
       <div class="aval-nome-info">
-        <div class="aval-card-nome" title="${(crit.nome||'—').replace(/"/g,'&quot;')}">${crit.nome || '—'}</div>
+        <div class="aval-card-nome" title="${_comp ? _bibEsc(_dpTxtPergunta(vc, crit)) : (crit.nome||'—').replace(/"/g,'&quot;')}">${_comp ? _bibEsc(_dpTxtPergunta(vc, crit)) : (crit.nome || '—')}</div>
         ${infoBtn}
       </div>
       <div id="dp-hist-${vc.id}" class="aval-hist-chip">
