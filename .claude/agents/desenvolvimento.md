@@ -3368,3 +3368,11 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Botões "🎯 Avaliar um colaborador" no toolbar RH (sec-ciclos) e gestor (sec-gestor-dp). Lembrete `dpSdLembrete('gdpSdLembrete')` só gestor (equipe 6+ meses nunca avaliada). RH sem lembrete (precisa escopo por área — pendente).
 - Modelo: seção `#dvModo` (botões `.dv-modo`) no `_dvRegrasHtml` → `dvModoModelo(modo)` PATCH dp_modelos.
 - Pendente: Dani colocar Vendas em "Sob demanda" e testar; limpar dados de teste com aprovação; lembrete RH por área.
+
+## 28/12/2026 — Tela "Avaliações" (antiga aba Ciclos) redesenhada + migration 183
+- Aba renomeada "Avaliações". Botão "Avaliação individual" removido (0 uso; função `dpAbrirModalCicloIndividual` mantida).
+- Abas segmentadas `.av-seg` (Periódicas/Pontuais) via `dpAvTab(p, aba)` (p='rh'|'g'); contadores `_dpAvCont`. Botão único por aba no cabeçalho: `[data-av-btn][data-a]` alternado pela classe `.av-hide` (NÃO usar `hidden` — `.btn`/data-rh-only sobrescrevem display).
+- RH Periódicas: `renderCiclos` → `dpAvRenderPer()` (substitui `dpRenderCiclosUnificado` só no RH; gestor continua no unificado): KPIs `.av-kpis` (em andamento, pendentes, encerrados no ano), card `.av-at` por ciclo aberto (progresso ignora nao_participa; legenda; prazo vencido; Acompanhar), "Em preparação" `.av-rs` (Continuar/Excluir), "Histórico por área" agrupado por modelo (`.av-grp`, ícone/cor da área via `_dpAreaDoModelo`) e dentro por ano (`_dpHistAnos`, fechado; `dpToggleAno`, `_dpAnosAbertos`). `#ciclosSidebar` oculto.
+- Pontuais: `dpSdRenderLista` divide Em andamento × Concluídas (por ano).
+- Migration 183: `dp_modelos.area text` (CD='CD', Vendas='Comercial'). Select de área no `#dvModo` → `dvAreaModelo`. 
+- Pendente: aplicar resumo/histórico por área também na tela do gestor (se a Dani pedir).
