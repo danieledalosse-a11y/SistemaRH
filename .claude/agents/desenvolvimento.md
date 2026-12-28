@@ -3340,3 +3340,8 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Trajetória: após o bloco do snapshot de bônus (CD), fallback para avaliações sem `_trSnapshotFullMap`: busca `dp_respostas` com observacao + `dp_versao_criterios` (nome da competência ou snapshot) → `_trSnapshotCriteriosMap`. CD segue pelo caminho antigo.
 - Visibilidade: RH/gestor/diretoria; não vai ao relatório de devolutiva nem ao Meu RH (decisão da Dani).
 - Pendente: Dani testar em ciclo real (campo, obrigatoriedade, 💬, Trajetória).
+
+## 28/12/2026 — Prévia com motivo + desmarcar
+- Prévia (`dvRenderPreview`) espelha o formulário: escala recebe `_dvPrevMotHtml()` (💬 Anotar motivo, nada salvo). Opções `.dv-prev-op` com `data-v`/`data-meta`; `dvPrevOp` alterna (clicar de novo desmarca) e simula obrigatoriedade via `_dpVersaoAtual.exigir_motivo`. Removido o `<input radio>` oculto do label da prévia (evitava duplo clique cancelar o toggle).
+- **Regra (Dani)**: o gestor sempre pode desmarcar uma resposta e deixar para depois. Formulário real já faz isso (`dpAvalRadioClick` desmarca se data-sel=1; coleta grava null) e `_dpMotAtualizar` remove a obrigatoriedade ao desmarcar.
+- Lição: toda mudança no formulário real deve ser replicada na Prévia (caminhos de render separados).
