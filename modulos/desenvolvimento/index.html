@@ -892,6 +892,17 @@
   .cfg-card-title { font-size: 16px; font-weight: 700; color: var(--text); }
   /* ── Biblioteca em famílias ── */
   .bib-blk { margin-bottom:22px; }
+  .bib-ab { border-top:1px solid var(--border); margin-top:14px; padding-top:14px; display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .bib-ab.um { grid-template-columns:1fr; }
+  @media (max-width:860px) { .bib-ab { grid-template-columns:1fr; } }
+  .bib-col { background:var(--bg); border-radius:12px; padding:12px; min-width:0; }
+  .bib-colh { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
+  .bib-colh b { font-size:13.5px; color:var(--text); } .bib-colh small { color:var(--text-sec); font-size:12px; font-weight:500; margin-left:6px; }
+  .bib-addc { border:1px dashed #93C5FD; background:var(--surface,#fff); color:var(--accent); font:600 12px inherit; font-family:inherit; border-radius:8px; padding:5px 10px; cursor:pointer; }
+  .bib-colv { border:1.5px dashed var(--border); border-radius:10px; padding:16px; text-align:center; color:var(--text-sec); font-size:12.5px; line-height:1.7; background:var(--surface,#fff); }
+  .bib-colv button { border:0; background:none; color:var(--accent); font:600 12.5px inherit; font-family:inherit; cursor:pointer; }
+  .bib-lbl { font-size:11px; font-weight:700; letter-spacing:.05em; color:var(--text-ter); text-transform:uppercase; margin:18px 0 10px; }
+  .bib-mini { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:10px; } .bib-mini .bib-area { margin:0; }
   .bib-bh { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
   .bib-bh b { font-size:14.5px; color:var(--text); } .bib-bh span { font-size:12.5px; color:var(--text-sec); }
   .bib-area { border:1px solid var(--border); border-radius:14px; padding:14px 16px; margin-bottom:10px; background:var(--surface,#fff); }
@@ -1725,7 +1736,7 @@
       <button class="bib-tab" id="bibTabPerfis" onclick="setBibTab('perfis',this)">🧩 Perfis de competências</button>
       <button class="bib-tab" id="bibTabCatalogo" onclick="setBibTab('catalogo',this)">💡 Catálogo de Sugestões</button>
     </div>
-    <div class="bib-tab-desc" id="bibTabDesc">Escolha uma família — ou busque direto pelo nome. Cada competência reúne suas perguntas.</div>
+    <div class="bib-tab-desc" id="bibTabDesc">Abra a área e monte o que ela avalia: competências comportamentais e técnicas, cada uma com suas perguntas.</div>
 
     <!-- Aba: Minha Biblioteca -->
     <div id="bibSecBiblioteca" class="bib-sec active">
@@ -1733,7 +1744,7 @@
         <div style="display:flex;align-items:center;gap:10px;flex:1;flex-wrap:wrap">
           <div class="search-box" style="flex:1;min-width:180px;max-width:320px">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-            <input type="text" id="bibSearchInput" placeholder="Buscar em todas as famílias..." oninput="renderBiblioteca()">
+            <input type="text" id="bibSearchInput" placeholder="Buscar competência ou pergunta em todas as áreas..." oninput="renderBiblioteca()">
           </div>
           <div id="bibFiltroTipo" style="display:flex;gap:6px">
             <button class="filter-chip active" onclick="setBibFiltroTipo(this,'')">Todos</button>
@@ -3570,7 +3581,7 @@ function setBibTab(tab, btn) {
   btn.classList.add('active');
   document.getElementById('bibSec' + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.add('active');
   const _desc = document.getElementById('bibTabDesc');
-  if (_desc) _desc.textContent = { biblioteca: 'Escolha uma família — ou busque direto pelo nome. Cada competência reúne suas perguntas.',
+  if (_desc) _desc.textContent = { biblioteca: 'Abra a área e monte o que ela avalia: competências comportamentais e técnicas, cada uma com suas perguntas.',
     perfis: 'Cada perfil reúne o que se avalia numa função, escolhendo da biblioteca. Não copia perguntas — só aponta para elas.',
     catalogo: 'Sugestões prontas de competências e perguntas para trazer para a sua biblioteca.' }[tab] || '';
   if (tab === 'biblioteca') renderBiblioteca();
@@ -3628,6 +3639,24 @@ async function renderBiblioteca() {
 /* ─── Biblioteca em famílias → competências → perguntas ─── */
 let _dpCriteriosVinculados = new Set();
 let _dpAreas = [], _bibArea = '', _bibAreasAbertas = new Set();
+async function bibNovaCompArea(area, tipo) {
+  const rot = tipo === 'tecnico' ? 'Técnica' : 'Comportamental';
+  _cfgJanela('Nova competência', `${_bibEsc(area)} · ${rot}. Depois é só adicionar as perguntas dentro dela.`,
+    `<label class="l">Nome da competência</label><input type="text" class="form-input" id="bnNome" placeholder="Ex.: Conferência de mercadorias">`,
+    async ov => {
+      const nome = ov.querySelector('#bnNome').value.trim();
+      if (!nome) { toast('Informe o nome.', true); return false; }
+      let f = (_dpFamilias || []).find(x => x.area === area && x.tipo === tipo);
+      if (!f) {
+        const nf = await sbPost('/rest/v1/dp_familias', { nome: (tipo === 'tecnico' ? 'Técnicas do ' : 'Comportamentais do ') + area, icone: tipo === 'tecnico' ? '🛠️' : '🧠', area, tipo, ativo: true, ordem: 999 });
+        f = nf && nf[0]; if (!f) { toast('Erro ao preparar a área: ' + sbErrMsg(), true); return false; }
+      }
+      const ok = await sbPost('/rest/v1/dp_competencias', { nome, tipo, familia_id: f.id, areas: [area], ativo: true, ordem: 0 });
+      if (!ok) { toast('Erro ao criar: ' + sbErrMsg(), true); return false; }
+      toast('Competência criada. Agora adicione as perguntas.'); _bibAreasAbertas.add(area);
+      await loadDpFamilias(true); renderBiblioteca();
+    });
+}
 function bibToggleArea(n) { _bibAreasAbertas.has(n) ? _bibAreasAbertas.delete(n) : _bibAreasAbertas.add(n); renderBiblioteca(); }
 function bibFiltrarArea(a) { _bibArea = a; _bibFam = null; renderBiblioteca(); }
 let _dpFamilias = null, _dpCompetencias = null, _bibFam = null, _bibCompNova = null, _bibAbertas = new Set();
@@ -3759,21 +3788,29 @@ function _bibHtml(lista, busca, area) {
   const outros = soltos.length ? `<button class="bib-fc outros" onclick="bibIrFamilia('__outros')"><div class="ic" style="background:var(--bg)">📋</div>
       <b>Outros critérios</b><div class="n">${soltos.length} ${soltos.length === 1 ? 'critério' : 'critérios'} sem competência</div>
       <div class="pv">Inclui os critérios da avaliação do CD</div></button>` : '';
-  const vis = fams.filter(f => comps.some(k => k.familia_id === f.id && k.ativo));
-  // Comuns (família sem área) + um painel por área (dp_areas)
-  const comuns = vis.filter(f => !f.area);
+  // Nível 1: uma caixinha por área (dp_areas) → Comportamentais | Técnicas → competências → perguntas
+  const famArea = id => (fams.find(f => f.id === id) || {}).area || null;
   const areasVis = (_dpAreas || []).filter(a => !area || a.nome === area);
-  const nomesAreas = new Set((_dpAreas || []).map(a => a.nome));
-  const semArea = vis.filter(f => f.area && !nomesAreas.has(f.area));
-  let h = comuns.length ? `<div class="bib-blk"><div class="bib-bh"><b>🌐 Comuns a todas as áreas</b><span>Comportamentais — valem para qualquer função</span></div><div class="bib-fgrid">${comuns.map(card).join('')}</div></div>` : '';
-  if (areasVis.length || semArea.length) h += `<div class="bib-blk"><div class="bib-bh"><b>🏢 Por área</b><span>Técnicas da área — e comportamentais próprias, se a área tiver</span></div>${areasVis.map(a => {
-      const fs_ = vis.filter(f => f.area === a.nome);
-      const nk = fs_.reduce((t, f) => t + comps.filter(k => k.familia_id === f.id && k.ativo).length, 0);
-      const ab = fs_.length && (area === a.nome || _bibAreasAbertas.has(a.nome));
-      return `<div class="bib-area${fs_.length ? ' clic' : ''}${ab ? ' open' : ''}"><div class="bib-ah"${fs_.length ? ` onclick="bibToggleArea('${_bibEsc(a.nome)}')"` : ''}><div class="ic" style="background:${a.cor || 'var(--bg)'}">${a.icone || '🏢'}</div><div><b>${_bibEsc(a.nome)}</b><span>${fs_.length ? `${fs_.length} ${fs_.length === 1 ? 'família' : 'famílias'} · ${nk} ${nk === 1 ? 'competência' : 'competências'}` : 'Nenhuma competência ainda'}</span></div>${fs_.length ? '<span class="bib-chev">▾</span>' : ''}</div>${ab ? `<div class="bib-fgrid">${fs_.map(card).join('')}</div>` : ''}</div>`;
-    }).join('')}${semArea.length ? `<div class="bib-fgrid">${semArea.map(card).join('')}</div>` : ''}</div>`;
-  if (outros) h += `<div class="bib-blk"><div class="bib-bh"><b>📋 Critérios sem competência</b><span>Seguem funcionando normalmente nas avaliações</span></div><div class="bib-fgrid">${outros}</div></div>`;
-  return h || '<div class="empty-state"><p>Nenhuma família com esses filtros.</p></div>';
+  const tipos = [['comportamental', '🧠 Comportamentais'], ['tecnico', '🛠️ Técnicas']].filter(([t]) => !_bibFiltroTipo || t === _bibFiltroTipo);
+  const caixa = a => {
+    const ks = comps.filter(k => k.ativo && famArea(k.familia_id) === a.nome);
+    const nq = ks.reduce((t, k) => t + (porComp[k.id] || []).length, 0);
+    const ab = area === a.nome || _bibAreasAbertas.has(a.nome);
+    const cols = tipos.map(([t, rot]) => { const kt = ks.filter(k => k.tipo === t);
+      return `<div class="bib-col"><div class="bib-colh"><b>${rot}<small>${kt.length}</small></b><button type="button" class="bib-addc" onclick="bibNovaCompArea('${_bibEsc(a.nome)}','${t}')">＋ Nova competência</button></div>
+        ${kt.length ? `<div class="bib-ls">${kt.map(compHtml).join('')}</div>` : `<div class="bib-colv">Ainda não há competências ${t === 'tecnico' ? 'técnicas' : 'comportamentais'} em ${_bibEsc(a.nome)}.<br><button type="button" onclick="bibNovaCompArea('${_bibEsc(a.nome)}','${t}')">＋ Criar a primeira</button></div>`}</div>`; }).join('');
+    return { vazia: !ks.length, html: `<div class="bib-area clic${ab ? ' open' : ''}"><div class="bib-ah" onclick="bibToggleArea('${_bibEsc(a.nome)}')"><div class="ic" style="background:${a.cor || 'var(--bg)'}">${a.icone || '🏢'}</div><div><b>${_bibEsc(a.nome)}</b><span>${ks.length ? `${ks.length} ${ks.length === 1 ? 'competência' : 'competências'} · ${nq} ${nq === 1 ? 'pergunta' : 'perguntas'}` : 'Clique para começar'}</span></div><span class="bib-chev">▾</span></div>${ab ? `<div class="bib-ab${tipos.length === 1 ? ' um' : ''}">${cols}</div>` : ''}</div>` };
+  };
+  const cx = areasVis.map(a => ({ a, ...caixa(a) }));
+  const cheias = cx.filter(x => !x.vazia || area === x.a.nome || _bibAreasAbertas.has(x.a.nome));
+  const vazias = cx.filter(x => !cheias.includes(x));
+  let h = cheias.map(x => x.html).join('');
+  if (vazias.length) h += `<div class="bib-lbl">Áreas ainda sem competências</div><div class="bib-mini">${vazias.map(x => x.html).join('')}</div>`;
+  // segurança: famílias ativas sem área (legado) continuam visíveis
+  const legado = fams.filter(f => !f.area && comps.some(k => k.familia_id === f.id && k.ativo));
+  if (legado.length) h += `<div class="bib-lbl">Outras famílias</div><div class="bib-fgrid">${legado.map(card).join('')}</div>`;
+  if (outros) h += `<div class="bib-lbl">📋 Critérios sem competência</div><div class="bib-fgrid">${outros}</div>`;
+  return h || '<div class="empty-state"><p>Nenhuma área com esses filtros.</p></div>';
 }
 
 /* ─── Perfis de competências (dp_perfis + dp_perfil_itens) ─── */
