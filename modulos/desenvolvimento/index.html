@@ -1596,6 +1596,7 @@
 .pfx-cfg{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--text-sec)}.pfx-cfg select,.pfx-cfg input{padding:5px 8px}
 .pfx-ln{display:flex;align-items:center;gap:14px;padding:10px 18px;border-top:1px solid var(--border)}.pfx-ln:hover{background:#FAFBFC}
 .pfx-nm{flex:1;min-width:0}.pfx-nm>b,.pfx-nm summary{font-weight:600;font-size:13.5px}.pfx-nm small{display:block;color:var(--text-ter);font-size:12px}
+.pfx-chev{font-size:10px;color:var(--text-ter);display:inline-block;transition:transform .15s}.pfx-nm details[open] .pfx-chev{transform:rotate(180deg)}.pfx-nm summary:hover{color:var(--accent)}
 .pfx-nm summary{cursor:pointer;list-style:none}.pfx-nm summary::-webkit-details-marker{display:none}.pfx-nm ol{margin:6px 0 2px 18px;padding-left:12px;color:var(--text-sec);font-size:12px;line-height:1.6}
 .pfx-dots{display:inline-flex;align-items:center;gap:5px}.pfx-dots i{width:13px;height:13px;border-radius:50%;background:#E4E7EC;cursor:pointer;transition:background .12s}.pfx-dots i.on{background:#1570EF}.pfx-dots.ro i{cursor:default}
 .pfx-dots:not(.ro) i:hover{box-shadow:0 0 0 2px #B2DDFF}.pfx-dots b{font-size:12px;color:#344054;min-width:22px;text-align:right}.pfx-dots .lim{font-size:11px;color:var(--text-ter);background:none;border:0;cursor:pointer;padding:0 2px}
@@ -3873,7 +3874,8 @@ function _pfRenderEditor() {
     return `<section class="pfx-pt"><div class="pfx-ph" onclick="pfToggleParte(this)"><span class="chev">▾</span><div><b>${titulo}</b><small>${linhas.length} ${linhas.length === 1 ? 'competência' : 'competências'}${mm}</small></div>
       <span class="pfx-peso" onclick="event.stopPropagation()">${pesoVis ? 'Pesos personalizados' : 'Pesos iguais'} · <button onclick="pfTogglePeso('${pt}')">${pesoVis ? 'ocultar' : 'personalizar'}</button></span></div>
       <div class="pfx-bd">${linhas.length ? linhas.map(({ i, ix }, k) => { const f = _pfItemInfo(i);
-        return `<div class="pfx-ln"><div class="pfx-nm"><b>${_bibEsc(f.nome)}</b><small>${_bibEsc(f.sub)}</small></div>
+        const _qs = i.competencia_id ? (_dpCriterios || []).filter(c => c.competencia_id === i.competencia_id && c.ativo) : [];
+        return `<div class="pfx-ln"><div class="pfx-nm">${_qs.length ? `<details><summary title="Clique para ver as perguntas">${_bibEsc(f.nome)} <span class="pfx-chev">▾</span></summary><ol>${_qs.map(q => `<li>${_bibEsc(q.descricao || q.nome)}</li>`).join('')}</ol></details>` : `<b>${_bibEsc(f.nome)}</b>`}<small>${_bibEsc(f.sub)}</small></div>
           <input type="hidden" data-pfm="${ix}" value="${i.meta == null ? '' : i.meta}">${_metaDots(i.meta, v => `pfMeta(${ix},${v})`, false)}
           ${pesoVis ? `<input class="form-input pfx-pw" data-pfp="${ix}" title="Peso" value="${String(i.peso == null ? 1 : i.peso).replace('.', ',')}">` : `<input type="hidden" data-pfp="${ix}" value="${i.peso == null ? 1 : i.peso}">`}
           <span class="pfx-acts">${k > 0 ? _icBtn('up', 'Subir', `pfMoverItem(${ix},-1)`) : ''}${k < linhas.length - 1 ? _icBtn('down', 'Descer', `pfMoverItem(${ix},1)`) : ''}${_icBtn('trash', 'Remover do perfil', `pfRemoverItem(${ix})`, 'dg')}</span></div>`; }).join('')
@@ -5227,7 +5229,7 @@ function _dvPfRender() {
       <div class="pfx-bd">${comps.map((c, ci) => {
         const nomeC = c.competencia_id ? (((_dpCompetencias || []).find(x => x.id === c.competencia_id) || {}).nome || 'Competência') : (c.rows[0].criterio_nome_snapshot || 'Critério');
         const id = c.competencia_id || c.rows[0].id;
-        return `<div class="pfx-ln"><div class="pfx-nm"><details><summary>${_bibEsc(nomeC)}</summary><ol>${c.rows.map(r => `<li>${_bibEsc(r.criterio_nome_snapshot || '')}</li>`).join('')}</ol></details><small>${c.rows.length === 1 ? '1 pergunta' : c.rows.length + ' perguntas · cada uma respondida separadamente · nota = média'}</small></div>
+        return `<div class="pfx-ln"><div class="pfx-nm"><details><summary title="Clique para ver as perguntas">${_bibEsc(nomeC)} <span class="pfx-chev">▾</span></summary><ol>${c.rows.map(r => `<li>${_bibEsc(r.criterio_nome_snapshot || '')}</li>`).join('')}</ol></details><small>${c.rows.length === 1 ? '1 pergunta' : c.rows.length + ' perguntas · cada uma respondida separadamente · nota = média'}</small></div>
           <span class="pfx-meta-lbl">Meta esperada</span>${_metaDots(c.meta, v => `dvPfComp('${b.id}','${id}','meta',${v === null ? "''" : v})`, ro)}
           ${pesoVis ? `<input class="form-input pfx-pw" type="number" min="0" step="0.5" title="Peso" value="${c.peso ?? 1}" ${ro ? 'disabled' : ''} onchange="dvPfComp('${b.id}','${id}','peso',this.value)">` : ''}
           <span class="pfx-acts">${ro ? '' : `${ci > 0 ? _icBtn('up', 'Subir', `dvPfMover('${b.id}','${id}',-1)`) : ''}${ci < comps.length - 1 ? _icBtn('down', 'Descer', `dvPfMover('${b.id}','${id}',1)`) : ''}${_icBtn('trash', 'Remover do modelo', `dvPfRemover('${b.id}','${id}')`, 'dg')}`}</span></div>`;
