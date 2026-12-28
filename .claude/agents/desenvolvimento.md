@@ -3280,3 +3280,11 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 ## "Sem seção definida" + Transformar em seção; modelo Vendas montado (23/12/2026)
 - Montagem clássica: rótulo "Sem seção definida" (lista, cabeçalho, mover, excluir seção) + dica âmbar; botão `dvTransformarEmSecao` (modal `#modalTransfSecao`, `dvTransformarConfirmar`: cria bloco e PATCH `bloco_id=is.null` da versão → novo bloco; bloqueia nome repetido).
 - Dados (aprovado pela Dani): rascunho "Avaliação de Desempenho em Vendas – Semestral" v1 (63d2823a…) remontado por SQL a partir do perfil Vendedor Júnior: tipo por_competencia, Comportamental 50% (8 comp/13 perguntas, escala Frequência) + Técnica 50% (7 comp/7 perguntas, escala Domínio), metas do perfil. Removidos do rascunho os 7 critérios numéricos que ela tinha posto (seguem na Biblioteca). Backup em $TEMP/bk_vendas_v1.json. Script: $TEMP/montar_vendas.sql. CD intacto (hash 12b7beb3…). Falta a Dani revisar e publicar.
+
+## Correções de 28/12/2026 (modelo Vendas por perfil)
+- **Configurar não abria** em modelo por perfil quando a Biblioteca não tinha sido carregada: `_dpCompetencias` começa `null` → `_dvPfRender`, `_dvPfGarantirBase` e um `.find` quebravam. Agora usam `(_dpCompetencias || [])`.
+- **Opções de escala "undefined"**: o campo real em dp_escala_opcoes é `label` (não `rotulo`). Prévia e formulário usam `op.label ?? op.rotulo`. Só aparecia agora porque Vendas é o 1º modelo com escala (CD é Sim/Não).
+- **Pergunta sumia ao lado das 6 opções**: classe `.aval-card--escala` (opções em linha própria, texto quebra linha) na prévia e no formulário real.
+- **Agrupamento por competência** (só quando `vc.competencia_id`; CD não tem): `_dpCompHeader(lista, i)` insere `.aval-comp-head` "Competência · meta X · N perguntas · vale a média" antes da 1ª pergunta; `_dpTxtPergunta` mostra o texto (`criterio_nome_snapshot`/descrição) em vez do nome (na Biblioteca o nome da pergunta = nome da competência); sem botão "i". Prévia e formulário carregam `loadDpFamilias()` se faltar o nome da competência (formulário só re-renderiza se não houver alteração).
+- Visual: `.dv-crits-list > *{flex-shrink:0}` (partes do perfil sem corte), painel de seções 190px sem rolagem lateral.
+- Pendente: Dani revisar a prévia e publicar o modelo de Vendas; testar Nova versão no uso real.
