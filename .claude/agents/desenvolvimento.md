@@ -3315,3 +3315,10 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Editar competência: campos Nome · Área (select de dp_areas) · Tipo; salva familia_id = `_bibFamAreaTipo`, areas=[area]. Campos "Família" e "Áreas" texto removidos.
 - Botões da coluna: `.bib-colb` (⧉ Copiar `.bib-addc.sec` + ＋ Nova competência). CD hash inalterado.
 - Pendente: Dani testar cópia real (ex.: Marketing); gráfico de teia.
+
+## 28/12/2026 — Gráfico de teia + Relatório de devolutiva
+- `_dpTeia(comps, cor, W=620, H=430)`: radar SVG (≥3 competências; senão ''). Etiqueta com a nota em cada ponto (laranja `#DC6803`/fundo `#FFF4E5` se abaixo do esperado), esperado = polígono tracejado, escala 1–5 no centro, nome ao redor quebrando em 2 linhas (≤16 chars/linha), tooltip com nota/esperado.
+- `_dpTeiaResumo(p, icone)`: linha acima de cada teia (nota · esperado · "⚠ N abaixo: …" / "✓ todas atingiram").
+- Aba Resultado: cartão "🕸️ Visão geral por competência" (uma teia por parte, empilhadas) entre a leitura e as barras; botão "📄 Relatório para devolutiva".
+- `dpResRelatorio()`: abre nova aba (window.open + document.write) com A4 autocontido (CSS literal, sem var() — `_DP_COR` usa var, por isso cores locais `_cor`), barra "Imprimir / Salvar PDF" (some no print, `@page A4`). Seções: cabeçalho (snapshot nome/cargo/setor/unidade, ciclo, emitido por `_nomeUsuario`), faixa (modelo `R.versao.nome`, período do ciclo, concluída em, matrícula), 1 Resultado geral (gauge, selo leitura, KPIs por parte), 2 teias (520×380), 3 pontos fortes (top 3 ≥ meta) / a desenvolver (R.abaixo), 4 PDI (ações de pdi_planos.acoes se existir, senão linhas a preencher), 5 devolutiva (R.devs[0]), 6 comentários colaborador, assinaturas. Só leitura.
+- Limitações: sem nome do avaliador (não carregado); conferir se `R.versao.nome` existe. CD não afetado (só por_competencia). Dani ainda não testou com avaliação real.
