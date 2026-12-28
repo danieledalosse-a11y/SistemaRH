@@ -3345,3 +3345,7 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Prévia (`dvRenderPreview`) espelha o formulário: escala recebe `_dvPrevMotHtml()` (💬 Anotar motivo, nada salvo). Opções `.dv-prev-op` com `data-v`/`data-meta`; `dvPrevOp` alterna (clicar de novo desmarca) e simula obrigatoriedade via `_dpVersaoAtual.exigir_motivo`. Removido o `<input radio>` oculto do label da prévia (evitava duplo clique cancelar o toggle).
 - **Regra (Dani)**: o gestor sempre pode desmarcar uma resposta e deixar para depois. Formulário real já faz isso (`dpAvalRadioClick` desmarca se data-sel=1; coleta grava null) e `_dpMotAtualizar` remove a obrigatoriedade ao desmarcar.
 - Lição: toda mudança no formulário real deve ser replicada na Prévia (caminhos de render separados).
+
+## 28/12/2026 — Alerta "recomendado" como padrão
+- Estados do motivo: `_dpMotEstado(meta, v, exige)` → 'req' (modelo exige + abaixo), 'rec' (abaixo, sem exigência — alerta âmbar suave "recomendado… ajuda muito na conversa de feedback", não bloqueia), '' (normal). Rótulo único `_dpMotRot(meta, est)`; usado no formulário, em `_dpMotAtualizar` e na prévia (`dvPrevOp`).
+- **Decisão da Dani**: padrão = só alerta. `exigir_motivo` = false em todas as versões (Vendas foi ligado e desligado a pedido). A chave continua disponível no modelo.
