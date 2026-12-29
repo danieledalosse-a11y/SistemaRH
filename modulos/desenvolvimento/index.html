@@ -1393,6 +1393,13 @@
   .fg-prox b { font-size:13.5px; } .fg-prox small { font-size:11.5px; color:var(--text-ter); max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .fg-prox.on { background:var(--accent); border-color:var(--accent); color:#fff; } .fg-prox.on small { color:rgba(255,255,255,.8); } .fg-prox:hover { border-color:var(--accent); }
   @media (max-width:640px){ .fg-nx { grid-template-columns:1fr 1fr; } .fg-pos { display:none; } .fg-prox { width:100%; } }
+  .sdp-top { display:flex; align-items:center; gap:12px; margin-bottom:16px; } .sdp-top .sd-st { margin-left:auto; }
+  .sdp-av { width:48px; height:48px; border-radius:50%; background:#EEF4FF; color:#1D4ED8; display:flex; align-items:center; justify-content:center; font-weight:700; overflow:hidden; flex-shrink:0; } .sdp-av img { width:100%; height:100%; object-fit:cover; }
+  .sdp-nm { min-width:0; } .sdp-nm b { display:block; font-size:15px; } .sdp-nm span { font-size:12.5px; color:var(--text-sec); }
+  .sdp-info { border:1px solid var(--border); border-radius:12px; padding:4px 14px; }
+  .sdp-l { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:9px 0; border-bottom:1px solid var(--border-light,#F2F4F7); font-size:13px; } .sdp-l:last-child { border-bottom:0; }
+  .sdp-l span { color:var(--text-sec); } .sdp-l b { font-weight:600; text-align:right; } .sdp-l input { font:inherit; border:1px solid var(--border); border-radius:8px; padding:4px 8px; }
+  .sdp-dica { margin-top:12px; font-size:12.5px; color:#067647; background:#ECFDF3; border-radius:10px; padding:10px 12px; }
   .aval-mot { flex-basis:100%; width:100%; margin-top:8px; }
   .aval-mot-lk { background:none; border:0; padding:0; color:var(--accent); font:600 12.5px inherit; font-family:inherit; cursor:pointer; }
   .aval-mot-box { display:none; } .aval-mot.open .aval-mot-box { display:block; } .aval-mot.open .aval-mot-lk { display:none; }
@@ -3419,7 +3426,7 @@ async function renderHistorico() {
 ───────────────────────────────────────────── */
 async function renderCiclos() {
   await dpLoadCiclos();
-  dpSdRenderLista('sdListaRH', _dpCiclos.filter(c => c.sob_demanda), id => dpAbrirDrawerCiclo(id));
+  dpSdRenderLista('sdListaRH', _dpCiclos.filter(c => c.sob_demanda), id => dpSdAbrirPainel(id));
   _dpAvCont('dpAvC_per_rh', _dpCiclos.filter(c => !c.sob_demanda && (c.status === 'aberto' || c.status === 'em_andamento')).length);
   await dpAvRenderPer();
 }
@@ -7773,8 +7780,9 @@ async function dpSdIniciar(depois = false) {
     dpRegistrarEvento('ciclo_aberto', 'dp_ciclos', id, { nome: `${c.nome} · ${modelo}`, sob_demanda: true, motivo: motivo || null });
     dpFecharPainel();
     toast(depois ? 'Avaliação salva. Ela fica em Pontuais como “Não iniciada”.' : 'Avaliação criada. Já pode começar.');
-    if (_perfil === 'gestor') { await gestorDpLoadCiclos(); if (!depois) gestorDpAbrirDrawer(id); else dpAvTab('g', 'pon'); }
-    else { await renderCiclos(); if (!depois) dpAbrirDrawerCiclo(id); else dpAvTab('rh', 'pon'); }
+    if (_perfil === 'gestor') { await gestorDpLoadCiclos(); dpAvTab('g', 'pon'); }
+    else { await renderCiclos(); dpAvTab('rh', 'pon'); }
+    if (!depois) { await dpSdAbrirPainel(id); if (_dpSdPainel && _dpSdPainel.ciclo.id === id) dpSdAcao('avaliar'); }
   } finally { _dpSdSalvando = false; if (btn) { btn.disabled = false; btn.textContent = 'Avaliar agora'; } if (btn2) { btn2.disabled = false; btn2.textContent = 'Salvar'; } }
 }
 // Lembrete gentil (só informação): equipe com 6+ meses de casa nunca avaliada em modelo sob demanda
@@ -7936,6 +7944,79 @@ function dpSdEscolher(id) {
   dpSdListar(); dpSdColabMudou();
 }
 /* Lista de avaliações pontuais (sob demanda) — mesma para RH e gestor; clique abre o ciclo de sempre */
+/* ══ Painel da avaliação pontual (sob demanda): uma pessoa, sem etapas/abas/KPIs ══
+   Reaproveita o formulário (dpAbrirFormAvaliacao) e a conclusão (dpConcluirAvaliacaoIndividual). Ciclos periódicos (CD) não passam por aqui. */
+let _dpSdPainel = null, _dpSdRetorno = null;
+async function dpSdAbrirPainel(cicloId) {
+  const gestor = _perfil === 'gestor';
+  let ciclo = (gestor ? (_gdpCiclosCarregados || []) : (_dpCiclos || [])).find(c => c.id === cicloId);
+  const [cs, ps, avs] = await Promise.all([
+    ciclo ? Promise.resolve([ciclo]) : sbGet(`/rest/v1/dp_ciclos?id=eq.${cicloId}&select=*`),
+    sbGet(`/rest/v1/dp_ciclo_participantes?ciclo_id=eq.${cicloId}&select=*`),
+    sbGet(`/rest/v1/dp_avaliacoes?ciclo_id=eq.${cicloId}&select=*`)
+  ]);
+  ciclo = (cs || [])[0];
+  const part = (ps || []).find(p => !p.nao_participa) || (ps || [])[0];
+  if (!ciclo || !part) { toast('Não foi possível abrir esta avaliação.', true); return; }
+  const aval = (avs || []).find(a => a.participante_id === part.id) || null;
+  _dpSdPainel = { ciclo, part, avs: avs || [], aval, gestor };
+  const sn = part.snapshot || {}, st = aval ? aval.status : 'nao_iniciada', enc = ciclo.status === 'encerrado';
+  const ST = { nao_iniciada: ['Não iniciada', 'nao'], em_andamento: ['Em andamento', 'and'], respondida: ['Pronta para concluir', 'and'], concluida: ['Concluída', 'ok'], publicada: ['Concluída', 'ok'] };
+  const [lab, cls] = enc && !['concluida', 'publicada'].includes(st) ? ['Encerrada', 'nao'] : (ST[st] || ST.nao_iniciada);
+  const foto = (Array.isArray(_colaboradores) ? _colaboradores.find(c => Number(c.id) === Number(part.colaborador_id)) : null)?.foto_url;
+  const ini = (sn.nome || '?').split(' ').slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
+  let avaliador = '';
+  if (ciclo.avaliador_id) { const u = (await sbGet(`/rest/v1/usuarios_perfil?id=eq.${ciclo.avaliador_id}&select=nome`).catch(() => null)) || []; avaliador = (u[0] || {}).nome || ''; }
+  const fechado = ['concluida', 'publicada'].includes(st) || enc;
+  const acao = fechado ? `<button class="btn btn-primary" onclick="dpSdAcao('ver')">Ver avaliação</button>`
+    : st === 'respondida' ? `<button class="btn btn-secondary" onclick="dpSdAcao('avaliar')">Revisar respostas</button><button class="btn btn-primary" onclick="dpSdAcao('concluir')">Concluir avaliação</button>`
+    : `<button class="btn btn-primary" onclick="dpSdAcao('avaliar')">${st === 'em_andamento' ? 'Continuar avaliação' : 'Avaliar agora'}</button>`;
+  const linha = (k, v) => v ? `<div class="sdp-l"><span>${k}</span><b>${v}</b></div>` : '';
+  const corpo = `<div class="sdp">
+    <div class="sdp-top"><div class="sdp-av">${foto ? `<img src="${_bibEsc(foto)}" alt="">` : _bibEsc(ini)}</div>
+      <div class="sdp-nm"><b>${_bibEsc(sn.nome || '—')}</b><span>${_bibEsc([sn.cargo, sn.setor].filter(Boolean).join(' · '))}</span></div>
+      <span class="sd-st ${cls}">${lab}</span></div>
+    <div class="sdp-info">
+      ${linha('Modelo', _bibEsc(_dpCicloModeloNome(ciclo.versao_id) || '—'))}
+      ${linha('Motivo', ciclo.motivo ? _bibEsc(ciclo.motivo) : '')}
+      ${linha('Avaliador', _bibEsc(avaliador))}
+      ${linha('Iniciada em', ciclo.aberto_em ? formatDate(String(ciclo.aberto_em).slice(0, 10)) : '')}
+      ${!fechado && !gestor ? `<div class="sdp-l"><span>Concluir até</span><b><input type="date" id="sdpPrazo" value="${ciclo.prazo_avaliacao || ''}" onchange="dpSdPrazo(this.value)"></b></div>` : linha('Concluir até', ciclo.prazo_avaliacao ? formatDate(ciclo.prazo_avaliacao) : '')}
+      ${linha('Concluída em', aval && aval.concluida_em ? formatDate(String(aval.concluida_em).slice(0, 10)) : '')}
+    </div>
+    ${st === 'respondida' ? '<div class="sdp-dica">Todas as perguntas foram respondidas. Revise se quiser e conclua — depois de concluída, a avaliação não pode mais ser alterada.</div>' : ''}
+  </div>`;
+  dpAbrirPainel({ titulo: '🎯 Avaliação pontual', sub: _bibEsc(_dpCicloModeloNome(ciclo.versao_id) || ''), corpo,
+    rodape: `${!gestor ? `<button class="btn btn-secondary" onclick="dpSdAcao('detalhes')" title="Tela completa do ciclo">Detalhes</button>` : ''}<span style="margin-left:auto"></span><button class="btn btn-secondary" onclick="dpFecharPainel()">Fechar</button>${acao}` });
+}
+function _dpSdPrepararEstado() {
+  const p = _dpSdPainel; if (!p) return false;
+  _dpCicloAtual = { ...p.ciclo, tipo_avaliador_id: p.ciclo.tipo_avaliador_id || (p.gestor ? _gdpTipoGestorId : null) };
+  _dpParticipantes = [p.part]; _dpAvaliacoes = p.avs;
+  if (p.gestor) { _gdpParticipantes = [p.part]; _gdpAvaliacoes = p.avs; }
+  return true;
+}
+function _dpSdRecarregar() { if (_perfil === 'gestor') gestorDpLoadCiclos(); else renderCiclos(); }
+async function dpSdAcao(a) {
+  const p = _dpSdPainel; if (!p) return;
+  if (a === 'detalhes') { dpFecharPainel(); return dpAbrirDrawerCiclo(p.ciclo.id); }
+  if (p.gestor && !_gdpTipoGestorId) { toast('Configuração incompleta: tipo de avaliador "gestor_direto" não encontrado. Contate o RH.', true); return; }
+  _dpSdPrepararEstado(); dpFecharPainel();
+  if (a === 'avaliar' || a === 'ver') {
+    _dpSdRetorno = _dpSdRecarregar;
+    if (a === 'ver') await dpAbrirFormAvaliacaoReadonly(p.part.id); else await dpAbrirFormAvaliacao(p.part.id, [p.part.id]);
+  } else if (a === 'concluir') {
+    try { await dpConcluirAvaliacaoIndividual(p.part.id); } catch (e) { console.warn('[dpSdAcao]', e); }
+    _dpCicloAtual = null; _dpSdRecarregar();
+  }
+}
+async function dpSdPrazo(v) {
+  const p = _dpSdPainel; if (!p || !v) return;
+  const res = await sbPatch(`/rest/v1/dp_ciclos?id=eq.${p.ciclo.id}`, { prazo_avaliacao: v });
+  if (!res) { toast('Erro ao alterar o prazo: ' + sbErrMsg(), true); return; }
+  p.ciclo.prazo_avaliacao = v; const c = (_dpCiclos || []).find(x => x.id === p.ciclo.id); if (c) c.prazo_avaliacao = v;
+  toast('Prazo atualizado.'); _dpSdRecarregar();
+}
 async function dpSdRenderLista(elId, ciclos, onClick) {
   const el = document.getElementById(elId); if (!el) return;
   window['_dpSdClick_' + elId] = onClick;
@@ -10601,6 +10682,7 @@ async function fecharFormAval(foiSalvo = false) {
   _dpRespPrefetch.clear();
   // Fonte única: qualquer fechamento (Fechar, Descartar, Salvar, clique fora) redesenha as listas com o estado em memória
   setTimeout(_dpAtualizarListasAval, 0);
+  if (_dpSdRetorno) { const f = _dpSdRetorno; _dpSdRetorno = null; setTimeout(() => { if (!document.getElementById('drawerDpCicloOverlay')?.classList.contains('open')) _dpCicloAtual = null; f(); }, 0); }
 }
 
 /* ─────────────────────────────────────────────
@@ -11519,7 +11601,7 @@ async function gestorDpLoadCiclos() {
     if (sdCiclos.length) { const vs = [...new Set(sdCiclos.map(c => c.versao_id))]; const vv = await sbGet(`/rest/v1/dp_versoes?id=in.(${vs.join(',')})&select=*`) || []; vv.forEach(v => { const l = _dpVersoes[v.modelo_id] || (_dpVersoes[v.modelo_id] = []); if (!l.some(x => x.id === v.id)) l.push(v); }); }
     _gdpSdCiclos = sdCiclos;
     _dpAvCont('dpAvC_per_g', ciclos.length);
-    dpSdRenderLista('sdListaGestor', sdCiclos, id => gestorDpAbrirDrawer(id));
+    dpSdRenderLista('sdListaGestor', sdCiclos, id => dpSdAbrirPainel(id));
     if (!ciclos.length) { dpSdLembrete('gdpSdLembrete'); dpRenderCiclosUnificado([], { containerId:'gestorDpBody', sidebarId:'gestorDpSidebarStats', onClickCiclo: id => gestorDpAbrirDrawer(id) }); return; }
 
     const versaoIds = [...new Set(ciclos.map(c => c.versao_id).filter(Boolean))];
