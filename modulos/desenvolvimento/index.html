@@ -8035,10 +8035,10 @@ async function dpSdAbrirPainel(cicloId, aba, opts = {}) {
   if (!ciclo || !part) { toast('Não foi possível abrir esta avaliação.', true); return; }
   const aval = (avs || []).find(a => a.participante_id === part.id) || null;
   _dpSdPainel = { ciclo, part, avs: avs || [], aval, gestor };
-  const sn = part.snapshot || {}, st = aval ? aval.status : 'nao_iniciada', enc = ciclo.status === 'encerrado';
+  const sn = part.snapshot || {}, st = aval ? aval.status : 'nao_iniciada', enc = ciclo.status === 'encerrado' || ciclo.status === 'cancelado', canc = ciclo.status === 'cancelado';
   const concl = ['concluida', 'publicada'].includes(st), fechado = concl || enc;
   const ST = { nao_iniciada: ['Não iniciada', 'nao'], em_andamento: ['Em andamento', 'and'], respondida: ['Pronta para concluir', 'and'], concluida: ['Concluída', 'ok'], publicada: ['Concluída', 'ok'] };
-  const [lab, cls] = enc && !concl ? ['Encerrada', 'nao'] : (ST[st] || ST.nao_iniciada);
+  const [lab, cls] = canc ? ['Cancelada', 'nao'] : enc && !concl ? ['Encerrada', 'nao'] : (ST[st] || ST.nao_iniciada);
   const foto = (Array.isArray(_colaboradores) ? _colaboradores.find(c => Number(c.id) === Number(part.colaborador_id)) : null)?.foto_url;
   const ini = (sn.nome || '?').split(' ').slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
   const [us, crits, blocos, resps, resArr, hist] = await Promise.all([
@@ -8060,6 +8060,13 @@ async function dpSdAbrirPainel(cicloId, aba, opts = {}) {
     const r2 = await sbGet(`/rest/v1/dp_resultados?avaliacao_id=eq.${aval.id}&select=nota_final`).catch(() => null);
     if (r2 && r2[0] && r2[0].nota_final != null) nota = Number(r2[0].nota_final);
   }
+  if (concl && !enc && (_perfil === 'rh' || _perfil === 'admin')) {
+    // Avaliação de uma pessoa: concluída = encerrada (ciclos de equipe seguem com encerramento manual)
+    if (await sbPatch(`/rest/v1/dp_ciclos?id=eq.${ciclo.id}`, { status: 'encerrado' })) {
+      ciclo.status = 'encerrado'; const c0 = (_dpCiclos || []).find(c => c.id === ciclo.id); if (c0) c0.status = 'encerrado';
+      dpRegistrarEvento('ciclo_encerrado', 'dp_ciclos', ciclo.id, { nome: ciclo.nome, automatico: true });
+    }
+  }
   const partes = (blocos || []).map(b => b.nome).filter(Boolean);
   const campo = (k, v) => `<div><span>${k}</span><b>${v || '—'}</b></div>`;
   const prazoTxt = ciclo.prazo_avaliacao ? formatDate(ciclo.prazo_avaliacao) : '—';
@@ -8080,7 +8087,8 @@ async function dpSdAbrirPainel(cicloId, aba, opts = {}) {
     : '<div class="sdp-vazio">O resultado fica disponível quando a avaliação for concluída.</div>';
   const temTr = document.getElementById('tabTrajetoria') && document.getElementById('tabTrajetoria').style.display !== 'none';
   const abaHist = (hist.length ? `<div class="sdp-hist">${hist.map(h => `<button type="button" onclick="dpSdAbrirPainel('${h.id}')"><span>${_bibEsc(h.motivo || _dpCicloModeloNome(h.versao_id) || h.nome || 'Avaliação')}</span><small>${h.aberto_em ? formatDate(String(h.aberto_em).slice(0, 10)) : ''}</small></button>`).join('')}</div>` : '<div class="sdp-vazio">Nenhuma outra avaliação pontual desta pessoa.</div>')
-    + (temTr ? `<button type="button" class="sdp-lk" onclick="dpSdTrajetoria()">Ver trajetória completa →</button>` : '');
+    + (temTr ? `<button type="button" class="sdp-lk" onclick="dpSdTrajetoria()">Ver trajetória completa →</button>` : '')
+    + (!gestor ? `<div id="sdpMov"><button type="button" class="sdp-lk" style="color:var(--text-ter)" onclick="dpSdMovimentacoes()">Movimentações desta avaliação</button></div>` : '');
 
   const corpo = `<div class="sdp">
     <div class="sdp-top"><div class="sdp-av">${foto ? `<img src="${_bibEsc(foto)}" alt="">` : _bibEsc(ini)}</div>
@@ -8093,7 +8101,7 @@ async function dpSdAbrirPainel(cicloId, aba, opts = {}) {
     : enc ? '' : st === 'respondida' ? `<button class="btn btn-primary" onclick="dpSdAcao('concluir')">Concluir avaliação</button>`
     : `<button class="btn btn-primary" onclick="dpSdAcao('avaliar')">${st === 'em_andamento' ? 'Continuar avaliação' : 'Avaliar agora'}</button>`;
   const ui = { titulo: '🎯 Avaliação pontual', sub: _bibEsc(_dpCicloModeloNome(ciclo.versao_id) || ''), corpo,
-    rodape: `${!gestor ? `<button class="btn btn-secondary" onclick="dpSdAcao('detalhes')" title="Tela completa do ciclo">Detalhes</button>` : ''}<span style="margin-left:auto"></span><button class="btn btn-secondary" onclick="dpFecharPainel()">Fechar</button>${acao}` };
+    rodape: `${!gestor && !concl && !enc ? `<button class="btn btn-ghost btn-sm" style="color:#B42318" onclick="dpSdCancelar()">Cancelar avaliação</button>` : ''}<span style="margin-left:auto"></span><button class="btn btn-secondary" onclick="dpFecharPainel()">Fechar</button>${acao}` };
   _dpSdUi[cicloId] = ui;
   const ov = document.getElementById('dpPainel'), cb = document.getElementById('dpPainelCorpo'), rb = document.getElementById('dpPainelRodape');
   if (opts.refresh && ov && ov.classList.contains('open') && cb && rb) { cb.innerHTML = ui.corpo; rb.innerHTML = ui.rodape; } else dpAbrirPainel(ui);
@@ -8104,6 +8112,25 @@ function dpSdAba(t) {
   _dpSdAbaAtual = t;
   document.querySelectorAll('.sdp-tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   document.querySelectorAll('.sdp-pn').forEach(p => p.style.display = p.dataset.p === t ? '' : 'none');
+}
+async function dpSdCancelar() {
+  const p = _dpSdPainel; if (!p || !(_perfil === 'rh' || _perfil === 'admin')) return;
+  if (!await dpConfirmDialog('Cancelar avaliação', `Cancelar a avaliação de ${_bibEsc((p.part.snapshot || {}).nome || 'colaborador')}? Ela sai das avaliações em andamento e fica registrada como cancelada. As respostas já salvas não são apagadas.`, 'Cancelar avaliação')) return;
+  if (!await sbPatch(`/rest/v1/dp_ciclos?id=eq.${p.ciclo.id}`, { status: 'cancelado' })) { toast('Erro ao cancelar: ' + sbErrMsg(), true); return; }
+  p.ciclo.status = 'cancelado'; const c0 = (_dpCiclos || []).find(c => c.id === p.ciclo.id); if (c0) c0.status = 'cancelado';
+  await dpRegistrarEvento('ciclo_cancelado', 'dp_ciclos', p.ciclo.id, { nome: p.ciclo.nome });
+  toast('Avaliação cancelada.'); dpFecharPainel(); _dpSdListaQuieta();
+}
+async function dpSdMovimentacoes() {
+  const p = _dpSdPainel, el = document.getElementById('sdpMov'); if (!p || !el) return;
+  el.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+  const ids = [p.ciclo.id, ...(p.avs || []).map(a => a.id)];
+  const ev = (await sbGet(`/rest/v1/dp_historico_eventos?entidade_id=in.(${ids.join(',')})&order=criado_em.desc&select=tipo,criado_em,usuario_id,detalhe`).catch(() => null)) || [];
+  const uids = [...new Set(ev.map(x => x.usuario_id).filter(Boolean))];
+  const us = uids.length ? ((await sbGet(`/rest/v1/usuarios_perfil?user_id=in.(${uids.join(',')})&select=user_id,nome`).catch(() => null)) || []) : [];
+  const nomeU = id => (us.find(u => u.user_id === id) || {}).nome || '';
+  const L = { ciclo_criado: 'Avaliação criada', ciclo_aberto: 'Liberada para avaliar', ciclo_encerrado: 'Encerrada', ciclo_cancelado: 'Cancelada', avaliacao_iniciada: 'Avaliação iniciada', avaliacao_concluida: 'Avaliação concluída', avaliacao_publicada: 'Avaliação publicada', avaliacao_reaberta: 'Avaliação reaberta', participante_adicionado: 'Colaborador incluído', participante_removido: 'Colaborador removido' };
+  el.innerHTML = `<div style="margin-top:12px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-ter);font-weight:600">Movimentações</div>` + (ev.length ? `<div class="sdp-hist">${ev.map(x => `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);font-size:12px"><span>${_bibEsc(L[x.tipo] || x.tipo)}${nomeU(x.usuario_id) ? ' · ' + _bibEsc(nomeU(x.usuario_id)) : ''}${x.detalhe && x.detalhe.automatico ? ' (automático)' : ''}</span><small style="color:var(--text-ter)">${new Date(x.criado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</small></div>`).join('')}</div>` : '<div class="sdp-vazio">Nenhuma movimentação registrada.</div>');
 }
 function dpSdPrazoEditar() {
   const el = document.getElementById('sdpPrazoV'), p = _dpSdPainel; if (!el || !p) return;
