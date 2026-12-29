@@ -1394,7 +1394,16 @@
   .fg-prox b { font-size:13.5px; } .fg-prox small { font-size:11.5px; color:var(--text-ter); max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .fg-prox.on { background:var(--accent); border-color:var(--accent); color:#fff; } .fg-prox.on small { color:rgba(255,255,255,.8); } .fg-prox:hover { border-color:var(--accent); }
   @media (max-width:640px){ .fg-nx { grid-template-columns:1fr 1fr; } .fg-pos { display:none; } .fg-prox { width:100%; } }
-  .sdp-top { display:flex; align-items:center; gap:12px; margin-bottom:16px; } .sdp-top .sd-st { margin-left:auto; }
+  .sdp-top { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+  .sdp-tabs { display:flex; gap:2px; border-bottom:1px solid var(--border); margin:0 0 14px; } .sdp-tabs button { border:0; background:none; padding:7px 12px; font:600 13px inherit; font-family:inherit; color:var(--text-sec); border-bottom:2px solid transparent; cursor:pointer; margin-bottom:-1px; }
+  .sdp-tabs button.on { color:#1D4ED8; border-bottom-color:var(--accent); } .sdp-tabs button.off:not(.on) { color:var(--text-ter); opacity:.7; } .sdp-tabs em { font-style:normal; font-size:11px; background:var(--bg); border-radius:99px; padding:0 6px; margin-left:3px; }
+  .sdp-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px 20px; } .sdp-grid span { display:block; font-size:11.5px; color:var(--text-sec); margin-bottom:2px; } .sdp-grid b { font-size:13px; font-weight:600; display:flex; align-items:center; gap:4px; }
+  .sdp-ed { border:0; background:none; color:var(--accent); cursor:pointer; font-size:13px; padding:0 4px; } .sdp-dt { font:inherit; font-size:13px; border:1px solid var(--border); border-radius:6px; padding:2px 6px; }
+  .sdp-perg { display:flex; align-items:center; gap:14px; margin-top:16px; border:1px solid var(--border); border-radius:12px; padding:10px 14px; } .sdp-perg-t { flex:1; min-width:0; } .sdp-perg-t b { font-size:13px; display:block; } .sdp-perg-t span { font-size:12px; color:var(--text-sec); }
+  .sdp-bar { height:5px; background:#EEF2F8; border-radius:9px; margin-top:6px; overflow:hidden; } .sdp-bar i { display:block; height:100%; background:var(--accent); }
+  .sdp-nota b { font-size:28px; display:block; line-height:1.1; } .sdp-nota span { font-size:12px; color:var(--text-sec); }
+  .sdp-lk { margin-top:12px; border:0; background:none; color:var(--accent); font:600 12.5px inherit; font-family:inherit; cursor:pointer; padding:0; display:block; }
+  @media (max-width:520px){ .sdp-grid { grid-template-columns:1fr; } .sdp-perg { flex-wrap:wrap; } } .sdp-top .sd-st { margin-left:auto; }
   .sdp-av { width:48px; height:48px; border-radius:50%; background:#EEF4FF; color:#1D4ED8; display:flex; align-items:center; justify-content:center; font-weight:700; overflow:hidden; flex-shrink:0; } .sdp-av img { width:100%; height:100%; object-fit:cover; }
   .sdp-nm { min-width:0; } .sdp-nm b { display:block; font-size:15px; } .sdp-nm span { font-size:12.5px; color:var(--text-sec); }
   .sdp-info { border:1px solid var(--border); border-radius:12px; padding:4px 14px; }
@@ -7955,7 +7964,7 @@ function dpSdEscolher(id) {
 /* ══ Painel da avaliação pontual (sob demanda): uma pessoa, sem etapas/abas/KPIs ══
    Reaproveita o formulário (dpAbrirFormAvaliacao) e a conclusão (dpConcluirAvaliacaoIndividual). Ciclos periódicos (CD) não passam por aqui. */
 let _dpSdPainel = null, _dpSdRetorno = null;
-async function dpSdAbrirPainel(cicloId) {
+async function dpSdAbrirPainel(cicloId, aba) {
   const gestor = _perfil === 'gestor';
   let ciclo = (gestor ? (_gdpCiclosCarregados || []) : (_dpCiclos || [])).find(c => c.id === cicloId);
   const [cs, ps, avs] = await Promise.all([
@@ -7969,44 +7978,66 @@ async function dpSdAbrirPainel(cicloId) {
   const aval = (avs || []).find(a => a.participante_id === part.id) || null;
   _dpSdPainel = { ciclo, part, avs: avs || [], aval, gestor };
   const sn = part.snapshot || {}, st = aval ? aval.status : 'nao_iniciada', enc = ciclo.status === 'encerrado';
+  const concl = ['concluida', 'publicada'].includes(st), fechado = concl || enc;
   const ST = { nao_iniciada: ['Não iniciada', 'nao'], em_andamento: ['Em andamento', 'and'], respondida: ['Pronta para concluir', 'and'], concluida: ['Concluída', 'ok'], publicada: ['Concluída', 'ok'] };
-  const [lab, cls] = enc && !['concluida', 'publicada'].includes(st) ? ['Encerrada', 'nao'] : (ST[st] || ST.nao_iniciada);
+  const [lab, cls] = enc && !concl ? ['Encerrada', 'nao'] : (ST[st] || ST.nao_iniciada);
   const foto = (Array.isArray(_colaboradores) ? _colaboradores.find(c => Number(c.id) === Number(part.colaborador_id)) : null)?.foto_url;
   const ini = (sn.nome || '?').split(' ').slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
-  let avaliador = '';
-  if (ciclo.avaliador_id) { const u = (await sbGet(`/rest/v1/usuarios_perfil?id=eq.${ciclo.avaliador_id}&select=nome`).catch(() => null)) || []; avaliador = (u[0] || {}).nome || ''; }
-  const fechado = ['concluida', 'publicada'].includes(st) || enc, concl = ['concluida', 'publicada'].includes(st);
-  const [resArr, hist] = await Promise.all([
+  const [us, crits, blocos, resps, resArr, hist] = await Promise.all([
+    ciclo.avaliador_id ? sbGet(`/rest/v1/usuarios_perfil?id=eq.${ciclo.avaliador_id}&select=nome`).catch(() => null) : Promise.resolve(null),
+    sbGet(`/rest/v1/dp_versao_criterios?versao_id=eq.${ciclo.versao_id}&select=id`).catch(() => null),
+    sbGet(`/rest/v1/dp_versao_blocos?versao_id=eq.${ciclo.versao_id}&select=nome,ordem&order=ordem.asc`).catch(() => null),
+    aval ? sbGet(`/rest/v1/dp_respostas?avaliacao_id=eq.${aval.id}&select=id`).catch(() => null) : Promise.resolve([]),
     concl && aval ? sbGet(`/rest/v1/dp_resultados?avaliacao_id=eq.${aval.id}&select=nota_final`).catch(() => null) : Promise.resolve(null),
     part.colaborador_id ? _dpSdHistorico(part.colaborador_id, cicloId) : Promise.resolve([])
   ]);
+  const avaliador = ((us || [])[0] || {}).nome || '';
+  const tot = (crits || []).length, resp = Math.min((resps || []).length, tot || 999);
   const nota = resArr && resArr[0] && resArr[0].nota_final != null ? Number(resArr[0].nota_final) : null;
-  const acao = fechado ? `<button class="btn btn-primary" onclick="dpSdAcao('ver')">${concl ? 'Ver resultado completo' : 'Ver avaliação'}</button>`
-    : st === 'respondida' ? `<button class="btn btn-secondary" onclick="dpSdAcao('avaliar')">Revisar respostas</button><button class="btn btn-primary" onclick="dpSdAcao('concluir')">Concluir avaliação</button>`
-    : `<button class="btn btn-primary" onclick="dpSdAcao('avaliar')">${st === 'em_andamento' ? 'Continuar avaliação' : 'Avaliar agora'}</button>`;
-  const linha = (k, v) => v ? `<div class="sdp-l"><span>${k}</span><b>${v}</b></div>` : '';
+  const partes = (blocos || []).map(b => b.nome).filter(Boolean);
+  const campo = (k, v) => `<div><span>${k}</span><b>${v || '—'}</b></div>`;
+  const prazoTxt = ciclo.prazo_avaliacao ? formatDate(ciclo.prazo_avaliacao) : '—';
+  const prazo = !fechado && !gestor
+    ? `<div><span>Concluir até</span><b id="sdpPrazoV">${prazoTxt}<button type="button" class="sdp-ed" title="Alterar prazo" onclick="dpSdPrazoEditar()">✎</button></b></div>`
+    : campo('Concluir até', prazoTxt);
+  const acaoPerg = fechado ? `<button type="button" class="btn btn-secondary btn-sm" onclick="dpSdAcao('ver')">Ver respostas</button>`
+    : `<button type="button" class="btn btn-primary btn-sm" onclick="dpSdAcao('avaliar')">${st === 'nao_iniciada' ? 'Avaliar agora' : st === 'respondida' ? 'Revisar respostas' : 'Continuar avaliação'} →</button>`;
+  const pct = tot ? Math.round(resp / tot * 100) : 0;
+  const abaResumo = `<div class="sdp-grid">
+      ${campo('Motivo', ciclo.motivo ? _bibEsc(ciclo.motivo) : '')}${campo('Avaliador', _bibEsc(avaliador))}
+      ${campo('Iniciada em', ciclo.aberto_em ? formatDate(String(ciclo.aberto_em).slice(0, 10)) : '')}${concl ? campo('Concluída em', aval.concluida_em ? formatDate(String(aval.concluida_em).slice(0, 10)) : '') : prazo}
+    </div>
+    <div class="sdp-perg"><div class="sdp-perg-t"><b>📝 Perguntas</b><span>${resp} de ${tot} respondidas${partes.length ? ' · ' + partes.map(_bibEsc).join(' e ') : ''}</span><div class="sdp-bar"><i style="width:${pct}%"></i></div></div>${acaoPerg}</div>
+    ${st === 'respondida' ? '<div class="sdp-dica">Todas as perguntas foram respondidas. Revise se quiser e conclua — depois de concluída, a avaliação não pode mais ser alterada.</div>' : ''}`;
+  const abaRes = concl
+    ? `<div class="sdp-nota"><b>${nota != null ? _fmtN(Math.round(nota * 100) / 100) : '—'}</b><span>nota final</span></div><button type="button" class="sdp-lk" onclick="dpSdAcao('ver')">Ver teia, competências e respostas →</button>`
+    : '<div class="sdp-vazio">O resultado fica disponível quando a avaliação for concluída.</div>';
+  const temTr = document.getElementById('tabTrajetoria') && document.getElementById('tabTrajetoria').style.display !== 'none';
+  const abaHist = (hist.length ? `<div class="sdp-hist">${hist.map(h => `<button type="button" onclick="dpSdAbrirPainel('${h.id}')"><span>${_bibEsc(h.motivo || _dpCicloModeloNome(h.versao_id) || h.nome || 'Avaliação')}</span><small>${h.aberto_em ? formatDate(String(h.aberto_em).slice(0, 10)) : ''}</small></button>`).join('')}</div>` : '<div class="sdp-vazio">Nenhuma outra avaliação pontual desta pessoa.</div>')
+    + (temTr ? `<button type="button" class="sdp-lk" onclick="dpSdTrajetoria()">Ver trajetória completa →</button>` : '');
+
   const corpo = `<div class="sdp">
     <div class="sdp-top"><div class="sdp-av">${foto ? `<img src="${_bibEsc(foto)}" alt="">` : _bibEsc(ini)}</div>
       <div class="sdp-nm"><b>${_bibEsc(sn.nome || '—')}</b><span>${_bibEsc([sn.cargo, sn.setor].filter(Boolean).join(' · '))}</span></div>
       <span class="sd-st ${cls}">${lab}</span></div>
-    <div class="sdp-info">
-      ${linha('Modelo', _bibEsc(_dpCicloModeloNome(ciclo.versao_id) || '—'))}
-      ${linha('Motivo', ciclo.motivo ? _bibEsc(ciclo.motivo) : '')}
-      ${linha('Avaliador', _bibEsc(avaliador))}
-      ${linha('Iniciada em', ciclo.aberto_em ? formatDate(String(ciclo.aberto_em).slice(0, 10)) : '')}
-      ${!fechado && !gestor ? `<div class="sdp-l"><span>Concluir até</span><b><input type="date" id="sdpPrazo" value="${ciclo.prazo_avaliacao || ''}" onchange="dpSdPrazo(this.value)"></b></div>` : linha('Concluir até', ciclo.prazo_avaliacao ? formatDate(ciclo.prazo_avaliacao) : '')}
-      ${linha('Concluída em', aval && aval.concluida_em ? formatDate(String(aval.concluida_em).slice(0, 10)) : '')}
-    </div>
-    <div class="sdp-sec">📊 Resultado</div>
-    ${concl ? `<div class="sdp-res"><div><span>Nota final</span><b>${nota != null ? _fmtN(Math.round(nota * 100) / 100) : '—'}</b></div><button type="button" class="btn btn-secondary btn-sm" onclick="dpSdAcao('ver')">Ver teia, competências e respostas →</button></div>`
-      : '<div class="sdp-vazio">O resultado aparece aqui quando a avaliação for concluída.</div>'}
-    <div class="sdp-sec">🕘 Histórico de ${_bibEsc((sn.nome || '').split(' ')[0])}</div>
-    ${hist.length ? `<div class="sdp-hist">${hist.map(h => `<button type="button" onclick="dpSdAbrirPainel('${h.id}')"><span>${_bibEsc(_dpCicloModeloNome(h.versao_id) || h.nome || 'Avaliação')}${h.motivo ? ' · ' + _bibEsc(h.motivo) : ''}</span><small>${h.aberto_em ? formatDate(String(h.aberto_em).slice(0, 10)) : ''}</small></button>`).join('')}</div>` : '<div class="sdp-vazio">Nenhuma outra avaliação pontual desta pessoa.</div>'}
-    ${document.getElementById('tabTrajetoria') && document.getElementById('tabTrajetoria').style.display !== 'none' ? `<button type="button" class="sdp-tr" onclick="dpSdTrajetoria()">Ver trajetória completa →</button>` : ''}
-    ${st === 'respondida' ? '<div class="sdp-dica">Todas as perguntas foram respondidas. Revise se quiser e conclua — depois de concluída, a avaliação não pode mais ser alterada.</div>' : ''}
+    <div class="sdp-tabs"><button type="button" data-t="resumo" onclick="dpSdAba('resumo')">📋 Resumo</button><button type="button" data-t="res" class="${concl ? '' : 'off'}" onclick="dpSdAba('res')">📊 Resultado</button><button type="button" data-t="hist" onclick="dpSdAba('hist')">🕘 Histórico${hist.length ? ` <em>${hist.length}</em>` : ''}</button></div>
+    <div class="sdp-pn" data-p="resumo">${abaResumo}</div><div class="sdp-pn" data-p="res">${abaRes}</div><div class="sdp-pn" data-p="hist">${abaHist}</div>
   </div>`;
+  const acao = concl ? `<button class="btn btn-primary" onclick="dpSdAcao('ver')">Ver resultado completo</button>`
+    : enc ? '' : st === 'respondida' ? `<button class="btn btn-primary" onclick="dpSdAcao('concluir')">Concluir avaliação</button>`
+    : `<button class="btn btn-primary" onclick="dpSdAcao('avaliar')">${st === 'em_andamento' ? 'Continuar avaliação' : 'Avaliar agora'}</button>`;
   dpAbrirPainel({ titulo: '🎯 Avaliação pontual', sub: _bibEsc(_dpCicloModeloNome(ciclo.versao_id) || ''), corpo,
     rodape: `${!gestor ? `<button class="btn btn-secondary" onclick="dpSdAcao('detalhes')" title="Tela completa do ciclo">Detalhes</button>` : ''}<span style="margin-left:auto"></span><button class="btn btn-secondary" onclick="dpFecharPainel()">Fechar</button>${acao}` });
+  dpSdAba(aba || 'resumo');
+}
+function dpSdAba(t) {
+  document.querySelectorAll('.sdp-tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  document.querySelectorAll('.sdp-pn').forEach(p => p.style.display = p.dataset.p === t ? '' : 'none');
+}
+function dpSdPrazoEditar() {
+  const el = document.getElementById('sdpPrazoV'), p = _dpSdPainel; if (!el || !p) return;
+  el.innerHTML = `<input type="date" class="sdp-dt" value="${p.ciclo.prazo_avaliacao || ''}" onchange="dpSdPrazo(this.value)" onblur="setTimeout(() => dpSdAbrirPainel('${p.ciclo.id}'), 150)">`;
+  el.querySelector('input').focus();
 }
 async function _dpSdHistorico(colabId, atual) {
   const ps = (await sbGet(`/rest/v1/dp_ciclo_participantes?colaborador_id=eq.${colabId}&select=ciclo_id`).catch(() => null)) || [];
