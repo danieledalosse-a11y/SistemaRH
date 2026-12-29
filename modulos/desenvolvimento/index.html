@@ -5859,9 +5859,30 @@ function dvTogglePrevia() {
   if (isPreview) dvRenderPreview();
 }
 
+/* Prévia guiada: mesmo visual do formulário real (modelos por competência) — nada é salvo */
+const _FG_PREV = { lista: () => _dvFgLista, root: '#dvPreviewScroll', pre: 'pv_' };
+let _dvFgLista = [];
+function _dvFgPreview(el) {
+  _dvFgLista = _dpVersaoCrits.map(c => ({ ...c, dp_criterios: _dpCriterios.find(x => x.id === c.criterio_id) || null, dp_escalas: { dp_escala_opcoes: c.escala_id ? (_dpEscalaOpcoes[c.escala_id] || []) : [] } }));
+  if (!_dvFgLista.length || !_dvFgLista.every(v => v.competencia_id && v.tipo_resposta !== 'binario')) return false;
+  _fgCtx = _FG_PREV; _fgBlocos = (_dpVersaoBlocos || []).map(b => ({ id: b.id, nome: b.nome, ordem: b.ordem })); _fgAba = null; _fgComp = null;
+  const cards = {};
+  _dvFgLista.forEach((vc, i) => { cards[vc.id] = `<div class="aval-card aval-card--escala aval-card--comp"><div class="aval-card-num">${String(i + 1).padStart(2, '0')}</div><div class="aval-nome-info"><div class="aval-card-nome">${_bibEsc(_dpTxtPergunta(vc, vc.dp_criterios))}</div></div>${vc.tipo_resposta === 'escala' ? _fgEscalaHtml(vc, null) : ''}${_dvPrevMotHtml()}</div>`; });
+  const box = document.createElement('div'); _fgMontar(box, cards);
+  el.innerHTML = `<div class="dv-prev-sim">🧪 <b>Simulação:</b> pode clicar e preencher para ver como o gestor responde — nada é salvo.</div>` + box.innerHTML;
+  _fgAtualizar();
+  return true;
+}
+function dvFgClick(inp) {
+  _fgCtx = _FG_PREV;
+  if (inp.dataset.sel === '1') inp.checked = false;
+  document.querySelectorAll(`input[name="${inp.name}"]`).forEach(r => { r.dataset.sel = r.checked ? '1' : ''; const l = r.closest('label'); if (l) l.style.cssText = r.checked ? 'background:var(--accent);color:#fff;border-color:var(--accent)' : ''; });
+  _fgRadioMudou(inp);
+}
 function dvRenderPreview() {
   const el = document.getElementById('dvPreviewScroll');
   if (!el) return;
+  if (_dvFgPreview(el)) return;
   if (!_dpCompetencias && _dpVersaoCrits.some(v => v.competencia_id)) { _dpCompetencias = []; loadDpFamilias().then(dvRenderPreview).catch(() => {}); }
   if (!_dpVersaoCrits.length) {
     el.innerHTML = '<div class="dv-preview-empty">Nenhum critério configurado nesta versão.</div>';
@@ -10052,15 +10073,17 @@ function _dpCompHeader(lista, i) {
 /* ══ Formulário guiado (modelos por competência): abas por parte, uma competência por vez, escala compacta ══
    Só reorganiza a apresentação: os campos (resp_/obs_) são os mesmos — salvar, cálculo e respostas não mudam. CD (binário) não entra aqui. */
 let _fgAba = null, _fgComp = null, _fgBlocos = [];
+let _fgCtx = { lista: () => _dpVersaoCritsParaForm, root: '#formAvalBody', pre: 'resp_' };
+const _FG_FORM = { lista: () => _dpVersaoCritsParaForm, root: '#formAvalBody', pre: 'resp_' };
 function _dpFormGuiadoAtivo() { const l = _dpVersaoCritsParaForm; return l.length > 0 && l.every(v => v.competencia_id && v.tipo_resposta !== 'binario'); }
 function _fgIcone(nome) { const n = _dpNorm(nome); return /comport/.test(n) ? '🤝' : /tecn/.test(n) ? '🛠️' : '📋'; }
 function _fgRespondido(vc) {
-  if (vc.tipo_resposta === 'escala') return !!document.querySelector(`input[name="resp_${vc.id}"]:checked`);
-  const el = document.getElementById('resp_' + vc.id); return !!(el && String(el.value || '').trim());
+  if (vc.tipo_resposta === 'escala') return !!document.querySelector(`input[name="${_fgCtx.pre}${vc.id}"]:checked`);
+  const el = document.getElementById(_fgCtx.pre + vc.id); return !!(el && String(el.value || '').trim());
 }
 function _fgEstrutura() {
   const ord = [], porB = {};
-  _dpVersaoCritsParaForm.forEach(vc => { const b = vc.bloco_id || '_'; if (!porB[b]) { porB[b] = []; ord.push(b); } porB[b].push(vc); });
+  _fgCtx.lista().forEach(vc => { const b = vc.bloco_id || '_'; if (!porB[b]) { porB[b] = []; ord.push(b); } porB[b].push(vc); });
   return ord.map(b => { const info = _fgBlocos.find(x => x.id === b) || {}; const comps = [];
     porB[b].forEach(vc => { let c = comps.find(x => x.id === vc.competencia_id); if (!c) { c = { id: vc.competencia_id, vcs: [] }; comps.push(c); } c.vcs.push(vc); });
     return { id: b, nome: info.nome || 'Avaliação', ordem: info.ordem ?? 0, comps }; }).sort((a, b) => a.ordem - b.ordem);
@@ -10072,8 +10095,8 @@ function _fgEscalaHtml(vc, resp) {
   const sel = opcoes.find(o => resp && resp.escala_opcao_id === o.id);
   return `<div class="fg-sc">${opcoes.map(op => { const on = sel && sel.id === op.id, meta = vc.meta != null && op.valor_numerico != null && Number(op.valor_numerico) === Number(vc.meta);
     return `<label class="fg-o${meta ? ' meta' : ''}" title="${_bibEsc(op.label ?? op.rotulo ?? '')}" style="${on ? 'background:var(--accent);color:#fff;border-color:var(--accent)' : ''}">
-      <input type="radio" name="resp_${vc.id}" id="resp_${vc.id}" value="${op.id}" data-tipo="escala" data-sel="${on ? '1' : ''}" ${on ? 'checked' : ''} onclick="dpAvalRadioClick(this)" onchange="dpAvalRadioChange(this)" style="display:none">${op.valor_numerico ?? _bibEsc(op.label ?? '')}</label>`; }).join('')}
-    <span class="fg-lg" id="fglg_${vc.id}">${sel ? `<b>${sel.valor_numerico ?? ''}</b> — ${_bibEsc(sel.label ?? '')}` : ''}</span></div>`;
+      <input type="radio" name="${_fgCtx.pre}${vc.id}" id="${_fgCtx.pre}${vc.id}" value="${op.id}" data-tipo="escala" data-sel="${on ? '1' : ''}" ${on ? 'checked' : ''} ${_fgCtx.pre === 'resp_' ? 'onclick="dpAvalRadioClick(this)" onchange="dpAvalRadioChange(this)"' : 'onclick="dvFgClick(this)"'} style="display:none">${op.valor_numerico ?? _bibEsc(op.label ?? '')}</label>`; }).join('')}
+    <span class="fg-lg" id="fglg_${_fgCtx.pre}${vc.id}">${sel ? `<b>${sel.valor_numerico ?? ''}</b> — ${_bibEsc(sel.label ?? '')}` : ''}</span></div>`;
 }
 function _fgMontar(el, cards) {
   const est = _fgEstrutura();
@@ -10084,28 +10107,29 @@ function _fgMontar(el, cards) {
     return `<section class="fg-comp" data-b="${c.b}" data-k="${c.id}"><div class="fg-ch"><h3>${_bibEsc(_fgNomeComp(c.id, vc0))}</h3><span>${vc0.meta != null ? 'meta ' + _fmtN(vc0.meta) + ' · ' : ''}${c.vcs.length > 1 ? 'nota = média das perguntas' : '1 pergunta'}</span></div>
       ${c.vcs.map(vc => cards[vc.id]).join('')}
       <div class="fg-nx" id="fgnx_${c.id}"></div></section>`; }).join('');
-  el.innerHTML = `<div class="fg">${est.length > 1 ? `<div class="fg-tabs">${est.map(b => `<button type="button" class="fg-tab" data-b="${b.id}" onclick="dpFgAba('${b.id}')">${_fgIcone(b.nome)} ${_bibEsc(b.nome)} <em id="fgtc_${b.id}"></em></button>`).join('')}</div>` : ''}
+  el.innerHTML = `<div class="fg">${est.length > 1 ? `<div class="fg-tabs">${est.map(b => `<button type="button" class="fg-tab" data-b="${b.id}" onclick="dpFgAba('${b.id}',this)">${_fgIcone(b.nome)} ${_bibEsc(b.nome)} <em id="fgtc_${b.id}"></em></button>`).join('')}</div>` : ''}
     <div class="fg-body"><nav class="fg-nav" id="fgNav"></nav><div class="fg-cnt">${secs}</div></div></div>`;
   _fgAtualizar();
 }
-function dpFgAba(b) { _fgAba = b; _fgComp = (_fgEstrutura().find(x => x.id === b)?.comps[0] || {}).id; _fgAtualizar(true); }
-function dpFgComp(k) { const c = _fgEstrutura().flatMap(b => b.comps.map(x => ({ ...x, b: b.id }))).find(x => x.id === k); if (!c) return; _fgAba = c.b; _fgComp = k; _fgAtualizar(true); }
+function _fgCtxDe(el) { _fgCtx = el && el.closest && el.closest('#dvPreviewScroll') ? _FG_PREV : _FG_FORM; }
+function dpFgAba(b, el) { _fgCtxDe(el); _fgAba = b; _fgComp = (_fgEstrutura().find(x => x.id === b)?.comps[0] || {}).id; _fgAtualizar(true); }
+function dpFgComp(k, el) { _fgCtxDe(el); const c = _fgEstrutura().flatMap(b => b.comps.map(x => ({ ...x, b: b.id }))).find(x => x.id === k); if (!c) return; _fgAba = c.b; _fgComp = k; _fgAtualizar(true); }
 function _fgAtualizar(rolar) {
-  const root = document.querySelector('#formAvalBody .fg'); if (!root) return;
+  const root = document.querySelector(_fgCtx.root + ' .fg'); if (!root) return;
   const est = _fgEstrutura(), lin = est.flatMap(b => b.comps.map(c => ({ ...c, b: b.id, bn: b.nome })));
   root.querySelectorAll('.fg-tab').forEach(t => { t.classList.toggle('on', t.dataset.b === _fgAba); const b = est.find(x => x.id === t.dataset.b); const vs = b.comps.flatMap(c => c.vcs); const e = document.getElementById('fgtc_' + b.id); if (e) e.textContent = `${vs.filter(_fgRespondido).length}/${vs.length}`; });
   root.querySelectorAll('.fg-comp').forEach(s => s.classList.toggle('on', s.dataset.k === _fgComp && s.dataset.b === _fgAba));
   const b = est.find(x => x.id === _fgAba), nav = document.getElementById('fgNav');
   if (nav && b) nav.innerHTML = b.comps.map((c, i) => { const r = c.vcs.filter(_fgRespondido).length, ok = r === c.vcs.length, at = c.id === _fgComp;
-    return `<button type="button" class="fg-ni${ok ? ' ok' : ''}${at ? ' at' : ''}" onclick="dpFgComp('${c.id}')"><i>${ok ? '✓' : i + 1}</i><span class="fg-nn">${_bibEsc(_fgNomeComp(c.id, c.vcs[0]))}</span><small>${r}/${c.vcs.length}</small></button>`; }).join('');
+    return `<button type="button" class="fg-ni${ok ? ' ok' : ''}${at ? ' at' : ''}" onclick="dpFgComp('${c.id}',this)"><i>${ok ? '✓' : i + 1}</i><span class="fg-nn">${_bibEsc(_fgNomeComp(c.id, c.vcs[0]))}</span><small>${r}/${c.vcs.length}</small></button>`; }).join('');
   const i = lin.findIndex(c => c.id === _fgComp && c.b === _fgAba), nx = document.getElementById('fgnx_' + _fgComp);
   if (nx && i >= 0) { const ant = lin[i - 1], prox = lin[i + 1];
-    nx.innerHTML = `${ant ? `<button type="button" class="btn btn-secondary btn-sm" onclick="dpFgComp('${ant.id}')">← Anterior</button>` : '<span></span>'}${prox ? `<button type="button" class="btn btn-primary btn-sm" onclick="dpFgComp('${prox.id}')">Próxima: ${prox.b !== _fgAba ? _bibEsc(prox.bn) + ' · ' : ''}${_bibEsc(_fgNomeComp(prox.id, prox.vcs[0]))} →</button>` : '<span class="fg-fim">✓ Última competência — confira e salve</span>'}`; }
-  if (rolar) { const c = root.querySelector('.fg-cnt'); if (c) c.scrollTop = 0; const body = document.getElementById('formAvalBody'); if (body) body.scrollTop = 0; }
+    nx.innerHTML = `${ant ? `<button type="button" class="btn btn-secondary btn-sm" onclick="dpFgComp('${ant.id}',this)">← Anterior</button>` : '<span></span>'}${prox ? `<button type="button" class="btn btn-primary btn-sm" onclick="dpFgComp('${prox.id}',this)">Próxima: ${prox.b !== _fgAba ? _bibEsc(prox.bn) + ' · ' : ''}${_bibEsc(_fgNomeComp(prox.id, prox.vcs[0]))} →</button>` : '<span class="fg-fim">✓ Última competência — confira e salve</span>'}`; }
+  if (rolar) { const c = root.querySelector('.fg-cnt'); if (c) c.scrollTop = 0; const body = document.querySelector(_fgCtx.root); if (body) body.scrollTop = 0; }
 }
 function _fgRadioMudou(input) {
-  const id = String(input.name || '').replace(/^resp_/, ''), vc = _dpVersaoCritsParaForm.find(x => x.id === id), lg = document.getElementById('fglg_' + id);
-  if (lg && vc) { const ck = document.querySelector(`input[name="resp_${id}"]:checked`); const op = ck && ((vc.dp_escalas || {}).dp_escala_opcoes || []).find(o => o.id === ck.value); lg.innerHTML = op ? `<b>${op.valor_numerico ?? ''}</b> — ${_bibEsc(op.label ?? '')}` : ''; }
+  const id = String(input.name || '').slice(_fgCtx.pre.length), vc = _fgCtx.lista().find(x => x.id === id), lg = document.getElementById('fglg_' + _fgCtx.pre + id);
+  if (lg && vc) { const ck = document.querySelector(`input[name="${_fgCtx.pre}${id}"]:checked`); const op = ck && ((vc.dp_escalas || {}).dp_escala_opcoes || []).find(o => o.id === ck.value); lg.innerHTML = op ? `<b>${op.valor_numerico ?? ''}</b> — ${_bibEsc(op.label ?? '')}` : ''; }
   _fgAtualizar();
 }
 function dpRenderFormAvaliacao() {
@@ -10117,6 +10141,7 @@ function dpRenderFormAvaliacao() {
     return;
   }
 
+  _fgCtx = _FG_FORM;
   const _guiado = _dpFormGuiadoAtivo(), _cards = {};
   const html = _dpVersaoCritsParaForm.map((vc, idx) => {
     const crit = vc.dp_criterios || {};
@@ -10324,7 +10349,7 @@ function dpAvalRadioClick(input) {
 
 function dpAvalRadioChange(input) {
   _dpMotAtualizar(String(input.name || '').replace(/^resp_/, ''));
-  if (document.querySelector('#formAvalBody .fg')) setTimeout(() => _fgRadioMudou(input), 0);
+  if (document.querySelector('#formAvalBody .fg')) setTimeout(() => { _fgCtx = _FG_FORM; _fgRadioMudou(input); }, 0);
   // Atualiza estilo visual dos labels de radio
   const name = input.name;
   document.querySelectorAll(`input[name="${name}"]`).forEach(r => {
