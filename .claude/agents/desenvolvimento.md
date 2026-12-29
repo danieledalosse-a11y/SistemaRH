@@ -3376,3 +3376,10 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Pontuais: `dpSdRenderLista` divide Em andamento × Concluídas (por ano).
 - Migration 183: `dp_modelos.area text` (CD='CD', Vendas='Comercial'). Select de área no `#dvModo` → `dvAreaModelo`. 
 - Pendente: aplicar resumo/histórico por área também na tela do gestor (se a Dani pedir).
+
+## 29/12/2026 — Vendas sob demanda + cargos do modelo + busca de colaborador (migration 184)
+- Vendas (2d7f40da…) passou a `modo='sob_demanda'` (aprovado). Sem modelo sob demanda → painel guiado com "Abrir Modelos →" (RH) / "peça ao RH" (gestor), em vez de toast.
+- Migration 184: `dp_modelos.cargos text[]` (null/vazio = todos). Vendas pré-preenchido com cargos `ilike 'vendedor%'` ativos (Vendedor(a), Júnior, Pleno(a), Sênior); Dani ajusta.
+- Modelo: seção `#dvCargos` (`_dvCargosHtml`) dentro do `_dvRegrasHtml` (após `#dvModo`): tags `.cg-tag` (✕ `dvCargoTirar`), input+datalist de cargos do cadastro com contagem (`dvCargoIncluir`), total de pessoas; salva `_dvCargosSalvar` (PATCH) e re-renderiza a seção. Match de cargo por `_dpNorm` (sem acento/caixa).
+- Avaliar um colaborador: select gigante substituído por busca `#sdBusca` + `#sdLista` (`dpSdListar`): filtra `_dpElegivelModelo(c, modelo)` (cargos) + equipe (gestor); sem texto → até 5 sugestões (6+ meses, nunca avaliado); cartões `.sd-p` (`_dpSdCard`, tempo `_dpTxtCasaCurto`); escolher `dpSdEscolher(id)` → hidden `#sdColab`, "trocar". Troca de modelo limpa a escolha.
+- Filtro de cargos é só no front (RPC não restringe cargo — RH mantém flexibilidade).
