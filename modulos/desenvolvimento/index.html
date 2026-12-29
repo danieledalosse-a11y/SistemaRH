@@ -1399,6 +1399,13 @@
   .sdp-info { border:1px solid var(--border); border-radius:12px; padding:4px 14px; }
   .sdp-l { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:9px 0; border-bottom:1px solid var(--border-light,#F2F4F7); font-size:13px; } .sdp-l:last-child { border-bottom:0; }
   .sdp-l span { color:var(--text-sec); } .sdp-l b { font-weight:600; text-align:right; } .sdp-l input { font:inherit; border:1px solid var(--border); border-radius:8px; padding:4px 8px; }
+  .sdp-sec { font-size:12px; font-weight:700; color:var(--text-sec); text-transform:uppercase; letter-spacing:.04em; margin:18px 0 8px; }
+  .sdp-res { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; border:1px solid var(--border); border-radius:12px; padding:12px 14px; }
+  .sdp-res span { display:block; font-size:12px; color:var(--text-sec); } .sdp-res b { font-size:22px; color:var(--text); }
+  .sdp-vazio { font-size:12.5px; color:var(--text-ter); background:var(--bg); border-radius:10px; padding:10px 12px; }
+  .sdp-hist { display:flex; flex-direction:column; border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  .sdp-hist button { display:flex; justify-content:space-between; gap:12px; border:0; border-bottom:1px solid var(--border-light,#F2F4F7); background:none; padding:10px 14px; font:13px inherit; font-family:inherit; text-align:left; cursor:pointer; color:var(--text); } .sdp-hist button:last-child { border-bottom:0; } .sdp-hist button:hover { background:var(--bg); } .sdp-hist small { color:var(--text-ter); white-space:nowrap; }
+  .sdp-tr { margin-top:10px; border:0; background:none; color:var(--accent); font:600 12.5px inherit; font-family:inherit; cursor:pointer; padding:0; }
   .sdp-dica { margin-top:12px; font-size:12.5px; color:#067647; background:#ECFDF3; border-radius:10px; padding:10px 12px; }
   .aval-mot { flex-basis:100%; width:100%; margin-top:8px; }
   .aval-mot-lk { background:none; border:0; padding:0; color:var(--accent); font:600 12.5px inherit; font-family:inherit; cursor:pointer; }
@@ -7967,8 +7974,13 @@ async function dpSdAbrirPainel(cicloId) {
   const ini = (sn.nome || '?').split(' ').slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
   let avaliador = '';
   if (ciclo.avaliador_id) { const u = (await sbGet(`/rest/v1/usuarios_perfil?id=eq.${ciclo.avaliador_id}&select=nome`).catch(() => null)) || []; avaliador = (u[0] || {}).nome || ''; }
-  const fechado = ['concluida', 'publicada'].includes(st) || enc;
-  const acao = fechado ? `<button class="btn btn-primary" onclick="dpSdAcao('ver')">Ver avaliação</button>`
+  const fechado = ['concluida', 'publicada'].includes(st) || enc, concl = ['concluida', 'publicada'].includes(st);
+  const [resArr, hist] = await Promise.all([
+    concl && aval ? sbGet(`/rest/v1/dp_resultados?avaliacao_id=eq.${aval.id}&select=nota_final`).catch(() => null) : Promise.resolve(null),
+    part.colaborador_id ? _dpSdHistorico(part.colaborador_id, cicloId) : Promise.resolve([])
+  ]);
+  const nota = resArr && resArr[0] && resArr[0].nota_final != null ? Number(resArr[0].nota_final) : null;
+  const acao = fechado ? `<button class="btn btn-primary" onclick="dpSdAcao('ver')">${concl ? 'Ver resultado completo' : 'Ver avaliação'}</button>`
     : st === 'respondida' ? `<button class="btn btn-secondary" onclick="dpSdAcao('avaliar')">Revisar respostas</button><button class="btn btn-primary" onclick="dpSdAcao('concluir')">Concluir avaliação</button>`
     : `<button class="btn btn-primary" onclick="dpSdAcao('avaliar')">${st === 'em_andamento' ? 'Continuar avaliação' : 'Avaliar agora'}</button>`;
   const linha = (k, v) => v ? `<div class="sdp-l"><span>${k}</span><b>${v}</b></div>` : '';
@@ -7984,10 +7996,28 @@ async function dpSdAbrirPainel(cicloId) {
       ${!fechado && !gestor ? `<div class="sdp-l"><span>Concluir até</span><b><input type="date" id="sdpPrazo" value="${ciclo.prazo_avaliacao || ''}" onchange="dpSdPrazo(this.value)"></b></div>` : linha('Concluir até', ciclo.prazo_avaliacao ? formatDate(ciclo.prazo_avaliacao) : '')}
       ${linha('Concluída em', aval && aval.concluida_em ? formatDate(String(aval.concluida_em).slice(0, 10)) : '')}
     </div>
+    <div class="sdp-sec">📊 Resultado</div>
+    ${concl ? `<div class="sdp-res"><div><span>Nota final</span><b>${nota != null ? _fmtN(Math.round(nota * 100) / 100) : '—'}</b></div><button type="button" class="btn btn-secondary btn-sm" onclick="dpSdAcao('ver')">Ver teia, competências e respostas →</button></div>`
+      : '<div class="sdp-vazio">O resultado aparece aqui quando a avaliação for concluída.</div>'}
+    <div class="sdp-sec">🕘 Histórico de ${_bibEsc((sn.nome || '').split(' ')[0])}</div>
+    ${hist.length ? `<div class="sdp-hist">${hist.map(h => `<button type="button" onclick="dpSdAbrirPainel('${h.id}')"><span>${_bibEsc(_dpCicloModeloNome(h.versao_id) || h.nome || 'Avaliação')}${h.motivo ? ' · ' + _bibEsc(h.motivo) : ''}</span><small>${h.aberto_em ? formatDate(String(h.aberto_em).slice(0, 10)) : ''}</small></button>`).join('')}</div>` : '<div class="sdp-vazio">Nenhuma outra avaliação pontual desta pessoa.</div>'}
+    ${document.getElementById('tabTrajetoria') && document.getElementById('tabTrajetoria').style.display !== 'none' ? `<button type="button" class="sdp-tr" onclick="dpSdTrajetoria()">Ver trajetória completa →</button>` : ''}
     ${st === 'respondida' ? '<div class="sdp-dica">Todas as perguntas foram respondidas. Revise se quiser e conclua — depois de concluída, a avaliação não pode mais ser alterada.</div>' : ''}
   </div>`;
   dpAbrirPainel({ titulo: '🎯 Avaliação pontual', sub: _bibEsc(_dpCicloModeloNome(ciclo.versao_id) || ''), corpo,
     rodape: `${!gestor ? `<button class="btn btn-secondary" onclick="dpSdAcao('detalhes')" title="Tela completa do ciclo">Detalhes</button>` : ''}<span style="margin-left:auto"></span><button class="btn btn-secondary" onclick="dpFecharPainel()">Fechar</button>${acao}` });
+}
+async function _dpSdHistorico(colabId, atual) {
+  const ps = (await sbGet(`/rest/v1/dp_ciclo_participantes?colaborador_id=eq.${colabId}&select=ciclo_id`).catch(() => null)) || [];
+  const ids = [...new Set(ps.map(p => p.ciclo_id))].filter(x => x !== atual); if (!ids.length) return [];
+  const cs = (await sbGet(`/rest/v1/dp_ciclos?id=in.(${ids.join(',')})&sob_demanda=eq.true&select=id,nome,versao_id,motivo,aberto_em,criado_em&order=aberto_em.desc`).catch(() => null)) || [];
+  return cs;
+}
+function dpSdTrajetoria() {
+  const p = _dpSdPainel; if (!p) return; const sn = p.part.snapshot || {};
+  const btn = document.getElementById('tabTrajetoria'); dpFecharPainel();
+  if (btn) showSec('trajetoria', btn);
+  trAbrirPerfil(sn.matricula || '', sn.nome || '', p.part.colaborador_id);
 }
 function _dpSdPrepararEstado() {
   const p = _dpSdPainel; if (!p) return false;
