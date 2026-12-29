@@ -3439,3 +3439,10 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - `dpSdDoc(t)` abre a janela antes do await (evita bloqueio de pop-up) e chama `_dpRelDoc(tipo, w0)`.
 - Rodapé: Fechar + **Ver resultado completo** (única porta para teia/respostas/devolutiva/anexo). No resultado completo, botões de documento no topo (fora do card da teia).
 - Preferência da Dani: manter o visual; ajustes eram de organização das informações.
+
+## PENDENTE (29/12/2026) — Redesenho do Documento do colaborador (NÃO aplicado)
+- Dani achou o documento atual (`_dpRelDoc('colab')`) ruim: teias lado a lado se misturam (rótulos longos), letra cinza/pequena ilegível, cabeçalho fraco, e o cabeçalho mostra `ci.nome` do ciclo pontual ("🎯 NOME · modelo") — trocar por `_dpCicloModeloNome(versao_id)`.
+- Direção proposta: seguir o padrão do **Relatório da Trajetória** (classes `.rel-dh/.rel-id/.rel-res/.rel-st/.rel-page`): REVEST + "Desenvolvimento & Performance", documento/emissão à direita, linha escura 2px; foto+nome+cargo; faixa resumo (nota · esperado · leitura · modelo · concluída em); teias empilhadas em largura total, rótulos ≥12px escuros, esperado área cinza tracejada; legibilidade #101828/#4B5565, mínimo 11px.
+- **Assinaturas na MESMA folha do resultado** (Dani exige): resultado + combinados + comentários + declaração + 3 assinaturas numa folha.
+- Mockups em Downloads: `mockup_relatorio_padrao_trajetoria.html`, `mockup_relatorio_uma_folha.html` (último). Dani disse "ainda não ficou bom" — perguntar o que mais incomoda antes de aplicar. Roteiro do gestor ganharia o mesmo cabeçalho/tipografia.
+- Também pendente: resposta sobre gestor ir direto ao formulário; segurança RLS de dev_historico (guardada).
