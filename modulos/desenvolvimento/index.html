@@ -5269,7 +5269,7 @@ async function _dpResCarregar(aval, versao) {
     sbGet(`/rest/v1/dp_respostas?avaliacao_id=eq.${aval.id}&select=versao_criterio_id,snapshot_opcao_valor_num,valor_numerico_livre,snapshot_opcao_label,observacao`),
     sbGet(`/rest/v1/dp_resultados?avaliacao_id=eq.${aval.id}&select=*`),
     sbGet(`/rest/v1/pdi_planos?avaliacao_id=eq.${aval.id}&select=id,status`),
-    sbGet(`/rest/v1/dev_historico?avaliacao_id=eq.${aval.id}&tipo=eq.devolutiva_avaliacao&select=id,data,descricao,created_by&order=data.desc`),
+    sbGet(`/rest/v1/dev_historico?avaliacao_id=eq.${aval.id}&tipo=eq.devolutiva_avaliacao&select=id,data,descricao,created_by,dados&order=data.desc`),
   ]);
   if (!_dpCompetencias) await loadDpFamilias();
   const val = {}, obsMap = {}; (resps || []).forEach(r => { const v = r.snapshot_opcao_valor_num ?? r.valor_numerico_livre; if (v != null) val[r.versao_criterio_id] = Number(v); if ((r.observacao || '').trim()) obsMap[r.versao_criterio_id] = { obs: r.observacao.trim(), lab: r.snapshot_opcao_label, v }; });
@@ -5394,7 +5394,7 @@ function _dpResRender() {
     ${R.evol ? `<div class="rs-card"><div class="rs-t">📈 Evolução da nota final</div>${_dpLinha(R.evol, R.metaFinal)}</div>` : ''}
     <div class="rs-card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div><div class="rs-t" style="margin:0">💬 Devolutiva ao colaborador</div><div class="rs-sub" style="font-size:12px">Depois da conversa, registre como foi. Fica na Trajetória.</div></div>
       ${dev ? '<span class="sbadge sbadge-green">Registrada</span>' : '<span class="sbadge sbadge-amber">Pendente</span>'}</div>
-      ${dev ? `<div class="rs-dev"><b>${dev.data ? new Date(dev.data + 'T12:00').toLocaleDateString('pt-BR') : ''}</b>${dev.created_by ? ' · ' + _bibEsc(dev.created_by) : ''}<div>${_bibEsc(dev.descricao || '')}</div></div>` : ''}
+      ${dev ? `<div class="rs-dev"><b>${dev.data ? new Date(dev.data + 'T12:00').toLocaleDateString('pt-BR') : ''}</b>${dev.created_by ? ' · ' + _bibEsc(dev.created_by) : ''}<div>${_bibEsc(dev.descricao || '')}</div>${_dpDevDocHtml(dev, podeAgir)}</div>` : ''}
       ${podeAgir && !dev ? `<textarea class="form-input" id="rsDevTxt" rows="3" placeholder="Como foi a conversa, combinados, próximos passos…" style="width:100%;margin-top:12px;resize:vertical"></textarea>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px"><label class="rs-sub" style="font-size:12px">Data <input type="date" class="form-input" id="rsDevData" value="${new Date().toISOString().slice(0, 10)}" style="width:auto;display:inline-block"></label><span style="flex:1"></span><button type="button" class="btn btn-primary btn-sm" onclick="dpResRegistrarDevolutiva(this)">Registrar devolutiva</button></div>` : ''}</div>
   </div>`;
@@ -5520,8 +5520,41 @@ async function dpResRegistrarDevolutiva(btn) {
   let r = await post(R.part.colaborador_id ? { ...corpo, colaborador_id: R.part.colaborador_id } : corpo);
   if (!r.ok && R.part.colaborador_id) r = await post(corpo);
   if (!r.ok) { toast('Erro ao registrar: ' + ((await r.json().catch(() => ({}))).message || 'desconhecido'), true); if (btn) btn.disabled = false; return; }
-  R.devs = [{ data, descricao: txt, created_by: _nomeUsuario || null }]; if (typeof _trInicializado !== 'undefined') _trInicializado = false;
+  R.devs = (await sbGet(`/rest/v1/dev_historico?avaliacao_id=eq.${R.aval.id}&tipo=eq.devolutiva_avaliacao&select=id,data,descricao,created_by,dados&order=data.desc`)) || [{ data, descricao: txt, created_by: _nomeUsuario || null }]; if (typeof _trInicializado !== 'undefined') _trInicializado = false;
   toast('Devolutiva registrada na Trajetória.'); _dpResRender();
+}
+
+// Documento assinado da devolutiva (opcional, anexado depois) — bucket privado dp-avaliacoes, pasta = colaborador_id
+function _dpDevDocHtml(dev, podeAgir) {
+  const p = dev?.dados?.doc_path;
+  if (!dev?.id) return '';
+  const ver = p ? `<button type="button" class="btn btn-secondary btn-sm" onclick="trAdvVerCarta('${p.replace(/'/g, "\\'")}','dp-avaliacoes')">📄 Ver documento assinado</button>` : '';
+  const anexar = podeAgir ? `<label class="btn btn-${p ? 'ghost' : 'secondary'} btn-sm" style="cursor:pointer">${p ? 'Trocar arquivo' : '📎 Anexar documento assinado'}<input type="file" accept=".pdf,image/*" style="display:none" onchange="dpDevAnexarDoc(this, ${dev.id})"></label>` : '';
+  if (!ver && !anexar) return '';
+  return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">${ver}${anexar}${p ? '' : '<span style="font-size:11px;color:var(--text-ter)">Opcional · PDF ou foto até 10 MB</span>'}</div>`;
+}
+let _dpDevDocEnviando = false;
+async function dpDevAnexarDoc(inp, devId) {
+  const arq = inp.files && inp.files[0]; inp.value = '';
+  const R = _dpRes; if (!arq || !R || _dpDevDocEnviando) return;
+  const colabId = R.part?.colaborador_id;
+  if (colabId == null) { toast('Colaborador sem identificação no cadastro.', true); return; }
+  if (arq.size > 10 * 1024 * 1024) { toast('Arquivo muito grande (máximo 10 MB).', true); return; }
+  _dpDevDocEnviando = true;
+  try {
+    const ext = (arq.name.split('.').pop() || 'pdf').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const path = `${colabId}/${Date.now()}.${ext}`;
+    const up = await fetch(`${SB_URL}/storage/v1/object/dp-avaliacoes/${path}`, {
+      method: 'POST', headers: { apikey: HDR.apikey, Authorization: HDR.Authorization, 'Content-Type': arq.type || 'application/octet-stream' }, body: arq });
+    if (!up.ok) { toast('Erro ao enviar o documento.', true); return; }
+    const atual = (await sbGet(`/rest/v1/dev_historico?id=eq.${devId}&select=dados`) || [])[0];
+    const dados = { ...((atual && atual.dados) || {}), doc_path: path, doc_em: new Date().toISOString(), doc_por: _nomeUsuario || null };
+    const ok = await fetch(`${SB_URL}/rest/v1/dev_historico?id=eq.${devId}`, { method: 'PATCH', headers: { ...HDR, Prefer: 'return=minimal' }, body: JSON.stringify({ dados }) });
+    if (!ok.ok) { toast('Documento enviado, mas não foi possível vincular à devolutiva.', true); return; }
+    const d = (R.devs || []).find(x => x.id === devId); if (d) d.dados = dados;
+    if (typeof _trInicializado !== 'undefined') _trInicializado = false;
+    toast('Documento assinado anexado.'); _dpResRender();
+  } finally { _dpDevDocEnviando = false; }
 }
 
 // ── Regras de leitura no modelo (construtor por_competencia) ──
@@ -14138,12 +14171,14 @@ function trBuildExpandHtml(h) {
     return `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">${rows}${autor}</div>`;
   }
 
-  if (['feedback_positivo','ponto_melhoria','anotacao'].includes(h.tipo) || (_trTipo(h.tipo) && !['advertencia','avaliacao_concluida','pdi'].includes(h.tipo))) {
+  if (['feedback_positivo','ponto_melhoria','anotacao','devolutiva_avaliacao'].includes(h.tipo) || (_trTipo(h.tipo) && !['advertencia','avaliacao_concluida','pdi'].includes(h.tipo))) {
     const texto = h.descricao || '';
     if (!texto) return '';
     const autor = h.created_by ? `<div style="font-size:11px;color:var(--text-ter);margin-top:8px">Por: ${h.created_by}</div>` : '';
+    const dp = h.dados && h.dados.doc_path;
+    const doc = dp ? `<div style="margin-top:8px"><button class="tr-adv-btn" onclick="event.stopPropagation();trAdvVerCarta('${dp.replace(/'/g,"\\'")}','dp-avaliacoes')">📄 Ver documento assinado</button></div>` : '';
     return `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
-      <div style="font-size:12px;color:var(--text-sec);line-height:1.55">${texto}</div>${autor}</div>`;
+      <div style="font-size:12px;color:var(--text-sec);line-height:1.55">${texto}</div>${autor}${doc}</div>`;
   }
 
   if (h.tipo === 'advertencia') {
@@ -14653,12 +14688,12 @@ async function trSalvarAdvertencia() {
     const b = document.getElementById('tr-adv-salvar'); if (b) { b.disabled = false; b.textContent = 'Registrar advertência'; }
   }
 }
-async function trAdvVerCarta(path) {
-  const r = await fetch(`${SB_URL}/storage/v1/object/sign/dp-advertencias/${path}`, {
+async function trAdvVerCarta(path, bucket = 'dp-advertencias') {
+  const r = await fetch(`${SB_URL}/storage/v1/object/sign/${bucket}/${path}`, {
     method: 'POST', headers: { apikey: HDR.apikey, Authorization: HDR.Authorization, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 300 }) });
   const j = r.ok ? await r.json().catch(() => null) : null;
   const u = j && (j.signedURL || j.signedUrl);
-  if (!u) { toast('Não foi possível abrir a carta.', true); return; }
+  if (!u) { toast('Não foi possível abrir o documento.', true); return; }
   window.open(`${SB_URL}/storage/v1${u.startsWith('/') ? '' : '/'}${u}`, '_blank');
 }
 async function trAdvCancelar(id) {
