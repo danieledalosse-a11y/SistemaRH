@@ -3422,3 +3422,12 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Funções: `_dpDevDocHtml(dev, podeAgir)`, `dpDevAnexarDoc(inp, devId)`; visualizador genérico `trAdvVerCarta(path, bucket='dp-advertencias')` (URL assinada 300s).
 - Trajetória: `devolutiva_avaliacao` entra no ramo de texto do detalhe e mostra "📄 Ver documento assinado" se houver `doc_path`.
 - Pendente (pré-existente): `dev_historico` está com RLS desligado — propor correção à Dani.
+
+## 29/12/2026 (tarde) — Pontual: cálculo, encerramento, cancelar, navegação e documentos da devolutiva
+- **Cálculo automático**: `dpSdAbrirPainel` — avaliação concluída sem `dp_resultados` + perfil RH/admin → `dpCalcularAvaliacao` (mesma conta; RPC `dp_salvar_resultado` só aceita rh/admin). Gestor concluindo → calcula quando o RH abrir.
+- **Encerra sozinha**: concluída + RH abre a capa → `dp_ciclos.status='encerrado'` + evento `ciclo_encerrado` {automatico:true}. Ciclos periódicos (CD) seguem manuais.
+- **Cancelar avaliação** (`dpSdCancelar`, RH, só não concluída): status `cancelado` (enum já existia) + evento `ciclo_cancelado`; respostas preservadas. Capa mostra "Cancelada".
+- **Sem botão Detalhes** na capa (não leva mais ao drawer de ciclo). **Movimentações** (`dpSdMovimentacoes`, RH) na aba Histórico: dp_historico_eventos do ciclo + avaliações; nomes via `usuarios_perfil.user_id` (coluna é `usuario_id`).
+- **Readonly**: `dpAvalFormSetReadonly` não desabilita botões dentro de `.fg` (abas/lista/Anterior/Próxima); `_dpResInjetar` remonta se `#rsPainel` não existir (dataset antigo não bloqueia mais).
+- **Documentos da devolutiva** (`_dpRelDoc(tipo)`): `dpResRelatorio()` = Documento do colaborador (resumo em linha, teias `_dpTeiaRel` redesenhada — área cinza = esperado, azul = atingido, nome+nota na ponta, laranja abaixo; Combinados, Comentários, declaração, 3 assinaturas Colaborador/Gestor/RH). `dpResRoteiro()` = Roteiro do gestor (lista barra+nota+status: Superou/Atingiu verde, A desenvolver laranja; linha de anotação; motivos do 💬; "não entregar"). Dois botões no card da teia.
+- PENDENTE: perguntar à Dani se gestor vai direto ao formulário ao clicar no card (pergunta feita 29/12, aguardando).
