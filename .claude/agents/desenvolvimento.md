@@ -3431,3 +3431,11 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - **Readonly**: `dpAvalFormSetReadonly` não desabilita botões dentro de `.fg` (abas/lista/Anterior/Próxima); `_dpResInjetar` remonta se `#rsPainel` não existir (dataset antigo não bloqueia mais).
 - **Documentos da devolutiva** (`_dpRelDoc(tipo)`): `dpResRelatorio()` = Documento do colaborador (resumo em linha, teias `_dpTeiaRel` redesenhada — área cinza = esperado, azul = atingido, nome+nota na ponta, laranja abaixo; Combinados, Comentários, declaração, 3 assinaturas Colaborador/Gestor/RH). `dpResRoteiro()` = Roteiro do gestor (lista barra+nota+status: Superou/Atingiu verde, A desenvolver laranja; linha de anotação; motivos do 💬; "não entregar"). Dois botões no card da teia.
 - PENDENTE: perguntar à Dani se gestor vai direto ao formulário ao clicar no card (pergunta feita 29/12, aguardando).
+
+## 29/12/2026 (noite) — Capa concluída organizada (sem repetição)
+- Capa pontual: abas só **Resumo · Histórico** (aba Resultado removida; `dpSdAba('res')` cai em resumo).
+- Concluída: no Resumo, sai o quadro Perguntas/"Ver respostas"; entra `#sdpFb` preenchido por `_dpSdFeedback(cicloId)` → linha "Nota final · esperado · leitura" + bloco **💬 Feedback** (📄 Documento do colaborador, 🗂️ Roteiro, status da devolutiva, 📄 Ver documento assinado).
+- `_dpSdCarregarRes()` reaproveita `_dpResCarregar` (sem `#rsPainel` o render não ocorre) com estado da capa e restaura `_dpCicloAtual/_dpParticipantes/_dpAvaliacoes` se o drawer de ciclo (`drawerDpCicloOverlay`) não estiver aberto. `_dpRes._ciclo` guarda o ciclo para o documento.
+- `dpSdDoc(t)` abre a janela antes do await (evita bloqueio de pop-up) e chama `_dpRelDoc(tipo, w0)`.
+- Rodapé: Fechar + **Ver resultado completo** (única porta para teia/respostas/devolutiva/anexo). No resultado completo, botões de documento no topo (fora do card da teia).
+- Preferência da Dani: manter o visual; ajustes eram de organização das informações.
