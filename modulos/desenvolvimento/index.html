@@ -5197,6 +5197,17 @@ async function dvPfCriar() {
 
 // ── Construtor (modo perfil) ──
 function _dvPfRO() { return _dpVersaoReadonly || !!_dpVersaoAtual?.em_uso; }
+// Meta liberada em versão publicada enquanto nenhuma avaliação dela foi concluída (trava sozinha depois)
+let _dvMetaLivre = false;
+async function _dvChecarMetaLivre(v) {
+  _dvMetaLivre = false;
+  if (!v?.em_uso) return;
+  const cs = await sbGet(`/rest/v1/dp_ciclos?versao_id=eq.${v.id}&select=id`);
+  if (!Array.isArray(cs)) return;
+  let livre = true;
+  if (cs.length) { const av = await sbGet(`/rest/v1/dp_avaliacoes?ciclo_id=in.(${cs.map(c => c.id).join(',')})&status=eq.concluida&select=id&limit=1`); livre = Array.isArray(av) && !av.length; }
+  if (_dpVersaoAtual?.id === v.id) _dvMetaLivre = livre;
+}
 function _dvPfComps(blocoId) {
   const ordemComp = [], mapa = {};
   _dpVersaoCrits.filter(c => c.bloco_id === blocoId).sort((a, b) => (a.ordem || 0) - (b.ordem || 0)).forEach(c => {
@@ -5600,7 +5611,7 @@ function _dvPfRender() {
         const nomeC = c.competencia_id ? (((_dpCompetencias || []).find(x => x.id === c.competencia_id) || {}).nome || 'Competência') : (c.rows[0].criterio_nome_snapshot || 'Critério');
         const id = c.competencia_id || c.rows[0].id;
         return `<div class="pfx-ln"><div class="pfx-nm"><details><summary title="Clique para ver as perguntas">${_bibEsc(nomeC)} <span class="pfx-chev">▾</span></summary><ol>${c.rows.map(r => `<li>${_bibEsc(r.criterio_nome_snapshot || '')}</li>`).join('')}</ol></details><small>${c.rows.length === 1 ? '1 pergunta' : c.rows.length + ' perguntas · cada uma respondida separadamente · nota = média'}</small></div>
-          <span class="pfx-meta-lbl">Meta esperada</span>${_metaDots(c.meta, v => `dvPfComp('${b.id}','${id}','meta',${v === null ? "''" : v})`, ro)}
+          <span class="pfx-meta-lbl">Meta esperada</span>${_metaDots(c.meta, v => `dvPfComp('${b.id}','${id}','meta',${v === null ? "''" : v})`, ro && !_dvMetaLivre)}
           ${pesoVis ? `<input class="form-input pfx-pw" type="number" min="0" step="0.5" title="Peso" value="${c.peso ?? 1}" ${ro ? 'disabled' : ''} onchange="dvPfComp('${b.id}','${id}','peso',this.value)">` : ''}
           <span class="pfx-acts">${ro ? '' : `${ci > 0 ? _icBtn('up', 'Subir', `dvPfMover('${b.id}','${id}',-1)`) : ''}${ci < comps.length - 1 ? _icBtn('down', 'Descer', `dvPfMover('${b.id}','${id}',1)`) : ''}${_icBtn('trash', 'Remover do modelo', `dvPfRemover('${b.id}','${id}')`, 'dg')}`}</span></div>`;
       }).join('') || '<div class="pfx-empty">Nenhuma competência nesta parte.</div>'}
@@ -5622,7 +5633,7 @@ async function dvPfBloco(blocoId, campo, valor) {
   _dvPfRender();
 }
 async function dvPfComp(blocoId, id, campo, valor) {
-  if (_dvPfRO()) return;
+  if (_dvPfRO() && !(campo === 'meta' && _dvMetaLivre)) return;
   const v = valor === '' ? null : Number(valor);
   if (campo === 'peso' && !(v > 0)) { toast('O peso precisa ser maior que zero.', true); _dvPfRender(); return; }
   const rows = _dvPfRowsDe(blocoId, id);
@@ -5679,6 +5690,7 @@ async function abrirDrawerVersao(versaoId, readonly) {
   const modelo = _dpModelos.find(m => m.id === _dpVersaoAtual.modelo_id);
   document.getElementById('dvNome').textContent = modelo ? modelo.nome : '—';
   const pub = _dpVersaoAtual.em_uso;
+  await _dvChecarMetaLivre(_dpVersaoAtual);
   const CALC_LABEL = { soma:'Soma', media:'Média', media_ponderada:'Média ponderada', percentual_atingimento:'% Atingimento', qualitativo:'Qualitativo', por_competencia:'Por competência (perfil)' };
   const hint = pub ? '' : ' &nbsp;<span style="font-size:11px;color:var(--text-ter)">— configure e publique para criar ciclos</span>';
   document.getElementById('dvSub').innerHTML = `v${_dpVersaoAtual.numero||'?'} &nbsp;·&nbsp; ${CALC_LABEL[_dpVersaoAtual.tipo_calculo]||'—'} &nbsp;·&nbsp; <span class="sbadge ${pub?'sbadge-green':'sbadge-gray'}">${pub?'Publicada':'Rascunho'}</span>${hint}`;
@@ -6227,7 +6239,7 @@ function atualizarStatusBarVersao() {
     bar.style.background = '#ECFDF3';
     bar.style.borderLeftColor = 'var(--green)';
     bar.style.color = '#065F46';
-    bar.innerHTML = 'Versão publicada. Para alterar, crie uma nova versão a partir desta.';
+    bar.innerHTML = 'Versão publicada. Para alterar, crie uma nova versão a partir desta.' + (_dvMetaLivre && _dpVersaoAtual?.tipo_calculo === 'por_competencia' ? ' <b>As metas ainda podem ser ajustadas até a primeira avaliação concluída.</b>' : '');
     if (hint) hint.style.display = 'none';
   } else {
     bar.style.display = 'block';
