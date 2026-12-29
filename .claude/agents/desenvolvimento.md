@@ -3414,3 +3414,11 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Front: `_dvMetaLivre` + `_dvChecarMetaLivre(v)` (chamado em `abrirDrawerVersao`; erro de leitura ⇒ fica travado). `_metaDots(..., ro && !_dvMetaLivre)`; `dvPfComp` aceita campo `meta` se `_dvMetaLivre`.
 - Mensagens: faixa verde "metas ainda podem ser ajustadas…" ou "🔒 metas travadas… crie uma nova versão" (só `por_competencia`); tooltip das bolinhas travadas; se o banco recusar a meta, toast amigável e trava a tela.
 - CD fica travado automaticamente (tem avaliações concluídas); hash CD conferido inalterado.
+
+## 29/12/2026 — Documento assinado da devolutiva (migration 186)
+- Opcional e posterior: no card "💬 Devolutiva ao colaborador" (resultado), após registrar a devolutiva → "📎 Anexar documento assinado" (PDF/foto ≤10 MB); depois "📄 Ver documento assinado" + "Trocar arquivo".
+- Storage: bucket privado `dp-avaliacoes`, path `{colaborador_id}/{timestamp}.ext`; policies `dp_avd_insert`/`dp_avd_select` = RH/admin/diretoria ou gestor da equipe (mesmo padrão de `dp-advertencias`).
+- Vínculo: `dev_historico.dados.doc_path` (+ `doc_em`, `doc_por`) do registro `tipo=devolutiva_avaliacao`; PATCH faz merge do `dados` existente.
+- Funções: `_dpDevDocHtml(dev, podeAgir)`, `dpDevAnexarDoc(inp, devId)`; visualizador genérico `trAdvVerCarta(path, bucket='dp-advertencias')` (URL assinada 300s).
+- Trajetória: `devolutiva_avaliacao` entra no ramo de texto do detalhe e mostra "📄 Ver documento assinado" se houver `doc_path`.
+- Pendente (pré-existente): `dev_historico` está com RLS desligado — propor correção à Dani.
