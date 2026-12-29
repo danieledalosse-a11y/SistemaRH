@@ -3407,3 +3407,10 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Ação dentro do painel (`.avs-acao`): "+ Avaliar um colaborador" / "+ Novo ciclo" (RH).
 - Aba automática: `_dpAvCont` → abre em Ciclos só se há ciclo em andamento e nenhuma individual; senão Individuais; respeita escolha manual (`_dpAvMan[p]`).
 - Card do ciclo em andamento (RH, `dpAvRenderPer`) com anel `.av-ring` (conic-gradient, `--p`). Cards Individuais premium (CSS escopado em `#sdListaRH/#sdListaGestor`, motivo em etiqueta, datas em negrito, status com ponto).
+
+## 29/12/2026 — Meta editável em versão publicada (migration 185)
+- Em versão publicada (`em_uso`), a **meta** das competências pode ser alterada **enquanto nenhuma avaliação da versão estiver `concluida`**. Escala, pesos, perguntas, partes continuam travados.
+- Banco: `dp_fn_versao_proteger_em_uso()` ganhou a Exceção 3 — UPDATE onde só `meta` muda (`to_jsonb(NEW)-'meta' = to_jsonb(OLD)-'meta'`) e NOT EXISTS avaliação concluída em ciclos da versão. Exceções 1 (snapshot) e 2 (ordem) idênticas. Arquivo `migrations/185_dp_meta_editavel_publicada.sql`.
+- Front: `_dvMetaLivre` + `_dvChecarMetaLivre(v)` (chamado em `abrirDrawerVersao`; erro de leitura ⇒ fica travado). `_metaDots(..., ro && !_dvMetaLivre)`; `dvPfComp` aceita campo `meta` se `_dvMetaLivre`.
+- Mensagens: faixa verde "metas ainda podem ser ajustadas…" ou "🔒 metas travadas… crie uma nova versão" (só `por_competencia`); tooltip das bolinhas travadas; se o banco recusar a meta, toast amigável e trava a tela.
+- CD fica travado automaticamente (tem avaliações concluídas); hash CD conferido inalterado.
