@@ -8027,18 +8027,20 @@ function _dpSdPrepararEstado() {
   if (p.gestor) { _gdpParticipantes = [p.part]; _gdpAvaliacoes = p.avs; }
   return true;
 }
-function _dpSdRecarregar() { if (_perfil === 'gestor') gestorDpLoadCiclos(); else renderCiclos(); }
+function _dpSdRecarregar() { return Promise.resolve(_perfil === 'gestor' ? gestorDpLoadCiclos() : renderCiclos()).catch(e => console.warn('[sd]', e)); }
+// Ao fechar o formulário, volta para a capa da avaliação (o usuário decide se consulta o resultado ou fecha)
+function _dpSdVoltarCapa(cicloId) { return async () => { await _dpSdRecarregar(); await dpSdAbrirPainel(cicloId); }; }
 async function dpSdAcao(a) {
   const p = _dpSdPainel; if (!p) return;
   if (a === 'detalhes') { dpFecharPainel(); return dpAbrirDrawerCiclo(p.ciclo.id); }
   if (p.gestor && !_gdpTipoGestorId) { toast('Configuração incompleta: tipo de avaliador "gestor_direto" não encontrado. Contate o RH.', true); return; }
   _dpSdPrepararEstado(); dpFecharPainel();
   if (a === 'avaliar' || a === 'ver') {
-    _dpSdRetorno = _dpSdRecarregar;
+    _dpSdRetorno = _dpSdVoltarCapa(p.ciclo.id);
     if (a === 'ver') await dpAbrirFormAvaliacaoReadonly(p.part.id); else await dpAbrirFormAvaliacao(p.part.id, [p.part.id]);
   } else if (a === 'concluir') {
     try { await dpConcluirAvaliacaoIndividual(p.part.id); } catch (e) { console.warn('[dpSdAcao]', e); }
-    _dpCicloAtual = null; _dpSdRecarregar();
+    _dpCicloAtual = null; await _dpSdVoltarCapa(p.ciclo.id)();
   }
 }
 async function dpSdPrazo(v) {
