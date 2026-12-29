@@ -7676,7 +7676,7 @@ async function dpAbrirSobDemanda() {
     <div><label class="form-label">Concluir até <span class="sd-opc">(opcional)</span></label><input class="form-input" type="date" id="sdPrazo"></div></div>
     <div class="sd-info">🗓️ Sem período fixo: avalia o desempenho até hoje. O RH e o gestor acompanham juntos.</div></div>`;
   dpAbrirPainel({ titulo: '🎯 Avaliar um colaborador', sub: 'Avaliação pontual — quando fizer sentido para a evolução da pessoa.', corpo,
-    rodape: `<button class="btn btn-secondary" onclick="dpFecharPainel()">Cancelar</button><button class="btn btn-primary" id="sdBtn" onclick="dpSdIniciar()">Começar avaliação →</button>` });
+    rodape: `<button class="btn btn-secondary" onclick="dpFecharPainel()">Cancelar</button><button class="btn btn-secondary" id="sdBtnDepois" style="margin-left:auto" onclick="dpSdIniciar(true)">Salvar para depois</button><button class="btn btn-primary" id="sdBtn" onclick="dpSdIniciar()">Salvar e começar agora →</button>` });
   dpSdListar();
 }
 function dpSdMotivo(b) {
@@ -7688,8 +7688,7 @@ function dpSdColabMudou() {
   const id = Number(document.getElementById('sdColab').value), c = (_dpSdCtx?.colabs || []).find(x => x.id === id);
   const info = document.getElementById('sdColabInfo'); if (!info) return;
   if (!c) { info.textContent = ''; return; }
-  const m = _dpMesesDeCasa(c.data_admissao);
-  info.textContent = [c.data_admissao ? 'Admissão ' + formatDate(c.data_admissao) : '', _dpTxtCasa(m), _dpSdCtx.ja.has(c.id) ? 'já teve avaliação' : 'nunca avaliado'].filter(Boolean).join(' · ');
+  info.textContent = c.data_admissao ? 'Admissão ' + formatDate(c.data_admissao) : '';
   // RH: sugere o gestor da equipe do colaborador
   const sel = document.getElementById('sdAvaliador');
   if (sel && !sel.value && c.gestor) {
@@ -7699,7 +7698,7 @@ function dpSdColabMudou() {
   }
 }
 let _dpSdSalvando = false;
-async function dpSdIniciar() {
+async function dpSdIniciar(depois = false) {
   if (_dpSdSalvando) return;
   const versaoId = document.getElementById('sdVersao').value, colabId = Number(document.getElementById('sdColab').value);
   const avaliador = _dpSdCtx.ehRH ? document.getElementById('sdAvaliador').value : _dpMeuUid();
@@ -7708,17 +7707,17 @@ async function dpSdIniciar() {
   if (!avaliador) { toast('Escolha quem avalia.', true); return; }
   const c = _dpSdCtx.colabs.find(x => x.id === colabId), modelo = _dpVersoesSobDemanda().find(v => v.id === versaoId)?.nome || 'Avaliação';
   const motivo = document.getElementById('sdMotivo').value.trim(), prazo = document.getElementById('sdPrazo').value || null;
-  const btn = document.getElementById('sdBtn'); _dpSdSalvando = true; btn.disabled = true; btn.textContent = 'Criando…';
+  const btn = document.getElementById('sdBtn'), btn2 = document.getElementById('sdBtnDepois'); _dpSdSalvando = true; btn.disabled = true; if (btn2) btn2.disabled = true; (depois ? btn2 : btn).textContent = 'Salvando…';
   try {
     const id = await sbRpc('dp_iniciar_sob_demanda', { p_versao_id: versaoId, p_colaborador_id: colabId, p_avaliador_id: avaliador,
       p_nome: `🎯 ${c.nome} · ${modelo}`, p_motivo: motivo, p_prazo: prazo, p_snapshot: _dpSnapColab(c) });
     if (!id) { toast('Não foi possível iniciar: ' + sbErrMsg(), true); return; }
     dpRegistrarEvento('ciclo_aberto', 'dp_ciclos', id, { nome: `${c.nome} · ${modelo}`, sob_demanda: true, motivo: motivo || null });
     dpFecharPainel();
-    toast('Avaliação criada. Já pode começar.');
-    if (_perfil === 'gestor') { await gestorDpLoadCiclos(); gestorDpAbrirDrawer(id); }
-    else { await renderCiclos(); dpAbrirDrawerCiclo(id); }
-  } finally { _dpSdSalvando = false; if (btn) { btn.disabled = false; btn.textContent = 'Começar avaliação →'; } }
+    toast(depois ? 'Avaliação salva. Ela fica em Pontuais como “Não iniciada”.' : 'Avaliação criada. Já pode começar.');
+    if (_perfil === 'gestor') { await gestorDpLoadCiclos(); if (!depois) gestorDpAbrirDrawer(id); else dpAvTab('g', 'pon'); }
+    else { await renderCiclos(); if (!depois) dpAbrirDrawerCiclo(id); else dpAvTab('rh', 'pon'); }
+  } finally { _dpSdSalvando = false; if (btn) { btn.disabled = false; btn.textContent = 'Salvar e começar agora →'; } if (btn2) { btn2.disabled = false; btn2.textContent = 'Salvar para depois'; } }
 }
 // Lembrete gentil (só informação): equipe com 6+ meses de casa nunca avaliada em modelo sob demanda
 async function dpSdLembrete(elId) {
