@@ -4074,7 +4074,7 @@ function pfAbrirAdicionar(pt) {
 // Meta em bolinhas 1–5 (clique na mesma bolinha limpa). Valor não inteiro existente é preservado e exibido.
 function _metaDots(v, onclickFn, ro) {
   const n = v == null ? 0 : Number(v);
-  return `<span class="pfx-dots${ro ? ' ro' : ''}" title="Meta (nota esperada)">${[1, 2, 3, 4, 5].map(k => `<i class="${k <= n ? 'on' : ''}"${ro ? '' : ` onclick="event.stopPropagation();${onclickFn(k === n ? null : k)}"`}></i>`).join('')}<b>${v == null ? '—' : String(v).replace('.', ',')}</b></span>`;
+  return `<span class="pfx-dots${ro ? ' ro' : ''}" title="${ro && _dpVersaoAtual?.em_uso ? 'Meta travada: já existe avaliação concluída com este modelo' : 'Meta (nota esperada)'}">${[1, 2, 3, 4, 5].map(k => `<i class="${k <= n ? 'on' : ''}"${ro ? '' : ` onclick="event.stopPropagation();${onclickFn(k === n ? null : k)}"`}></i>`).join('')}<b>${v == null ? '—' : String(v).replace('.', ',')}</b></span>`;
 }
 // Janela única de adicionar competências (perfil e modelo): só o que está disponível (fora e com perguntas)
 function _compPicker({ titulo, excluir, soltos, onAdd }) {
@@ -5637,7 +5637,9 @@ async function dvPfComp(blocoId, id, campo, valor) {
   const v = valor === '' ? null : Number(valor);
   if (campo === 'peso' && !(v > 0)) { toast('O peso precisa ser maior que zero.', true); _dvPfRender(); return; }
   const rows = _dvPfRowsDe(blocoId, id);
-  if (!await sbPatch(`/rest/v1/dp_versao_criterios?id=in.(${rows.map(r => r.id).join(',')})`, { [campo]: v })) { toast('Erro ao salvar: ' + sbErrMsg(), true); return; }
+  if (!await sbPatch(`/rest/v1/dp_versao_criterios?id=in.(${rows.map(r => r.id).join(',')})`, { [campo]: v })) {
+    if (campo === 'meta' && _dpVersaoAtual?.em_uso) { _dvMetaLivre = false; toast('Esta meta não pode mais ser alterada: já existe avaliação concluída com este modelo. Para mudar, crie uma nova versão.', true); _dvPfRender(); return; }
+    toast('Erro ao salvar: ' + sbErrMsg(), true); return; }
   rows.forEach(r => { r[campo] = v; });
   if (campo === 'meta') _dvPfRender();
 }
@@ -6239,7 +6241,7 @@ function atualizarStatusBarVersao() {
     bar.style.background = '#ECFDF3';
     bar.style.borderLeftColor = 'var(--green)';
     bar.style.color = '#065F46';
-    bar.innerHTML = 'Versão publicada. Para alterar, crie uma nova versão a partir desta.' + (_dvMetaLivre && _dpVersaoAtual?.tipo_calculo === 'por_competencia' ? ' <b>As metas ainda podem ser ajustadas até a primeira avaliação concluída.</b>' : '');
+    bar.innerHTML = 'Versão publicada. Para alterar, crie uma nova versão a partir desta.' + (_dvMetaLivre && _dpVersaoAtual?.tipo_calculo === 'por_competencia' ? ' <b>As metas ainda podem ser ajustadas até a primeira avaliação concluída.</b>' : (_dpVersaoAtual?.tipo_calculo === 'por_competencia' ? ' 🔒 As metas estão travadas porque já existe avaliação concluída com este modelo, para não alterar resultados já entregues. Para mudar, crie uma nova versão.' : ''));
     if (hint) hint.style.display = 'none';
   } else {
     bar.style.display = 'block';
