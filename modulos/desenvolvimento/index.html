@@ -5242,7 +5242,7 @@ let _dpRes = null;
 async function _dpResInjetar() {
   const body = document.getElementById('formAvalBody');
   const aval = _dpAvaliacaoAtual;
-  if (!body || !aval || body.dataset.resAval === aval.id) return;
+  if (!body || !aval || (body.dataset.resAval === aval.id && document.getElementById('rsPainel'))) return;
   const vid = _dpCicloAtual?.versao_id; if (!vid) return;
   const vs = await sbGet(`/rest/v1/dp_versoes?id=eq.${vid}&select=id,modelo_id,tipo_calculo,regras_leitura`) || [];
   const versao = vs[0]; if (!versao || versao.tipo_calculo !== 'por_competencia') return;
@@ -8061,7 +8061,15 @@ async function dpSdAbrirPainel(cicloId, aba, opts = {}) {
   ]);
   const avaliador = ((us || [])[0] || {}).nome || '';
   const tot = (crits || []).length, resp = Math.min((resps || []).length, tot || 999);
-  const nota = resArr && resArr[0] && resArr[0].nota_final != null ? Number(resArr[0].nota_final) : null;
+  let nota = resArr && resArr[0] && resArr[0].nota_final != null ? Number(resArr[0].nota_final) : null;
+  if (concl && aval && Array.isArray(resArr) && !resArr.length && (_perfil === 'rh' || _perfil === 'admin')) {
+    // Avaliação individual não tem o passo "Calcular resultados" do ciclo: calcula ao abrir, com a mesma conta
+    const bk = _dpCicloAtual; _dpCicloAtual = { ...ciclo };
+    try { await dpCalcularAvaliacao(aval.id, false); } catch (e) { console.warn('[sd calc]', e); }
+    _dpCicloAtual = bk;
+    const r2 = await sbGet(`/rest/v1/dp_resultados?avaliacao_id=eq.${aval.id}&select=nota_final`).catch(() => null);
+    if (r2 && r2[0] && r2[0].nota_final != null) nota = Number(r2[0].nota_final);
+  }
   const partes = (blocos || []).map(b => b.nome).filter(Boolean);
   const campo = (k, v) => `<div><span>${k}</span><b>${v || '—'}</b></div>`;
   const prazoTxt = ciclo.prazo_avaliacao ? formatDate(ciclo.prazo_avaliacao) : '—';
@@ -11391,7 +11399,7 @@ function dpAvalFormSetReadonly(readonly, concluida_em) {
   const body   = document.getElementById('formAvalBody');
   const footer = document.getElementById('formAvalFooter');
   if (!body || !footer) return;
-  body.querySelectorAll('input, select, textarea, button').forEach(el => { el.disabled = readonly; });
+  body.querySelectorAll('input, select, textarea, button').forEach(el => { if (el.tagName === 'BUTTON' && el.closest('.fg')) { el.disabled = false; return; } el.disabled = readonly; });
   if (readonly) {
     const dataStr = concluida_em
       ? ' em ' + new Date(concluida_em).toLocaleDateString('pt-BR')
