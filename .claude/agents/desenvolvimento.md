@@ -3383,3 +3383,27 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - Modelo: seção `#dvCargos` (`_dvCargosHtml`) dentro do `_dvRegrasHtml` (após `#dvModo`): tags `.cg-tag` (✕ `dvCargoTirar`), input+datalist de cargos do cadastro com contagem (`dvCargoIncluir`), total de pessoas; salva `_dvCargosSalvar` (PATCH) e re-renderiza a seção. Match de cargo por `_dpNorm` (sem acento/caixa).
 - Avaliar um colaborador: select gigante substituído por busca `#sdBusca` + `#sdLista` (`dpSdListar`): filtra `_dpElegivelModelo(c, modelo)` (cargos) + equipe (gestor); sem texto → até 5 sugestões (6+ meses, nunca avaliado); cartões `.sd-p` (`_dpSdCard`, tempo `_dpTxtCasaCurto`); escolher `dpSdEscolher(id)` → hidden `#sdColab`, "trocar". Troca de modelo limpa a escolha.
 - Filtro de cargos é só no front (RPC não restringe cargo — RH mantém flexibilidade).
+
+## 29/12/2026 — Avaliação pontual: formulário guiado, capa, tela Avaliações
+
+**Formulário guiado** (`_dpFormGuiadoAtivo`: todas as perguntas com `competencia_id` e não binárias → CD fica fora, sem mudança)
+- `dpRenderFormAvaliacao` monta os cards normais (mesmos ids `resp_`/`obs_` — salvar/cálculo inalterados) e entrega a `_fgMontar(el, cards)`.
+- Abas por bloco (`dp_versao_blocos`, carregado em `_dpCarregarVersaoForm` → `d.blocos` → `_fgBlocos`), ícone por nome (`_fgIcone`), lista lateral de competências (✓/atual/x de y), uma competência por vez (`.fg-comp.on`).
+- Escala compacta `_fgEscalaHtml` (botões 0–5 `.fg-o`, meta = contorno azul + etiqueta "meta", significado ao lado `fglg_`), legenda única `_fgLegenda`.
+- Navegação `.fg-nx`: ‹ Anterior · "x de y" + pontos · `.fg-prox` (largura pelo texto, azul cheio quando a competência está completa; última = "Revisar e salvar ✓").
+- Layout compacto: pergunta na linha inteira, notas abaixo, sem caixa por pergunta; 💬 único no canto (`.aval-mot-lk` com font-size 0 + :before), abre/recolhe (`dpMotAbrir` alterna dentro de `.fg`), ponto azul quando recolhido com texto.
+- Contexto `_fgCtx` (`_FG_FORM` / `_FG_PREV`, prefixo `resp_`/`pv_`): a Prévia do modelo (`_dvFgPreview` em `dvRenderPreview`) usa o mesmo visual sem interferir no formulário; cliques `dvFgClick`, `dpFgAba/dpFgComp(k, this)` resolvem o contexto via `_fgCtxDe`.
+- Etiquetas "Carregando…" de histórico ocultas no modo guiado.
+
+**Capa da avaliação pontual** (`dpSdAbrirPainel(cicloId, aba, {refresh})` via `dpAbrirPainel`) — substitui a tela de ciclo para `sob_demanda` (RH e gestor; listas `sdListaRH`/`sdListaGestor` chamam a capa)
+- Topo: foto, nome, cargo, status. Abas `dpSdAba`: 📋 Resumo (grade 2 colunas: motivo, avaliador [`usuarios_perfil?user_id=`], iniciada, prazo com ✎ `dpSdPrazoEditar`/`dpSdPrazo` só RH; quadro "📝 Perguntas x de y" informativo) · 📊 Resultado (apagado até concluir; nota_final de `dp_resultados` + "Ver teia, competências e respostas" = formulário readonly, que já injeta o relatório `_dpResInjetar`) · 🕘 Histórico (`_dpSdHistorico`: outras pontuais da pessoa + `dpSdTrajetoria` → aba Trajetória).
+- Um só botão de ação no rodapé conforme status (Avaliar agora / Continuar / Concluir [`dpConcluirAvaliacaoIndividual`] / Ver resultado completo); RH tem "Detalhes" (tela de ciclo antiga).
+- `dpSdAcao` prepara `_dpCicloAtual/_dpParticipantes/_dpAvaliacoes` (`_dpSdPrepararEstado`, gestor injeta `_gdpTipoGestorId`) e abre o formulário. Ao fechar, `fecharFormAval` chama `_dpSdRetorno(foiSalvo)` → `_dpSdVoltarCapa`: reabre a capa na hora a partir de `_dpSdUi[cicloId]` (cache) e, se salvo, atualiza capa (`refresh`, sem reabrir) e lista em modo quieto (`dpSdRenderLista(..., quieto)`).
+- Criar com "Avaliar agora" (`dpSdIniciar`) abre a capa e já o formulário.
+- Sem cancelamento de pontual (status 'cancelado' em dp_ciclos não verificado).
+
+**Tela Avaliações** (RH `#sec-ciclos` e gestor)
+- Sem título/frases. Seletor em cartões `.avs` (`#dpAvTabs_rh|g`, botões `.bib-tab.avs-op` data-a): 👤 Individuais (pon) primeiro · 👥 Ciclos da equipe (per); contador `.avs-ct` via `_dpAvCont` (número + "em andamento").
+- Ação dentro do painel (`.avs-acao`): "+ Avaliar um colaborador" / "+ Novo ciclo" (RH).
+- Aba automática: `_dpAvCont` → abre em Ciclos só se há ciclo em andamento e nenhuma individual; senão Individuais; respeita escolha manual (`_dpAvMan[p]`).
+- Card do ciclo em andamento (RH, `dpAvRenderPer`) com anel `.av-ring` (conic-gradient, `--p`). Cards Individuais premium (CSS escopado em `#sdListaRH/#sdListaGestor`, motivo em etiqueta, datas em negrito, status com ponto).
