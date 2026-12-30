@@ -1145,3 +1145,5 @@ async function _sbRefreshSession() {
 - **Fix**: `_salvarItemChecklist(id, body)` — PATCH com `return=representation`; se falhar por JWT expired/PGRST303/401, chama `_sbRefreshSession()` e repete; sem linha retornada → toast "Não foi possível salvar…" e `init()` (recarrega o estado real). `_aplicarEfeitoVT` só roda se gravou.
 - **Alelo**: a Admissão (`_confirmarAprovar` em modulos/admissao) montava a própria lista e só incluía "Pedir cartão Alelo Pagamento" se o cargo tivesse "vendedor". Agora carrega `processos/checklist-admissao.json` (fonte única; fallback interno com Alelo). JSON recebeu "Cadastro no sistema concluído" (antes só existia na lista da Admissão).
 - Banco: Alelo inserido nos processos de admissão abertos 158, 159, 160, 162 (sem tocar marcações).
+
+- **Data no checklist (30/12)**: `_dataCurta(iso)` (dd/mm, fuso local) exibida após o nome: "✓ Nome · dd/mm" e "⊘ Não utiliza · dd/mm" — na renderização (`concluido_em`) e na marcação imediata (`agora`). Tooltip com data/hora completa mantido.
