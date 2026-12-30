@@ -5403,24 +5403,84 @@ function _dpResRender() {
   </div>`;
 }
 /* Teia do relatório (traço fino, nota abaixo do nome, âmbar se abaixo do esperado) */
-function _dpTeiaRel(comps) {
+function _dpTeiaRel(comps, cor = '#5B4FC4', bg = 'rgba(91,79,196,.14)') {
   const cs = (comps || []).filter(c => c.v != null); const n = cs.length; if (n < 3) return '';
-  const W = 340, H = 270, cx = 170, cy = 135, R = 80, f = _fmt1;
+  const W = 360, H = 320, cx = 180, cy = 162, R = 104, f = _fmt1;
   const pt = (i, v) => { const a = -Math.PI / 2 + 2 * Math.PI * i / n; return [cx + Math.cos(a) * R * v / 5, cy + Math.sin(a) * R * v / 5]; };
   const poly = g => cs.map((c, i) => pt(i, g(c)).map(x => x.toFixed(1)).join(',')).join(' ');
   let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">`;
-  [5 / 3, 10 / 3, 5].forEach(r => { s += `<polygon points="${poly(() => r)}" fill="none" stroke="#EEF0F3" stroke-width="1"/>`; });
-  if (cs.some(c => c.meta != null)) s += `<polygon points="${poly(c => c.meta ?? 0)}" fill="#E7EAEE" stroke="#B9C0CA" stroke-width="1"/>`;
-  s += `<polygon points="${poly(c => c.v)}" fill="rgba(30,58,138,.16)" stroke="#1E3A8A" stroke-width="1.8" stroke-linejoin="round"/>`;
+  [1, 2, 3, 4, 5].forEach(r => { s += `<polygon points="${poly(() => r)}" fill="${r === 5 ? '#FAFBFC' : 'none'}" stroke="#E4E7EC" stroke-width="1"/>`; });
+  cs.forEach((c, i) => { const [x, y] = pt(i, 5); s += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#EEF0F3"/>`; });
+  if (cs.some(c => c.meta != null)) s += `<polygon points="${poly(c => c.meta ?? 0)}" fill="none" stroke="#667085" stroke-width="1.3" stroke-dasharray="4 3"/>`;
+  s += `<polygon points="${poly(c => c.v)}" fill="${bg}" stroke="${cor}" stroke-width="2" stroke-linejoin="round"/>`;
   cs.forEach((c, i) => {
-    const lo = c.meta != null && c.v < c.meta, [x, y] = pt(i, c.v);
-    s += lo ? `<circle cx="${x}" cy="${y}" r="4" fill="#D97706" stroke="#fff" stroke-width="1.5"/>` : `<circle cx="${x}" cy="${y}" r="2.4" fill="#1E3A8A"/>`;
-    const a = -Math.PI / 2 + 2 * Math.PI * i / n, lx = cx + Math.cos(a) * (R + 14), ly = cy + Math.sin(a) * (R + 14);
+    const lo = c.meta != null && c.v < c.meta, [x, y] = pt(i, c.v), bc = lo ? '#B54708' : cor;
+    s += `<rect x="${x - 14}" y="${y - 8}" width="28" height="16" rx="8" fill="#fff" stroke="${bc}" stroke-width="1.2"/><text x="${x}" y="${y + 3.8}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${bc}">${f(c.v)}</text>`;
+    const a = -Math.PI / 2 + 2 * Math.PI * i / n, lx = cx + Math.cos(a) * (R + 18), ly = cy + Math.sin(a) * (R + 18);
     const an = Math.abs(Math.cos(a)) < .2 ? 'middle' : Math.cos(a) > 0 ? 'start' : 'end';
-    const nm = String(c.nome || ''), k = nm.lastIndexOf(' '), ws = nm.length > 14 && k > 0 ? [nm.slice(0, k), nm.slice(k + 1)] : [nm];
-    s += `<text x="${lx}" y="${ly + 3 - (ws.length - 1) * 5}" text-anchor="${an}" font-size="9.5" fill="#475467">${ws.map((w, j) => `<tspan x="${lx}" dy="${j ? 11 : 0}">${_bibEsc(w)}${j === ws.length - 1 ? ` <tspan font-weight="600" fill="${lo ? '#B45309' : '#0F172A'}">${f(c.v)}</tspan>` : ''}</tspan>`).join('')}</text>`;
+    const nm = String(c.nome || ''), k = nm.lastIndexOf(' '), ws = nm.length > 13 && k > 0 ? [nm.slice(0, k), nm.slice(k + 1)] : [nm];
+    s += `<text x="${lx}" y="${ly + 4 - (ws.length - 1) * 5.5}" text-anchor="${an}" font-size="10.5" fill="${lo ? '#B54708' : '#344054'}" font-weight="${lo ? 600 : 500}">${ws.map((w, j) => `<tspan x="${lx}" dy="${j ? 12 : 0}">${_bibEsc(w)}</tspan>`).join('')}</text>`;
   });
   return s + '</svg>';
+}
+function _dpGaugeDoc(v, m) {
+  const R = 58, cx = 75, cy = 72, A0 = 135, SW = 270, f = _fmt1;
+  const P = d => { const t = (A0 + d) * Math.PI / 180; return [cx + R * Math.cos(t), cy + R * Math.sin(t)]; };
+  const arc = d => { const [x0, y0] = P(0), [x1, y1] = P(Math.max(d, .1)); return `M${x0.toFixed(1)} ${y0.toFixed(1)} A${R} ${R} 0 ${d > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+  const mk = m != null ? (() => { const [x, y] = P(SW * m / 5); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6" fill="#fff" stroke="#101828" stroke-width="2.5"/>`; })() : '';
+  return `<svg viewBox="0 0 150 140" width="150"><path d="${arc(SW)}" fill="none" stroke="#EEF1F6" stroke-width="13" stroke-linecap="round"/>${v != null ? `<path d="${arc(SW * v / 5)}" fill="none" stroke="#2563EB" stroke-width="13" stroke-linecap="round"/>` : ''}${mk}<text x="75" y="80" text-anchor="middle" font-size="30" font-weight="700" fill="#101828">${f(v)}</text><text x="75" y="100" text-anchor="middle" font-size="10" fill="#4B5565">de 5${m != null ? ' · esperado ' + f(m) : ''}</text></svg>`;
+}
+function _dpDocColabHtml(R) {
+  const e = _bibEsc, f = _fmt1, sn = R.part.snapshot || {}, ci = R._ciclo || _dpCicloAtual || {}, lei = R.ajustada || R.sugerida;
+  const dt = d => d ? new Date(String(d).length <= 10 ? d + 'T12:00' : d).toLocaleDateString('pt-BR') : '';
+  const ini = ci.data_inicio || ci.aberto_em, fim = ci.data_fim || R.aval.concluida_em;
+  const cores = [['#5B4FC4', 'rgba(91,79,196,.14)', '#7C3AED'], ['#0E8A6A', 'rgba(14,138,106,.14)', '#0E8A6A'], ['#2563EB', 'rgba(37,99,235,.14)', '#2563EB'], ['#C2410C', 'rgba(194,65,12,.12)', '#C2410C']];
+  const ic = ['🧠', '🛠️', '🧩', '📌'];
+  const selC = { green: ['#ECFDF3', '#067647', '#ABEFC6'], blue: ['#EFF6FF', '#1D4ED8', '#BFDBFE'], amber: ['#FFFAEB', '#B54708', '#FEDF89'], red: ['#FEF3F2', '#B42318', '#FECDCA'], purple: ['#F4F3FF', '#5925DC', '#D9D6FE'] }[lei?.cor] || ['#ECFDF3', '#067647', '#ABEFC6'];
+  const comMeta = R.todas.filter(x => x.v != null && x.meta != null);
+  let fortes = comMeta.filter(x => x.v > x.meta).sort((a, b) => (b.v - b.meta) - (a.v - a.meta)).slice(0, 4);
+  if (!fortes.length) fortes = comMeta.filter(x => x.v >= x.meta).sort((a, b) => b.v - a.v).slice(0, 3);
+  const dev = R.abaixo;
+  const li = x => `<li><b>${e(x.nome)}</b><span>nota ${f(x.v)} · esperado ${f(x.meta)}</span></li>`;
+  const ln = n => '<div class="ln"></div>'.repeat(n);
+  const css = `*{box-sizing:border-box}body{margin:0;background:#EEF1F5;font-family:Inter,'Segoe UI',Arial,sans-serif;color:#101828;font-size:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .bar0{position:sticky;top:0;z-index:5;background:#0F172A;color:#fff;padding:10px 20px;display:flex;justify-content:space-between;align-items:center;font-size:13px}.bar0 button{background:#2563EB;color:#fff;border:0;border-radius:8px;padding:8px 16px;font-weight:600;cursor:pointer;font-family:inherit}
+  .pg{max-width:794px;margin:20px auto;background:#fff;box-shadow:0 10px 36px rgba(16,24,40,.08);border-radius:6px;overflow:hidden}
+  .hd{background:linear-gradient(120deg,#16295E 0%,#1E3A8A 55%,#2B4FB0 100%);color:#fff;padding:18px 34px 16px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px}
+  .hd .ey{font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:#C7D2FE;font-weight:600}.hd h1{margin:5px 0 2px;font-size:18px;font-weight:600}.hd .sb{font-size:11.5px;color:#C7D2FE}
+  .hd .rt{text-align:right;font-size:11px;color:#C7D2FE;line-height:1.6}.hd .rt b{display:block;color:#fff;font-size:12.5px;font-weight:600;letter-spacing:.22em}
+  .bd{padding:6px 34px 22px}.st{display:flex;align-items:center;gap:10px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#2E4FB8;font-weight:700;margin:26px 0 14px}.st:after{content:"";flex:1;height:1px;background:#EAECF0}
+  .rg{display:flex;align-items:center;gap:28px;padding:4px 0 6px}.rg>div:last-child{flex:1}.sel{display:inline-flex;align-items:center;gap:6px;border:1px solid;border-radius:99px;padding:4px 12px;font-weight:600;font-size:11.5px}
+  .kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}.kp div{background:#F8F9FB;border-radius:12px;padding:16px 18px}.kp span{display:block;font-size:11.5px;color:#4B5565}.kp b{font-size:24px;font-weight:700}
+  .tw{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}.tb{border:1px solid #E4E7EC;border-radius:12px;padding:16px 12px 12px;break-inside:avoid}.tb h4{margin:0 4px 2px;font-size:12.5px;display:flex;justify-content:space-between;gap:8px}.tb h4 span{font-weight:500;color:#4B5565;font-size:11.5px}.tb h4 b{color:#101828}
+  .lg{display:flex;justify-content:center;gap:18px;font-size:10.5px;color:#4B5565;margin-top:12px}.lg i{display:inline-block;width:16px;vertical-align:middle;margin-right:5px}
+  .intro{margin:-4px 0 12px;font-size:12.5px;color:#344054}.hl{display:grid;grid-template-columns:1fr 1fr;gap:40px}
+  .hb h5{margin:0 0 4px;font-size:12.5px;padding-bottom:7px;border-bottom:2px solid}.hb.f h5{border-color:#12B76A;color:#067647}.hb.d h5{border-color:#F79009;color:#B54708}
+  .hb ul{list-style:none;margin:0;padding:0}.hb li{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #F2F4F7;font-size:11.8px}.hb li span{color:#4B5565;white-space:nowrap}
+  .hb li b:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:8px;vertical-align:1px}.hb.f li b:before{background:#12B76A}.hb.d li b:before{background:#F79009}.vz{font-size:11.5px;color:#4B5565;padding:7px 0}
+  .ln{border-bottom:1px solid #D0D5DD;height:28px}.decl{text-align:center;font-size:11px;color:#4B5565;margin:18px 0 0}
+  .ass{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:34px;break-inside:avoid}.ass div{border-top:1px solid #344054;padding-top:6px;text-align:center;font-size:11px;color:#4B5565}.ass b{display:block;color:#101828;font-weight:600}
+  .ft{display:flex;justify-content:space-between;background:#F8F9FB;border-top:1px solid #EAECF0;padding:9px 34px;font-size:10px;color:#4B5565}
+  @media print{body{background:#fff}.bar0{display:none}.pg{box-shadow:none;margin:0;max-width:none;border-radius:0}@page{size:A4;margin:8mm}}`;
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Resultado — ${e(sn.nome || '')}</title><style>${css}</style></head><body>
+  <div class="bar0"><span>📄 Documento do colaborador</span><button onclick="window.print()">Imprimir / Salvar PDF</button></div>
+  <div class="pg"><div class="hd"><div><div class="ey">Resultado da avaliação de desempenho</div><h1>${e(sn.nome || 'Colaborador')}</h1><div class="sb">${[sn.cargo, sn.setor, sn.unidade].filter(Boolean).map(e).join(' · ')}</div></div>
+    <div class="rt"><b>REVEST</b>Desenvolvimento &amp; Performance${ini ? `<br>Período: ${dt(ini)}${fim ? ' a ' + dt(fim) : ''}` : ''}${R.aval.concluida_em ? `<br>Concluída em ${dt(R.aval.concluida_em)}` : ''}</div></div>
+  <div class="bd">
+    <div class="st">1. Resultado geral</div>
+    <div class="rg">${_dpGaugeDoc(R.nota, R.metaFinal)}<div>${lei ? `<span class="sel" style="background:${selC[0]};color:${selC[1]};border-color:${selC[2]}">${lei.icone ? e(lei.icone) + ' ' : '✓ '}${e(lei.nome)}</span>` : ''}
+      <div class="kp">${R.partes.map((p, i) => `<div><span>${ic[i % 4]} ${e(p.nome || '')}</span><b style="color:${cores[i % 4][2]}">${f(p.nota)}</b></div>`).join('')}</div></div></div>
+    <div class="st">2. Visão por competência</div>
+    <div class="tw">${R.partes.map((p, i) => { const svg = _dpTeiaRel(p.comps || [], cores[i % 4][0], cores[i % 4][1]); return svg ? `<div class="tb"><h4>${e(p.nome || '')} <span>${p.nota != null ? `média <b>${f(p.nota)}</b>` : ''}${p.meta != null ? ' · esperado ' + f(p.meta) : ''}</span></h4>${svg}</div>` : ''; }).join('')}</div>
+    <div class="lg"><span><i style="border-top:2px solid #344054"></i>Nota atingida</span><span><i style="border-top:1.5px dashed #667085"></i>Esperado</span><span style="color:#B54708">● Abaixo do esperado</span></div>
+    ${comMeta.length ? `<div class="st">3. Pontos fortes e a desenvolver</div>
+    ${dev.length ? `<p class="intro"><b>${dev.length} ${dev.length === 1 ? 'competência está' : 'competências estão'}</b> abaixo do esperado e ${dev.length === 1 ? 'é o foco' : 'são o foco'} do desenvolvimento.</p>` : '<p class="intro">Todas as competências atingiram o esperado.</p>'}
+    <div class="hl"><div class="hb f"><h5>Pontos fortes</h5>${fortes.length ? `<ul>${fortes.map(li).join('')}</ul>` : '<div class="vz">—</div>'}</div><div class="hb d"><h5>A desenvolver</h5>${dev.length ? `<ul>${dev.map(li).join('')}</ul>` : '<div class="vz">Nenhuma competência abaixo do esperado.</div>'}</div></div>` : ''}
+    <div class="st">${comMeta.length ? 4 : 3}. Combinados e orientações</div>${ln(3)}
+    <div class="st">${comMeta.length ? 5 : 4}. Comentários do colaborador</div>${ln(2)}
+    <p class="decl">Declaro que participei da conversa de feedback e recebi uma via deste documento.</p>
+    <div class="ass"><div><b>${e(sn.nome || '')}</b>Colaborador(a) · data</div><div><b>&nbsp;</b>Gestor(a) · data</div><div><b>&nbsp;</b>Recursos Humanos · data</div></div>
+  </div><div class="ft"><span>Revest · Desenvolvimento &amp; Performance</span><span>Documento confidencial</span></div></div></body></html>`;
 }
 /* Documentos da devolutiva: dpResRelatorio = do colaborador (teias + combinados + 3 assinaturas); dpResRoteiro = roteiro do gestor (não entregar) */
 function _dpRelDoc(tipo, w0) {
@@ -5429,6 +5489,7 @@ function _dpRelDoc(tipo, w0) {
   const e = _bibEsc, f = _fmt1, sn = R.part.snapshot || {}, ci = _dpCicloAtual || {}, leitura = R.ajustada || R.sugerida;
   const dt = d => d ? new Date(String(d).length <= 10 ? d + 'T12:00' : d).toLocaleDateString('pt-BR') : '';
   const col = tipo === 'colab';
+  if (col) { w.document.open(); w.document.write(_dpDocColabHtml(R)); w.document.close(); return; }
   const pth = p => `<div class="pth"><h2>${e(p.nome || '')}</h2><span>${p.nota != null ? `média <b>${f(p.nota)}</b>` : ''}${p.meta != null ? ' · esperado ' + f(p.meta) : ''}</span></div>`;
   const top = `<header><div><div class="ey">${col ? 'Resultado da avaliação de desempenho' : 'Roteiro da conversa de feedback'}</div><h1>${e(sn.nome || 'Colaborador')}</h1><div class="mt">${[sn.cargo, sn.setor, sn.unidade].filter(Boolean).map(e).join(' · ')}</div></div>
     <div class="lg"><b>REVEST</b>${col ? `<span>${e(ci.nome || '')}</span>${R.aval.concluida_em ? `<span>Concluída em ${dt(R.aval.concluida_em)}</span>` : ''}` : '<span>Uso interno do gestor</span><span>Data da conversa: ____/____/______</span>'}</div></header>`;
