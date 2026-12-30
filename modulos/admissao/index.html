@@ -337,7 +337,7 @@ guardModulo('admissao');
 </div>
 
 <!-- Lightbox visualizador de imagens com rotação -->
-<div id="imgLightbox" style="display:none;position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,0.88);align-items:center;justify-content:center;flex-direction:column;gap:12px;" onclick="if(event.target===this)closeLightbox()">
+<div id="imgLightbox" style="display:none;position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,0.88);align-items:center;justify-content:center;flex-direction:column;gap:12px;" onclick="if(event.target===this&&_sbOvMdEl===this)closeLightbox()">
   <div style="display:flex;align-items:center;justify-content:space-between;width:100%;max-width:860px;padding:0 16px;box-sizing:border-box;">
     <span id="imgLightboxLabel" style="color:#fff;font-size:14px;font-weight:600;opacity:.85;"></span>
     <button onclick="closeLightbox()" style="background:rgba(255,255,255,0.12);border:none;color:#fff;border-radius:8px;padding:7px 18px;font-size:13px;font-weight:600;cursor:pointer;">Fechar</button>
@@ -847,6 +847,7 @@ async function abrirRevisao(id) {
   document.getElementById('ptab-pessoal').classList.add('active');
 
   document.getElementById('panelOverlay').classList.add('open');
+  _pfDirty = false;
 
   const status = currentConvite?.status || st;
   const btnAp = document.getElementById('btnAprovar');
@@ -1010,9 +1011,23 @@ function rotateImageB64(b64, degrees) {
   });
 }
 
-function aprovarFicha(f) {
+// Overlay guard: não fecha ao soltar o mouse fora após seleção iniciada dentro do modal
+var _sbOvMdEl = null;
+document.addEventListener('mousedown', function(e) { _sbOvMdEl = e.target; }, true);
+
+// Ajustes digitados no painel (campos, dependentes) ainda não salvos
+var _pfDirty = false;
+document.addEventListener('input', e => { if (e.target && e.target.closest && e.target.closest('#panelOverlay') && e.target.type !== 'file') _pfDirty = true; }, true);
+document.addEventListener('change', e => { if (e.target && e.target.closest && e.target.closest('#panelOverlay') && e.target.type !== 'file') _pfDirty = true; }, true);
+
+async function aprovarFicha(f) {
   const ficha = f || currentFicha;
   if (!ficha) return;
+  // Salva antes os ajustes feitos no painel, para não perder nada na aprovação
+  if (_pfDirty) {
+    await savePanel();
+    if (_pfDirty) return; // não salvou (validação/erro já exibidos no painel)
+  }
   const nomeCandidate = ficha.nome || ficha.admissao_convites?.nome_candidato || currentConvite?.nome_candidato || '—';
   const temVT = !!(ficha.vale_transporte || ficha.vt_cartao || ficha.vt_linha);
 
@@ -1175,7 +1190,7 @@ document.querySelectorAll('.panel-tab').forEach(btn => {
   });
 });
 
-document.getElementById('panelOverlay').addEventListener('click', e => { if (e.target === document.getElementById('panelOverlay')) closePanel(); });
+document.getElementById('panelOverlay').addEventListener('click', e => { if (e.target === document.getElementById('panelOverlay') && _sbOvMdEl === e.target) closePanel(); });
 
 function fi(id, label, val, type='text') {
   const v = (val === null || val === undefined) ? '' : String(val);
@@ -1632,6 +1647,7 @@ async function savePanel() {
     });
     if (res.ok) {
       Object.assign(currentFicha, payload);
+      _pfDirty = false;
       info.innerHTML = '✓ Alterações salvas com sucesso.';
       info.style.color = 'var(--green)';
       info.style.fontWeight = '600';
