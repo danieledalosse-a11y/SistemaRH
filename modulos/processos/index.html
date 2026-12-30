@@ -1180,9 +1180,9 @@ function buildChecklistHtml(checklist, criadoBase, processoId, tipo) {
       const primeiroNome = (c.concluido_por || 'RH').split(' ')[0];
       const tooltip = `Concluído em ${fmtDataHora(c.concluido_em)}${c.concluido_por ? ' por ' + c.concluido_por : ''}`;
       if (isNaoUtiliza) {
-        metaHtml = `<span class="checklist-item-meta nao-utiliza" title="${tooltip}">⊘ Não utiliza</span><button class="btn-reverter-nu" title="Reverter" onclick="reverterNaoUtiliza(${c.id}, ${processoId})">↩</button>`;
+        metaHtml = `<span class="checklist-item-meta nao-utiliza" title="${tooltip}">⊘ Não utiliza · ${_dataCurta(c.concluido_em)}</span><button class="btn-reverter-nu" title="Reverter" onclick="reverterNaoUtiliza(${c.id}, ${processoId})">↩</button>`;
       } else {
-        metaHtml = `<span class="checklist-item-meta feito" title="${tooltip}">✓ ${primeiroNome}</span>`;
+        metaHtml = `<span class="checklist-item-meta feito" title="${tooltip}">✓ ${primeiroNome} · ${_dataCurta(c.concluido_em)}</span>`;
       }
     }
     const podeNaoUtilizar = ITENS_NAO_UTILIZAVEL.has(c.item) && !c.concluido;
@@ -2586,7 +2586,7 @@ async function toggleItem(checklistId, concluido, processoId) {
         const mainEl = itemEl?.querySelector('.checklist-item-main');
         if (mainEl) mainEl.appendChild(metaEl);
       }
-      metaEl.textContent = `✓ ${primeiroNome}`;
+      metaEl.textContent = `✓ ${primeiroNome} · ${_dataCurta(agora)}`;
       metaEl.title = tooltip;
       // Oculta botão "Não utiliza" se estava visível
       itemEl?.querySelector('.btn-nao-utiliza')?.remove();
@@ -2605,6 +2605,9 @@ async function toggleItem(checklistId, concluido, processoId) {
 
 // Grava um item do checklist. Renova o acesso se tiver vencido; se não salvar,
 // avisa e recarrega a lista para mostrar o que está realmente gravado.
+// Data curta (dd/mm) do checklist, no fuso local
+function _dataCurta(iso) { const d = new Date(iso); return isNaN(d) ? '' : String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0'); }
+
 async function _salvarItemChecklist(checklistId, body) {
   const patch = () => fetch(`${SB_URL}/rest/v1/processos_checklist?id=eq.${checklistId}`, {
     method: 'PATCH', headers: { ...SB_HEADERS, Prefer: 'return=representation' }, body: JSON.stringify(body)
@@ -2642,7 +2645,7 @@ async function marcarNaoUtiliza(checklistId, processoId) {
       if (mainEl) mainEl.appendChild(metaEl);
     }
     metaEl.className = 'checklist-item-meta nao-utiliza';
-    metaEl.textContent = '⊘ Não utiliza';
+    metaEl.textContent = `⊘ Não utiliza · ${_dataCurta(agora)}`;
     metaEl.title = tooltip;
     // Adiciona botão reverter após o metaEl
     const btnRev = document.createElement('button');
