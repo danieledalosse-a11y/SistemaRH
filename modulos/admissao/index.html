@@ -1101,7 +1101,9 @@ async function _confirmarAprovar(f, temVT) {
     const proc = Array.isArray(procArr) ? procArr[0] : procArr;
     if (!proc?.id) throw new Error('Processo de admissão criado sem ID');
 
-    const _itensAdm = [
+    // Fonte única: mesmo checklist do módulo Workflow (processos/checklist-admissao.json).
+    // A lista abaixo só é usada se o arquivo não puder ser carregado.
+    let _itensAdm = [
       { item: 'Enviar e-mail de contratação ao Escritório', prazo_dias: 1 },
       { item: 'Exame admissional realizado',            prazo_dias: 1 },
       { item: 'Apresentação à equipe realizada',        prazo_dias: 1 },
@@ -1119,10 +1121,12 @@ async function _confirmarAprovar(f, temVT) {
       { item: 'Inserir no Seguro de Vida',              prazo_dias: 5 },
       { item: 'Pedir crachá (Bulmarplac)',              prazo_dias: 5 },
       { item: 'Cadastro no sistema concluído',          prazo_dias: 7 },
+      { item: 'Pedir cartão Alelo Pagamento',           prazo_dias: 3 },
     ];
-    if (/vendedor/i.test(f.cargo_pretendido || '')) {
-      _itensAdm.push({ item: 'Pedir cartão Alelo Pagamento', prazo_dias: 3 });
-    }
+    try {
+      const rj = await fetch(new URL('../processos/checklist-admissao.json', location.href).href, { cache: 'no-store' });
+      if (rj.ok) { const lst = await rj.json(); if (Array.isArray(lst) && lst.length) _itensAdm = lst; }
+    } catch (_) {}
     await fetch(`${SB_URL}/rest/v1/processos_checklist`, {
       method: 'POST',
       headers: { ...SB_HEADERS, 'Prefer': 'return=minimal' },

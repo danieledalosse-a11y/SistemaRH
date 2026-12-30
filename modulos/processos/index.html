@@ -2597,12 +2597,30 @@ async function toggleItem(checklistId, concluido, processoId) {
   atualizarProgresso(processoId);
 
   // Persiste em background
-  fetch(`${SB_URL}/rest/v1/processos_checklist?id=eq.${checklistId}`, {
-    method: 'PATCH', headers: SB_HEADERS, body: JSON.stringify(body)
-  }).then(() => {
+  _salvarItemChecklist(checklistId, body).then(ok => {
     // Se item VT foi concluído, refletir no cadastro do colaborador
-    if (concluido) _aplicarEfeitoVT(checklistId, processoId);
-  }).catch(() => showToast('Erro ao salvar item', 'error'));
+    if (ok && concluido) _aplicarEfeitoVT(checklistId, processoId);
+  });
+}
+
+// Grava um item do checklist. Renova o acesso se tiver vencido; se não salvar,
+// avisa e recarrega a lista para mostrar o que está realmente gravado.
+async function _salvarItemChecklist(checklistId, body) {
+  const patch = () => fetch(`${SB_URL}/rest/v1/processos_checklist?id=eq.${checklistId}`, {
+    method: 'PATCH', headers: { ...SB_HEADERS, Prefer: 'return=representation' }, body: JSON.stringify(body)
+  });
+  try {
+    let r = await patch();
+    if (!r.ok) {
+      const txt = await r.text();
+      if ((txt.includes('JWT expired') || txt.includes('PGRST303') || r.status === 401) && await _sbRefreshSession()) r = await patch();
+    }
+    const rows = r.ok ? await r.json().catch(() => []) : [];
+    if (r.ok && Array.isArray(rows) && rows.length) return true;
+  } catch (_) {}
+  showToast('Não foi possível salvar. Atualizando a lista — marque novamente.', 'error');
+  init();
+  return false;
 }
 
 async function marcarNaoUtiliza(checklistId, processoId) {
@@ -2637,9 +2655,7 @@ async function marcarNaoUtiliza(checklistId, processoId) {
     itemEl?.querySelector('.btn-nao-utiliza')?.remove();
   }
   atualizarProgresso(processoId);
-  fetch(`${SB_URL}/rest/v1/processos_checklist?id=eq.${checklistId}`, {
-    method: 'PATCH', headers: SB_HEADERS, body: JSON.stringify(body)
-  }).catch(() => showToast('Erro ao salvar item', 'error'));
+  _salvarItemChecklist(checklistId, body);
 }
 
 async function reverterNaoUtiliza(checklistId, processoId) {
@@ -2665,9 +2681,7 @@ async function reverterNaoUtiliza(checklistId, processoId) {
     }
   }
   atualizarProgresso(processoId);
-  fetch(`${SB_URL}/rest/v1/processos_checklist?id=eq.${checklistId}`, {
-    method: 'PATCH', headers: SB_HEADERS, body: JSON.stringify(body)
-  }).catch(() => showToast('Erro ao salvar item', 'error'));
+  _salvarItemChecklist(checklistId, body);
 }
 
 async function _aplicarEfeitoVT(checklistId, processoId) {
