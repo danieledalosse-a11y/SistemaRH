@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<script>
+// SistemaRH: login obrigatório; acesso só RH, Admin e Diretoria.
+// A planilha é lida só no navegador — nada é gravado no banco nem no GitHub.
+(function () {
+  try {
+    var s = JSON.parse(localStorage.getItem('sb_session') || 'null');
+    var p = JSON.parse(localStorage.getItem('sb_perfil') || '{}');
+    if (!s || !s.access_token) { location.replace('../../login.html'); return; }
+    if (['admin', 'rh', 'diretoria'].indexOf(String(p.perfil || '').toLowerCase()) < 0) { location.replace('../../index.html'); }
+  } catch (_) { location.replace('../../login.html'); }
+})();
+</script>
+<title>Painel de Análise Salarial — RH</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>Painel RH</h1>
+      <p>Análise Salarial</p>
+    </div>
+    <nav class="nav" id="navMenu">
+      <div class="nav-item active" data-section="upload"><span class="nav-icon">↑</span>Arquivos</div>
+      <div class="nav-item" data-section="overview"><span class="nav-icon">◉</span>Visão Geral</div>
+
+      <div class="nav-group-label">Análises Fixas</div>
+      <div class="nav-item" data-section="comparison"><span class="nav-icon">≡</span>Comparação por Função</div>
+      <div class="nav-item" data-section="setorComp"><span class="nav-icon">▦</span>Comparação por Setor</div>
+      <div class="nav-item" data-section="evolution"><span class="nav-icon">↗</span>Evolução Temporal</div>
+      <div class="nav-item" data-section="listaColab"><span class="nav-icon">☰</span>Lista de Colaboradores</div>
+
+      <div class="nav-group-label nav-group-toggle" id="indicadoresToggle" title="Clique para expandir">
+        <span>Indicadores (Tarefa 1)</span>
+        <span class="nav-group-arrow">▾</span>
+      </div>
+      <div class="nav-group-items" id="indicadoresItems">
+        <div class="nav-item" data-section="individual"><span class="nav-icon">◎</span>Individual vs. Média</div>
+        <div class="nav-item" data-section="massa"><span class="nav-icon">$</span>Massa Salarial</div>
+        <div class="nav-item" data-section="equidade"><span class="nav-icon">⚖</span>Equidade Salarial</div>
+        <div class="nav-item" data-section="custo"><span class="nav-icon">▦</span>Custo por Área/Cargo</div>
+        <div class="nav-item" data-section="evoInd"><span class="nav-icon">∿</span>Evolução (Indicadores)</div>
+        <div class="nav-item" data-section="alertas"><span class="nav-icon">!</span>Alertas de Anomalias</div>
+      </div>
+    </nav>
+    <div class="sidebar-footer">Painel RH · SheetJS</div>
+  </aside>
+
+  <main class="main">
+    <!-- Global filters -->
+    <div class="topbar">
+      <div>
+        <h2 id="sectionTitle">Arquivos</h2>
+        <p id="sectionSubtitle">Carregue uma ou mais folhas para iniciar</p>
+      </div>
+      <div class="filters">
+        <div class="filter-group">
+          <label>Período</label>
+          <select id="filterPeriod"><option value="">— selecionar —</option></select>
+        </div>
+        <div class="filter-group">
+          <label>Unidade</label>
+          <div class="multi-select" id="filterUnit" data-filter-key="unit" data-filter-label="Unidade" data-default-text="Todas">
+            <button type="button" class="multi-select-trigger" aria-haspopup="listbox" aria-expanded="false">
+              <span class="multi-select-text placeholder">Todas</span>
+              <span class="multi-select-chevron">▾</span>
+            </button>
+            <div class="multi-select-menu" role="listbox" hidden>
+              <div class="multi-select-actions">
+                <button type="button" class="multi-select-action" data-action="all">Selecionar todos</button>
+                <button type="button" class="multi-select-action" data-action="clear">Limpar</button>
+              </div>
+              <div class="multi-select-options"></div>
+            </div>
+          </div>
+        </div>
+        <div class="filter-group">
+          <label>Setor</label>
+          <div class="multi-select" id="filterSetor" data-filter-key="setor" data-filter-label="Setor" data-default-text="Todos">
+            <button type="button" class="multi-select-trigger" aria-haspopup="listbox" aria-expanded="false">
+              <span class="multi-select-text placeholder">Todos</span>
+              <span class="multi-select-chevron">▾</span>
+            </button>
+            <div class="multi-select-menu" role="listbox" hidden>
+              <div class="multi-select-actions">
+                <button type="button" class="multi-select-action" data-action="all">Selecionar todos</button>
+                <button type="button" class="multi-select-action" data-action="clear">Limpar</button>
+              </div>
+              <div class="multi-select-options"></div>
+            </div>
+          </div>
+        </div>
+        <div class="filter-group">
+          <label>Cargo/Função</label>
+          <div class="multi-select" id="filterRole" data-filter-key="role" data-filter-label="Cargo" data-default-text="Todos">
+            <button type="button" class="multi-select-trigger" aria-haspopup="listbox" aria-expanded="false">
+              <span class="multi-select-text placeholder">Todos</span>
+              <span class="multi-select-chevron">▾</span>
+            </button>
+            <div class="multi-select-menu" role="listbox" hidden>
+              <div class="multi-select-actions">
+                <button type="button" class="multi-select-action" data-action="all">Selecionar todos</button>
+                <button type="button" class="multi-select-action" data-action="clear">Limpar</button>
+              </div>
+              <div class="multi-select-options"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="activeFiltersBar" class="active-filters" style="display:none;"></div>
+
+    <!-- SECTION: UPLOAD -->
+    <section class="section active" id="sec-upload">
+      <div class="card">
+        <div class="card-title">Upload de Folhas de Pagamento</div>
+        <label class="upload-area" id="uploadArea">
+          <h3>Arraste seus arquivos .xlsx aqui ou clique para selecionar</h3>
+          <p>Padrão esperado: <strong>Folha-MM_AAAA.xlsx</strong> (ex: Folha-03_2026.xlsx)</p>
+          <small>Suporta múltiplos arquivos para análise comparativa entre meses</small>
+          <input type="file" id="fileInput" multiple accept=".xlsx,.xls">
+        </label>
+        <div class="file-list" id="fileList"></div>
+        <div class="hint" style="margin-top:16px;">
+          <strong>Como os dados são lidos:</strong> o painel identifica cada colaborador pela combinação de <em>Empresa Pagamento + Código + Nome + Cargo + Total Bruto numérico</em>. Linhas de subtotais, cabeçalhos repetidos e blocos em branco são ignorados automaticamente. O nome da unidade vem da coluna "Empresa Pagamento".
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION: OVERVIEW -->
+    <section class="section" id="sec-overview">
+      <div id="overviewEmpty" class="empty-state">
+        <h3>Sem dados carregados</h3>
+        <p>Volte para "Arquivos" e carregue pelo menos um Folha-MM_AAAA.xlsx.</p>
+      </div>
+      <div id="overviewContent" style="display:none;">
+        <div class="grid grid-4" id="overviewKpis"></div>
+        <div class="grid grid-2" style="margin-top:18px;">
+          <div class="card">
+            <div class="card-title">
+              <span id="overviewDistTitle">Distribuição da Folha por Unidade</span>
+              <div class="toggle-group" id="overviewDistToggle">
+                <button data-dim="empresa" class="active">Unidade</button>
+                <button data-dim="setor">Setor</button>
+              </div>
+            </div>
+            <p class="card-subtitle" style="margin-bottom:12px;">Métrica: Total Bruto c/ Bonificação</p>
+            <div id="overviewUnitBars"></div>
+          </div>
+          <div class="card">
+            <div class="card-title">
+              <span id="overviewTopTitle">Top-10 Cargos por Custo Total</span>
+              <div class="toggle-group" id="overviewTopToggle">
+                <button data-dim="cargo" class="active">Cargo</button>
+                <button data-dim="colaborador">Colaborador</button>
+              </div>
+            </div>
+            <p class="card-subtitle" style="margin-bottom:12px;">Métrica: Total Bruto c/ Bonificação</p>
+            <div id="overviewTopRoles"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION: COMPARISON by role -->
+    <section class="section" id="sec-comparison">
+      <div class="card">
+        <div class="card-title">
+          <span>Comparação Salarial — Colaboradores da Mesma Função</span>
+          <div class="toggle-group" id="compToggle"></div>
+        </div>
+        <div class="filter-group" style="margin-bottom:14px;max-width:320px;">
+          <label>Selecione uma função</label>
+          <select id="compRole"></select>
+        </div>
+        <div id="compStats" class="grid grid-4 grid-5" style="margin-bottom:14px;"></div>
+        <div id="compSimBanner"></div>
+        <div id="compChart" class="bar-list"></div>
+      </div>
+    </section>
+
+    <!-- SECTION: COMPARISON by setor -->
+    <section class="section" id="sec-setorComp">
+      <div class="card">
+        <div class="card-title">
+          <span>Comparação Salarial — Colaboradores do Mesmo Setor</span>
+          <div class="toggle-group" id="setorCompToggle"></div>
+        </div>
+        <div class="filter-group" style="margin-bottom:14px;max-width:320px;">
+          <label>Selecionar setor</label>
+          <select id="setorCompSel"></select>
+        </div>
+        <div id="setorCompStats" class="grid grid-4" style="margin-bottom:14px;"></div>
+        <div id="setorCompSimBanner"></div>
+        <div id="setorCompChart" class="bar-list"></div>
+      </div>
+    </section>
+
+    <!-- SECTION: INDIVIDUAL vs average -->
+    <section class="section" id="sec-individual">
+      <div class="card">
+        <div class="card-title">Comparação Individual vs. Média da Função</div>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px;">
+          <div class="filter-group" style="min-width:260px;">
+            <label>Colaborador</label>
+            <select id="indEmployee"></select>
+          </div>
+          <div class="toggle-group" id="indToggle">
+            <button data-metric="totalBruto" class="active">Total Bruto c/ VA</button>
+            <button data-metric="totalLiquido">Total Líquido c/ VA</button>
+          </div>
+        </div>
+        <div id="indContent"></div>
+      </div>
+    </section>
+
+    <!-- SECTION: EVOLUTION -->
+    <section class="section" id="sec-evolution">
+      <div class="hint">
+        Janela fixa de 12 meses: o painel mostra o período selecionado e os 11 meses anteriores, respeitando os filtros globais.
+      </div>
+      <div id="evoMassaKpis" class="grid grid-4" style="margin-bottom:18px;display:none;"></div>
+      <div class="card">
+        <div class="card-title">
+          <span id="evoMassaTitle">Total Líquido c/ VA e Headcount — últimos 12 meses</span>
+          <div class="toggle-group" id="evoMassaToggle">
+            <button data-metric="liquido" class="active">Total Líquido c/ VA</button>
+            <button data-metric="bruto">Total Bruto c/ VA</button>
+          </div>
+        </div>
+        <div id="evoMassa"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Evolução Individual</div>
+        <div class="filter-group" style="margin-bottom:14px;max-width:320px;">
+          <label>Colaborador</label>
+          <select id="evoEmployee"></select>
+        </div>
+        <div id="evoChart"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">
+          <span>Detalhamento Mensal — Colaborador Selecionado</span>
+          <button id="evoDetailExportBtn" class="btn btn-secondary btn-sm" type="button">↓ Exportar Excel</button>
+        </div>
+        <p class="card-subtitle" style="margin-bottom:12px;">Usa o mesmo colaborador escolhido no filtro acima, dentro da janela de 12 meses. Células vazias (—) indicam meses sem valor na folha do colaborador.</p>
+        <div class="detail-toolbar">
+          <div class="col-pills" id="evoDetailColPills">
+            <span class="col-pills-label">Colunas:</span>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="table evo-detail" id="evoDetailTable">
+            <thead><tr></tr></thead>
+            <tbody></tbody>
+            <tfoot></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION: LISTA DE COLABORADORES -->
+    <section class="section" id="sec-listaColab">
+      <div class="card">
+        <div class="card-title">
+          <span>Lista de Colaboradores</span>
+          <button id="listaColabExport" class="btn btn-secondary btn-sm" type="button">↓ Exportar Excel</button>
+        </div>
+        <p class="card-subtitle" style="margin-bottom:12px;">Respeita os filtros globais aplicados no topo (Período, Unidade, Setor, Cargo). Caso nenhum filtro esteja ativo, exibe todos os colaboradores do período selecionado.</p>
+
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-bottom:10px;">
+          <div style="flex:1;min-width:240px;max-width:380px;position:relative;">
+            <input type="text" id="listaColabSearch" placeholder="Buscar por nome..." style="width:100%;padding:7px 32px 7px 12px;border:1px solid var(--border);border-radius:5px;font-size:13px;font-family:inherit;">
+            <span style="position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--text-muted);pointer-events:none;font-size:12px;">⌕</span>
+          </div>
+          <span id="listaColabCount" style="font-size:12px;color:var(--text-muted);"></span>
+        </div>
+        <div class="col-pills" id="listaColabColPills" style="margin-bottom:12px;">
+          <span class="col-pills-label">Colunas:</span>
+        </div>
+
+        <div class="table-wrap">
+          <table class="table" id="listaColabTable">
+            <thead><tr></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div id="listaColabPagination" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--border);font-size:12px;color:var(--text-light);">
+          <div id="listaColabPagInfo"></div>
+          <div style="display:flex;align-items:center;gap:14px;">
+            <div id="listaColabPagButtons" style="display:flex;gap:4px;align-items:center;"></div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span>Por página:</span>
+              <select id="listaColabPerPage" style="padding:3px 6px;border:1px solid var(--border);border-radius:4px;font-size:12px;font-family:inherit;">
+                <option value="25">25</option>
+                <option value="50" selected>50</option>
+                <option value="100">100</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION: MASSA SALARIAL -->
+    <section class="section" id="sec-massa">
+      <div class="hint">
+        <strong>Indicadores 1 a 5 da Tarefa 1.</strong> Cards exibem valor do período selecionado e variação versus o mês anterior (quando disponível).
+      </div>
+      <div class="grid grid-4" id="massaKpis"></div>
+      <div class="card" style="margin-top:18px;">
+        <div class="card-title">Composição da Folha (Bruto vs. Descontos vs. Líquido)</div>
+        <div id="massaComposicao"></div>
+      </div>
+    </section>
+
+    <!-- SECTION: EQUIDADE -->
+    <section class="section" id="sec-equidade">
+      <div class="hint">
+        <strong>Indicadores 6 a 8 da Tarefa 1.</strong> Alertas destacados quando a razão Teto/Piso ou CV ultrapassam o limiar configurável.
+      </div>
+      <div class="card">
+        <div class="card-title">
+          <span>Dispersão Salarial por Função</span>
+          <div class="threshold-input">
+            <span>Limiar alerta Teto/Piso ≥</span>
+            <input type="number" id="eqThreshold" value="1.20" step="0.05" min="1">
+            <span>x (ex: 1.20 = 20%)</span>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="table" id="equidadeTable">
+            <thead>
+              <tr>
+                <th>Função</th><th>N</th><th class="num">Mínimo</th><th class="num">Máximo</th>
+                <th class="num">Média</th><th class="num">Teto/Piso</th><th class="num">CV%</th><th>Status</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">% Desvio Individual vs. Média da Função</div>
+        <p class="card-subtitle" style="margin-bottom:12px;">Os 15 maiores desvios positivos e negativos dentro de funções com 2+ colaboradores.</p>
+        <div class="grid grid-2">
+          <div>
+            <strong style="font-size:12px;color:var(--success);">Acima da média (top 15)</strong>
+            <div id="equidadeAbove" class="bar-list" style="margin-top:8px;"></div>
+          </div>
+          <div>
+            <strong style="font-size:12px;color:var(--danger);">Abaixo da média (top 15)</strong>
+            <div id="equidadeBelow" class="bar-list" style="margin-top:8px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION: CUSTO -->
+    <section class="section" id="sec-custo">
+      <div class="hint">
+        <strong>Indicadores 9 a 11 da Tarefa 1.</strong> Distribuição e ranking do custo com pessoal por unidade e cargo.
+      </div>
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="card-title">Folha Bruta por Unidade (Empresa Pagamento)</div>
+          <div id="custoUnit"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Top-10 Cargos por Custo Total</div>
+          <div id="custoTopRoles"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">% Comissão + Bonificação sobre Bruto — por Unidade</div>
+        <div id="custoVariavel"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">
+          <span>Evolução Temporal da Folha Bruta por Unidade</span>
+          <div class="toggle-group" id="custoEvoMode">
+            <button data-mode="stacked" class="active">Top 5 unidades</button>
+            <button data-mode="total">Total consolidado</button>
+          </div>
+        </div>
+        <p class="card-subtitle" style="margin-bottom:10px;">Janela fixa de 12 meses contando o período selecionado e os 11 meses anteriores. São plotadas apenas as folhas efetivamente carregadas dentro da janela.</p>
+        <div id="custoEvoChart"></div>
+      </div>
+    </section>
+
+    <!-- SECTION: EVOLUÇÃO INDICADORES -->
+    <section class="section" id="sec-evoInd">
+      <div class="hint">
+        <strong>Indicadores 12 e 13 da Tarefa 1.</strong> Janela fixa de 12 meses — o painel mostra o período selecionado e os 11 meses anteriores. Serão plotados apenas os meses que estiverem efetivamente carregados.
+      </div>
+      <div class="card">
+        <div class="card-title">Massa Salarial Total (Bruta e Líquida)</div>
+        <div id="evoMassaChart"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Headcount Ativo Mês a Mês</div>
+        <div id="evoHeadcountChart"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Variação Mensal — Tabela Consolidada</div>
+        <div class="table-wrap">
+          <table class="table" id="evoTable">
+            <thead><tr><th>Período</th><th class="num">Headcount</th><th class="num">Δ HC</th><th class="num">Massa Bruta</th><th class="num">Δ Bruta %</th><th class="num">Massa Líquida</th><th class="num">Δ Líquida %</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION: ALERTAS -->
+    <section class="section" id="sec-alertas">
+      <div class="hint">
+        <strong>Indicadores 14 e 15 da Tarefa 1.</strong> Anomalias detectadas no mês selecionado. Limiar de variação individual configurável.
+      </div>
+      <div class="card">
+        <div class="card-title">
+          <span>Configuração de alertas</span>
+          <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
+            <div class="toggle-group" id="alertToggle">
+              <button data-metric="totalBruto" class="active">Total Bruto c/ VA</button>
+              <button data-metric="totalLiquido">Total Líquido c/ VA</button>
+            </div>
+            <div class="threshold-input">
+              <span>Variação brusca ≥</span>
+              <input type="number" id="varThreshold" value="20" step="5" min="0">
+              <span>% (vs. mês anterior)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Alertas detectados</div>
+        <div id="alertasList"></div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="chart-tooltip" id="tooltip"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
