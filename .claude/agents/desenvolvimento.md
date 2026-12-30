@@ -3446,3 +3446,10 @@ Princípio da Dani: simplificar, sem gerar complexidade; RH (rh/admin) pode ajus
 - **Assinaturas na MESMA folha do resultado** (Dani exige): resultado + combinados + comentários + declaração + 3 assinaturas numa folha.
 - Mockups em Downloads: `mockup_relatorio_padrao_trajetoria.html`, `mockup_relatorio_uma_folha.html` (último). Dani disse "ainda não ficou bom" — perguntar o que mais incomoda antes de aplicar. Roteiro do gestor ganharia o mesmo cabeçalho/tipografia.
 - Também pendente: resposta sobre gestor ir direto ao formulário; segurança RLS de dev_historico (guardada).
+
+## 30/12/2026 — Documento do colaborador novo + RLS da Trajetória
+- **Documento do colaborador** (`_dpDocColabHtml(R)`, chamado por `_dpRelDoc('colab')`): cabeçalho azul degradê (#16295E→#2B4FB0) com nome/cargo·setor·unidade; à direita REVEST · D&P · Período (ciclo.data_inicio||aberto_em → data_fim||concluida_em) · Concluída em. Sem Modelo/Matrícula/Ciclo.
+  1. Resultado geral: `_dpGaugeDoc` (arco 270°, #2563EB, bolinha no esperado) + selo da leitura (cor da regra) + caixinhas por parte (roxo/verde). 2. Teias em caixas com contorno (`_dpTeiaRel(comps, cor, bg)` com "pílulas" de nota; laranja abaixo do esperado). 3. Pontos fortes / A desenvolver sem caixa (traço colorido no título, bolinha nos itens) + frase de introdução. 4. Combinados e orientações (3 linhas). 5. Comentários do colaborador (2 linhas). Declaração de ciência + 3 assinaturas (Colaborador/Gestor/RH). PDI fora do documento.
+  - Mockup aprovado: Downloads/mockup_documento_colaborador_v10.html. Roteiro do gestor inalterado.
+- **Migration 187 — RLS em dev_historico**: anon REVOKE; `devh_rh_all` (rh/admin), `devh_dir_sel` (diretoria lê), `devh_gestor_all` via `fn_dev_hist_gestor_pode(colaborador_id, matricula, avaliacao_id)` (equipe `auth_gestor_equipe_ids`, matrícula da equipe quando colaborador_id nulo, ou avaliação onde `avaliador_id=auth.uid()`). Testado por perfil em transação com rollback. Gestor não vê demitidos (saem da equipe).
+- Deploy de 30/12 ficou preso em "Waiting for a runner" no GitHub Actions (não é erro do código nem da conta).
