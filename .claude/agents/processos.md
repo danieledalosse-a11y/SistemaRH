@@ -1139,3 +1139,9 @@ async function _sbRefreshSession() {
 **Onde é usado:** `_executarConclusao` — ao PATCH `processos_rh`, se retornar JWT expired, chama `_sbRefreshSession()` e refaz a requisição. Evita que a usuária veja "Erro ao concluir processo: JWT expired" quando a sessão expira com o módulo aberto.
 
 **Padrão a seguir em novas operações críticas:** qualquer fetch PATCH/POST de ação irreversível deve ter o mesmo padrão de retry — testa o texto da resposta por `JWT expired` ou `PGRST303`, chama `_sbRefreshSession()`, refaz se obteve `true`.
+
+## 30/12/2026 — Checklist sem perda silenciosa + checklist único de admissão
+- **Causa da perda**: `toggleItem`, `marcarNaoUtiliza` e `reverterNaoUtiliza` faziam PATCH sem checar `r.ok` nem renovar JWT; com a tela aberta >1h o token vencia e a marcação sumia sem aviso.
+- **Fix**: `_salvarItemChecklist(id, body)` — PATCH com `return=representation`; se falhar por JWT expired/PGRST303/401, chama `_sbRefreshSession()` e repete; sem linha retornada → toast "Não foi possível salvar…" e `init()` (recarrega o estado real). `_aplicarEfeitoVT` só roda se gravou.
+- **Alelo**: a Admissão (`_confirmarAprovar` em modulos/admissao) montava a própria lista e só incluía "Pedir cartão Alelo Pagamento" se o cargo tivesse "vendedor". Agora carrega `processos/checklist-admissao.json` (fonte única; fallback interno com Alelo). JSON recebeu "Cadastro no sistema concluído" (antes só existia na lista da Admissão).
+- Banco: Alelo inserido nos processos de admissão abertos 158, 159, 160, 162 (sem tocar marcações).
