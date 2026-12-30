@@ -400,3 +400,8 @@ Quando um campo existe tanto na ficha online quanto no painel de revisão:
 ## Pendências conhecidas
 
 - Notificação por email ao candidato quando convite é criado
+
+## 30/12/2026 — Guard de overlay + aprovação salva ajustes do painel
+- **Overlay guard** (`_sbOvMdEl`, mesmo padrão do commit dfcab2a de 07/12, que tinha deixado a Admissão de fora): `panelOverlay` e `imgLightbox` só fecham se o mousedown também foi no backdrop (não fecham ao selecionar texto e soltar o mouse fora). Aplicado também em `uniformes/index.html` e nas janelas da Home (`index.html`).
+- **`_pfDirty`**: listeners de input/change marcam ajuste em qualquer campo dentro de `#panelOverlay` (exceto file). Zera ao abrir o painel e após `savePanel()` com sucesso. `aprovarFicha` agora é async: se `_pfDirty`, chama `savePanel()` antes; se a validação falhar, não abre o modal de aprovação. Sem ajustes = comportamento original.
+- **Hobby**: investigado (caso William 30/12) — não é bug; campo opcional deixado em branco (mesma etapa salvou formação/cor). 38 de 41 fichas têm hobby. Dani decidiu manter opcional.

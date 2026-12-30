@@ -410,3 +410,6 @@ Para adicionar tipo EPI: INSERT em `tipos_evento` com `categoria = 'uniforme'`. 
 - **fn_registrar_movimentacao_uniforme (entregas/kit/salvarEntrega com motivo demissão) NÃO foi alterada.**
 - Ficha (Cadastro): itens com `condicao` exibem "· ♻️ reutilizável" / "· 🗑 descartada".
 - Testado no banco com rollback (Rayssa: 2+2 → 4 movs, evento correto, nada persistido). Primeira devolução real pela tela = Rayssa.
+
+## 30/12/2026 — Overlay guard
+- `index.html`: adicionado `_sbOvMdEl` (mousedown global); o fechamento de modal por clique no backdrop exige `_sbOvMdEl === el` (não fecha ao selecionar texto e soltar fora).
